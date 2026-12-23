@@ -510,7 +510,7 @@ criteria are in the RFC.
 From [RFC 0005](rfcs/0005-stocks-and-shortlists.md), approved. Criteria and owned files are
 in the RFC.
 
-### 3.1 Source check (no code). Status: Not started
+### 3.1 Source check (no code). Status: Done, except XBRL tags and price layout (owner files needed)
 ### 3.2 Companies. Status: Not started
 ### 3.3 Fetcher and robots. Status: Not started
 ### 3.4 Sites, documents, collect workflow. Status: Not started
