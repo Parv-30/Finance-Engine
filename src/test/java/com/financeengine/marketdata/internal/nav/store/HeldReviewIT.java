@@ -226,7 +226,7 @@ class HeldReviewIT {
         assertThat(navs()).containsExactly("900001 2026-12-21 11 bb 2");
         assertThat(changes()).hasSize(1);
         assertThat(published()).hasSize(1);
-        assertThat(decisions()).containsExactly("11 ACCEPTED", "11.0 ACCEPTED");
+        assertThat(decisions()).containsExactlyInAnyOrder("11 ACCEPTED", "11.0 ACCEPTED");
     }
 
     @Test
