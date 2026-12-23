@@ -505,3 +505,21 @@ criteria are in the RFC.
 ### R5 Ranking service and API. Status: Done
 ### R6 Top funds page. Status: Built; owner to see it with real funds
 ### R7 First real run (owner). Status: Not started
+
+## Phase 3 stock tasks
+From [RFC 0005](rfcs/0005-stocks-and-shortlists.md), approved. Criteria and owned files are
+in the RFC.
+
+### 3.1 Source check (no code). Status: Not started
+### 3.2 Companies. Status: Not started
+### 3.3 Fetcher and robots. Status: Not started
+### 3.4 Sites, documents, collect workflow. Status: Not started
+### 3.5 Statements, sheet import, review. Status: Not started
+### 3.6 XBRL reader. Status: Not started
+### 3.7 Prices and actions. Status: Not started
+### 3.8 Scoring. Status: Not started
+### 3.9 Screen and shortlists. Status: Not started
+### 3.10 API. Status: Not started
+### 3.11 Page design with owner. Status: Not started
+### 3.12 Pages. Status: Not started
+### 3.13 Load and accept (owner). Status: Not started

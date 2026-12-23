@@ -1,6 +1,6 @@
 # 0005: Stocks and shortlists
 
-Status: draft
+Status: approved by the owner with the recommended choices, 2026-12-24
 
 ## Context
 Phase 3 (`docs/plan.md`) adds Indian listed companies: balance sheet and profit and
