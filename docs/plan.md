@@ -330,7 +330,7 @@ Owns: test `engine/killtest/**`.
 - killed during a handler and before commit: after restart the effect exists once and
   the delivery is `DONE`; passes five times; no child process left
 
-### 2.10a Site design with the owner. Status: Not started
+### 2.10a Site design with the owner. Status: Done
 Depends: none. To be done with the owner before any site task.
 Owns: `docs/site-design.md`.
 

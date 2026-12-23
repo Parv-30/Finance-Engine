@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Engine: design draft</title>
+<style>
+:root{--navy:#0b1f33;--gold:#b8975a;--ink:#14202e;--muted:#5d6b7a;--line:#e4e7eb;--up:#1d6b47;--bg:#fff;--soft:#f4f5f7;--hover:#fafbfc;--text2:#42505f;--strip:#f8f5ec;--striptext:#5a4a22;--link:#6f5524;--head:#0b1f33;--primary:#0b1f33;--onprimary:#fff;--border:#c3cad2;--grid:#edeff2;--dash:#9aa6b2;color-scheme:light;--serif:"Source Serif 4",Georgia,"Times New Roman",serif}
+:root[data-theme=dark]{--navy:#08131f;--gold:#cfae6d;--ink:#e8edf3;--muted:#93a1b1;--line:#223142;--up:#5cc394;--bg:#0e1723;--soft:#152232;--hover:#14202f;--text2:#c2ccd8;--strip:#2a2415;--striptext:#e6d3a3;--link:#dcc084;--head:#4a6076;--primary:#cfae6d;--onprimary:#10151c;--border:#3a4c60;--grid:#1d2b3b;--dash:#66788c;color-scheme:dark}
+*{box-sizing:border-box}
+a{color:var(--link);text-underline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--navy);color:#fff}
+.wrap{max-width:1040px;margin:0 auto;padding:0 32px}
+nav{display:flex;gap:28px;align-items:center;min-height:64px;flex-wrap:wrap;white-space:nowrap}
+nav b{font:400 22px var(--serif);margin-right:auto}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:#b9c4d0;font:inherit;cursor:pointer;padding:6px 0}
+nav button[aria-current]{color:#fff;border-color:var(--gold)}
+.note{background:var(--soft);color:var(--muted);font-size:12px;text-align:center;padding:6px}
+.strip{background:var(--strip);color:var(--striptext);font-size:13px}
+.strip .wrap{display:flex;justify-content:space-between;padding-top:10px;padding-bottom:10px}
+main.wrap{padding:36px 32px 64px}
+h1{font:400 32px var(--serif);margin:0 0 4px}
+.lab{font-size:13px;color:var(--muted)}
+.big{font:400 60px/1.15 var(--serif)}
+.stats{display:flex;gap:48px;margin-top:12px}
+.stats div div:last-child{font-size:22px}
+.up{color:var(--up)}
+.chart{margin:36px 0}
+.chart svg{width:100%;height:auto}
+.legend{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 140px 120px 90px 20px;gap:12px;align-items:center;width:100%;text-align:right;padding:16px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit}
+.row>*:first-child{text-align:left}
+button.row{cursor:pointer}
+button.row:hover{background:var(--hover)}
+.head{font-size:12px;color:var(--muted);border-bottom:1px solid var(--head);padding:8px 0}
+.more{background:var(--soft);padding:14px 20px;font-size:13px;color:var(--text2)}
+.q{border:1px solid var(--dash);border-radius:50%;width:17px;height:17px;font-size:11px;background:none;cursor:pointer;padding:0;color:var(--muted)}
+.help{font-size:13px;background:var(--soft);padding:10px 14px;margin-top:12px;max-width:560px}
+input{font:inherit;padding:10px 14px;border:1px solid var(--border);background:var(--bg);color:var(--ink);width:100%;max-width:440px}
+.act{font:inherit;border:1px solid var(--primary);background:none;color:var(--ink);padding:8px 18px;cursor:pointer}
+.act.fill{background:var(--primary);color:var(--onprimary)}
+nav #theme{border:1px solid #3a4c60;color:#e8edf3;padding:5px 12px;font-size:13px}
+.card{border:1px solid var(--line);padding:20px 24px;margin-top:20px}
+section[hidden],[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><nav class="wrap">
+<b>Finance Engine</b>
+<button data-p="overview" aria-current="page">Overview</button>
+<button data-p="funds">Funds</button>
+<button data-p="investments">Investments</button>
+<button data-p="review">Review (1)</button>
+<button id="theme" type="button">Dark mode</button>
+</nav></header>
+<div class="note">Design draft. Every name and figure here is made up.</div>
+
+<section id="overview">
+<div class="strip"><div class="wrap"><span>1 price needs your decision</span><a href="#" data-go="review">Review &rarr;</a></div></div>
+<main class="wrap">
+<div class="lab">Current value</div>
+<div class="big">&#8377; 4,82,350</div>
+<div class="stats">
+<div><div class="lab">Invested</div><div>&#8377; 4,20,000</div></div>
+<div><div class="lab">Gain</div><div class="up">+ &#8377; 62,350</div></div>
+<div><div class="lab">Yearly return (XIRR) <button class="q" aria-label="What is XIRR">?</button></div><div class="up">+ 11.4%</div></div>
+</div>
+<div class="help" hidden>What your money earned per year, counting the date each instalment went in.</div>
+<div class="chart">
+<div class="legend"><span>&#9473; Value &nbsp;&nbsp; &#9476; Invested</span><span>1M &nbsp; 6M &nbsp; <b style="color:var(--ink);border-bottom:2px solid var(--gold)">1Y</b> &nbsp; All</span></div>
+<svg viewBox="0 0 960 240" role="img" aria-label="Made-up graph of value rising above the amount invested">
+<path d="M0 220H960M0 150H960M0 80H960M0 10H960" stroke="var(--grid)" fill="none"/>
+<path d="M0 222H90V206H180V190H270V174H360V158H450V142H540V126H630V110H720V94H810V78H960" fill="none" stroke="var(--dash)" stroke-width="1.5" stroke-dasharray="6 5"/>
+<path d="M0 222L90 208L180 182L270 188L360 146L450 150L540 106L630 114L720 66L810 72L960 30" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>
+</div>
+<div class="row head"><span>Fund</span><span>Value</span><span>Gain</span><span>XIRR</span><span></span></div>
+<button class="row open"><span>Sample index fund</span><span>&#8377; 2,21,400</span><span class="up">+31,400</span><span>12.9%</span><span>&rsaquo;</span></button>
+<div class="more" hidden>Invested &#8377; 1,90,000 &middot; SIP &#8377; 10,000 on the 5th &middot; <a href="#" data-go="funds">Open fund page &rarr;</a></div>
+<button class="row open"><span>Sample flexi cap fund</span><span>&#8377; 1,68,950</span><span class="up">+23,950</span><span>11.2%</span><span>&rsaquo;</span></button>
+<div class="more" hidden>Invested &#8377; 1,45,000 &middot; SIP &#8377; 5,000 on the 10th &middot; <a href="#" data-go="funds">Open fund page &rarr;</a></div>
+<button class="row open"><span>Sample debt fund</span><span>&#8377; 92,000</span><span class="up">+7,000</span><span>6.8%</span><span>&rsaquo;</span></button>
+<div class="more" hidden>Invested &#8377; 85,000 &middot; one-time entries &middot; <a href="#" data-go="funds">Open fund page &rarr;</a></div>
+<p class="lab">Prices up to 23 Dec 2026</p>
+</main>
+</section>
+
+<section id="funds" hidden><main class="wrap">
+<h1>Funds</h1>
+<p class="lab">Search by name, code or ISIN</p>
+<input aria-label="Search funds" placeholder="Start typing a fund name">
+<div class="card">
+<div class="lab">Sample index fund &middot; Direct &middot; Growth</div>
+<div class="big" style="font-size:40px">&#8377; 51.8113</div>
+<div class="lab">Price on 23 Dec 2026</div>
+<div class="chart"><svg viewBox="0 0 960 200" role="img" aria-label="Made-up price graph"><path d="M0 180H960M0 100H960M0 20H960" stroke="var(--grid)" fill="none"/><path d="M0 170L120 150L240 160L360 115L480 128L600 85L720 92L840 45L960 55" fill="none" stroke="var(--ink)" stroke-width="2.5"/></svg></div>
+</div>
+</main></section>
+
+<section id="investments" hidden><main class="wrap">
+<h1>Investments</h1>
+<p><button class="act fill">Add SIP</button> <button class="act">Add one-time entry</button></p>
+<div class="row head"><span>SIP</span><span>Amount</span><span>Day</span><span>Status</span><span></span></div>
+<div class="row"><span>Sample index fund</span><span>&#8377; 10,000</span><span>5th</span><span class="up">Active</span><span></span></div>
+<div class="row"><span>Sample flexi cap fund</span><span>&#8377; 5,000</span><span>10th</span><span class="up">Active</span><span></span></div>
+</main></section>
+
+<section id="review" hidden><main class="wrap">
+<h1>Waiting for you</h1>
+<p class="lab">Prices the engine would not save without your decision.</p>
+<div class="card">
+<b>Sample flexi cap fund</b>
+<p class="lab">22 Dec 2026 &middot; the file gave two different prices</p>
+<p>&#8377; 84.1200 &nbsp; or &nbsp; &#8377; 48.1200</p>
+<button class="act">Keep 84.1200</button> <button class="act">Keep 48.1200</button>
+</div>
+</main></section>
+
+<script>
+const root = document.documentElement, themeButton = document.getElementById('theme');
+let saved = null;
+try { saved = localStorage.getItem('fe-theme'); } catch (e) {}
+function theme(name) {
+  root.dataset.theme = name;
+  themeButton.textContent = name === 'dark' ? 'Light mode' : 'Dark mode';
+}
+theme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+themeButton.onclick = () => {
+  const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  theme(next);
+  try { localStorage.setItem('fe-theme', next); } catch (e) {}
+};
+const pages = document.querySelectorAll('section');
+function go(id) {
+  pages.forEach(s => s.hidden = s.id !== id);
+  document.querySelectorAll('nav button[data-p]').forEach(b =>
+    b.dataset.p === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button[data-p]').forEach(b => b.onclick = () => go(b.dataset.p));
+document.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.go); });
+document.querySelectorAll('button.open').forEach(b => b.onclick = () => b.nextElementSibling.hidden = !b.nextElementSibling.hidden);
+document.querySelector('.q').onclick = () => { const h = document.querySelector('.help'); h.hidden = !h.hidden; };
+</script>
+</body>
+</html>
