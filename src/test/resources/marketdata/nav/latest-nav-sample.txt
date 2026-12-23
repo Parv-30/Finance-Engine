@@ -1,0 +1,15 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+ 
+Open Ended Schemes(Sample Category - Children’s Fund)
+ 
+Sample Mutual Fund
+ 
+900001;INF000TEST01;-;Sample Equity Fund;Direct Plan;Growth;12.3400;22-Dec-2026
+900002;INF000TEST02;INF000TEST03;Sample Equity Fund;Regular Plan;IDCW;10.5000;22-Dec-2026
+ 
+Open Ended Schemes(Sample Category - Debt Fund)
+ 
+Example Mutual Fund
+ 
+900003;-;-;Example Debt Fund;;;1002.12345678;02-Jul-2018
+900004;INF000TEST04;-;Example Liquid Fund;Direct Plan;Growth;0.0000;22-Dec-2026
