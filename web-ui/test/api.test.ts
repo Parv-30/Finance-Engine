@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { navSeries, post, searchSchemes } from '../src/api.ts';
+import { decide, heldRows, navSeries, post, Refused, searchSchemes, storedNav } from '../src/api.ts';
 
 let calls: { url: string; init: RequestInit }[] = [];
 let reply = () => new Response('[]', { status: 200 });
@@ -49,4 +49,48 @@ test('an answer without a body is not read as JSON', async () => {
   reply = () => new Response(null, { status: 204 });
 
   assert.equal(await post('/api/v1/something'), undefined);
+});
+
+test('the held rows are asked for up to the limit of the server', async () => {
+  await heldRows();
+
+  assert.equal(calls[0].url, '/api/v1/marketdata/navs/held?limit=200');
+});
+
+test('a decision is a POST on the row', async () => {
+  reply = () => new Response(null, { status: 204 });
+
+  await decide(7, 'accept');
+  await decide(8, 'reject');
+
+  assert.deepEqual(
+    calls.map((call) => [call.init.method, call.url]),
+    [
+      ['POST', '/api/v1/marketdata/navs/held/7/accept'],
+      ['POST', '/api/v1/marketdata/navs/held/8/reject'],
+    ],
+  );
+});
+
+test('a refused decision carries the reason of the server', async () => {
+  reply = () => new Response('{"status":409,"detail":"The row is already decided"}', { status: 409 });
+
+  await assert.rejects(decide(7, 'reject'), (error) => error instanceof Refused && error.message === 'The row is already decided');
+});
+
+test('the detail of any other failure is not taken as a reason', async () => {
+  reply = () => new Response('{"detail":"inside"}', { status: 500 });
+
+  await assert.rejects(decide(7, 'reject'), (error) => !(error instanceof Refused));
+});
+
+test('the stored price of one day is asked for by fund and date', async () => {
+  reply = () => new Response('[{"date":"2026-12-22","nav":"48.1200"}]', { status: 200 });
+
+  assert.equal(await storedNav(119551, '2026-12-22'), '48.1200');
+  assert.equal(calls[0].url, '/api/v1/marketdata/navs?scheme=119551&from=2026-12-22&to=2026-12-22');
+});
+
+test('a day without a stored price is null', async () => {
+  assert.equal(await storedNav(119551, '2026-12-22'), null);
 });

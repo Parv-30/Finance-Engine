@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import type { NavPoint } from './api.ts';
-import { formatDate, formatNav, formatTick } from './format.ts';
+import { formatDate, formatNav, formatPriceTick, formatTick } from './format.ts';
 
 const HEIGHT = 260;
 const DAY = 86_400;
@@ -35,7 +35,7 @@ export function PriceChart({ points, theme }: { points: NavPoint[]; theme: strin
           space: 90,
           values: (_, splits, __, ___, step) => splits.map((seconds) => formatTick(seconds, step)),
         },
-        { ...axis, size: 76, values: (_, splits) => splits.map((value) => value.toLocaleString('en-IN')) },
+        { ...axis, size: 96, values: (_, splits) => splits.map(formatPriceTick) },
       ],
       series: [{}, { stroke: colour('--ink'), width: 2, points: { show: points.length === 1 } }],
       hooks: {

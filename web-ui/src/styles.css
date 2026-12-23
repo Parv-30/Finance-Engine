@@ -16,6 +16,8 @@
   --onheader: #f1ede4;
   --onheader-muted: #bfb8ac;
   --header-border: #4a453d;
+  --primary: #2f2b25;
+  --onprimary: #f8f5ee;
   --serif: Georgia, "Times New Roman", serif;
   color-scheme: light;
 }
@@ -35,6 +37,8 @@
   --gold: #c9a96a;
   --link: #d9bd84;
   --onheader: #e4ded3;
+  --primary: #c9a96a;
+  --onprimary: #1c160c;
   color-scheme: dark;
 }
 
@@ -239,4 +243,68 @@ input::placeholder {
 /* The library's cursor line and point are grey by default, which is lost on charcoal. */
 .chart .u-cursor-x {
   border-right-color: var(--dash);
+}
+
+.prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 48px;
+  margin: 16px 0;
+}
+
+.prices dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.prices dd {
+  margin: 0;
+  font: 400 22px var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.raw {
+  padding: 10px 14px;
+  background: var(--soft);
+  color: var(--text2);
+  font: 12px/1.6 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.act {
+  padding: 8px 18px;
+  border: 1px solid var(--primary);
+  background: none;
+}
+
+.act.fill {
+  background: var(--primary);
+  color: var(--onprimary);
+}
+
+.act:disabled {
+  border-color: var(--border);
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+
+.confirm {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--gold);
+  background: var(--soft);
+}
+
+.confirm p {
+  margin: 0;
+  max-width: 640px;
 }

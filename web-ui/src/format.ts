@@ -16,6 +16,11 @@ export function formatNav(nav: string): string {
   return `₹ ${grouped}${fraction === undefined ? '' : `.${fraction}`}`;
 }
 
+/** A label of the price axis. Only the axis uses a number; prices are shown from their text. */
+export function formatPriceTick(value: number): string {
+  return value.toLocaleString('en-IN', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+}
+
 export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   return `${day} ${MONTHS[month - 1]} ${year}`;

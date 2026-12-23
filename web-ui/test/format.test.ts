@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeFund, formatDate, formatNav, formatTick, staleNote } from '../src/format.ts';
+import { describeFund, formatDate, formatNav, formatPriceTick, formatTick, staleNote } from '../src/format.ts';
 
 test('a price keeps every digit and gets Indian digit grouping', () => {
   assert.equal(formatNav('51.8113'), '₹ 51.8113');
@@ -53,4 +53,9 @@ test('the age counts calendar days, whatever the time of day', () => {
 
 test('a price dated after today is not called stale', () => {
   assert.equal(staleNote('2026-12-24', on(23)), null);
+});
+
+test('a label of the price axis has four decimals', () => {
+  assert.equal(formatPriceTick(51.8), '51.8000');
+  assert.equal(formatPriceTick(123456.78125), '1,23,456.7813');
 });

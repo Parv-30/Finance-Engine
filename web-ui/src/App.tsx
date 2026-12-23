@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Scheme } from './api.ts';
+import { HELD_LIMIT, type Scheme } from './api.ts';
 import { Funds } from './Funds.tsx';
 import { NotBuilt } from './NotBuilt.tsx';
+import { Review } from './Review.tsx';
+import { openCount } from './review.ts';
+import { useHeld } from './useHeld.ts';
 
 declare global {
   interface Window {
@@ -22,6 +25,8 @@ export function App() {
   // Kept here, so that the fund is still open after a visit to another place.
   const [fund, setFund] = useState<Scheme | null>(null);
   const place = PLACES.find((candidate) => candidate.hash === hash) ?? PLACES[0];
+  const held = useHeld(place.name === 'Review');
+  const waiting = held.rows && openCount(held.rows, HELD_LIMIT);
 
   return (
     <>
@@ -32,6 +37,7 @@ export function App() {
             {PLACES.map((item) => (
               <a key={item.hash} href={item.hash} aria-current={item === place ? 'page' : undefined}>
                 {item.name}
+                {item.name === 'Review' && waiting && ` (${waiting})`}
               </a>
             ))}
           </nav>
@@ -43,6 +49,8 @@ export function App() {
       <main className="wrap">
         {place.name === 'Funds' ? (
           <Funds fund={fund} onSelect={setFund} theme={theme} />
+        ) : place.name === 'Review' ? (
+          <Review held={held} />
         ) : (
           <NotBuilt name={place.name} question={place.question} />
         )}
