@@ -49,6 +49,14 @@ class EventSchemaIT {
                 """)).contains("event_delivery (status, available_at)", "step_attempt (step_run_id)");
     }
 
+    @Test
+    void eventsWaitingToBePublishedAreIndexed() {
+        assertThat(strings("""
+                select regexp_replace(indexdef, '^.* USING btree ', '')
+                from pg_indexes where schemaname = 'engine' and indexname = 'outbox_unpublished'
+                """)).containsExactly("(occurred_at) WHERE (published_at IS NULL)");
+    }
+
     private void insertDelivery(UUID event) {
         jdbc.sql("""
                 insert into engine.event_delivery (event_id, consumer, status, attempts, available_at)

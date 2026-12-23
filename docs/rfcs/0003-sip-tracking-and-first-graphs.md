@@ -145,7 +145,8 @@ public interface EventPublisher {
 | `event_delivery` | event_id, consumer, status (`PENDING`, `DONE`, `DEAD`), attempts, available_at, last_error, finished_at | pk (event_id, consumer); index (status, available_at); fk event_id to outbox |
 
 It replaces RFC 0001's `processed_event`; `outbox.dead_at` stays unused. The same
-migration adds the missing index on `step_attempt(step_run_id)`.
+migration adds the missing index on `step_attempt(step_run_id)`, and one on
+`outbox(occurred_at)` for unpublished rows.
 
 One relay thread, inside the application:
 1. **Fan out**, one transaction: lock unpublished outbox rows (`SKIP LOCKED`, at most
@@ -160,9 +161,10 @@ One relay thread, inside the application:
 
 Handlers must be short (database work only, no network), must not depend on order,
 and must be safe to run for an old event. Settings: `finance.engine.relay.enabled`
-(true; false in tests), `poll` (1s), `max-attempts` (5). Events written since phase 1
-are delivered on the first start. A consumer added after an event was fanned out does
-not receive it.
+(true; false in tests), `poll` (1s), `max-attempts` (5). A consumer added after an
+event was fanned out does not receive it. So events written since phase 1, if no
+consumer is registered at the first start, are only marked published; the next event
+heals this.
 
 | Event, version 1 | Written by | Payload | Consumers |
 |---|---|---|---|

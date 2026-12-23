@@ -14,3 +14,6 @@ CREATE TABLE engine.event_delivery (
 CREATE INDEX event_delivery_status_available_at ON engine.event_delivery (status, available_at);
 
 CREATE INDEX step_attempt_step_run_id ON engine.step_attempt (step_run_id);
+
+-- The relay looks for unpublished rows at every poll; published rows stay in the table.
+CREATE INDEX outbox_unpublished ON engine.outbox (occurred_at) WHERE published_at IS NULL;
