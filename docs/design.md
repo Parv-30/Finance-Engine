@@ -31,7 +31,8 @@ creating workflows from plain English (possible later).
 
 ## Engine
 Own code on PostgreSQL: scheduler, job queue, workers, saved step state, retries
-with backoff, timeouts, compensation, workflow versioning, dead-letter queue.
+with backoff, timeouts, workflow versioning, dead-letter queue. No compensation
+(undo) logic: the workflows mainly read and store data (owner decision, 2026-12-23).
 
 **AI repair:** a step fails → the AI gets the error, input and history → proposes
 a patch → the engine replays it on saved input → checks must pass. Low-risk
