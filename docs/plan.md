@@ -341,7 +341,7 @@ Owns: `docs/site-design.md`.
 - the result is recorded and approved by the owner; any change to pages or API is put
   into RFC 0003 first
 
-### 2.10 Site skeleton and Fund page. Status: Built; browser check by the owner pending
+### 2.10 Site skeleton and Fund page. Status: Done
 Review: full (security headers). Depends: 2.3, 2.10a; current Node.js LTS installed.
 Owns: `web-ui/**`, `.gitignore`, main `platform/security/**`.
 
