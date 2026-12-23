@@ -518,7 +518,7 @@ in the RFC.
 ### 3.6 XBRL reader. Status: Not started
 ### 3.7 Prices and actions. Status: Not started
 ### 3.8 Scoring. Status: Done
-### 3.9 Screen and shortlists. Status: Not started
+### 3.9 Screen and shortlists. Status: Rules and shortlists done; real figures and prices not connected
 ### 3.10 API. Status: Not started
 ### 3.11 Page design with owner. Status: Done
 ### 3.12 Pages. Status: Not started
