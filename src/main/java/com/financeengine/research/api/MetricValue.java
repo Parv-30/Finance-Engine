@@ -1,0 +1,12 @@
+package com.financeengine.research.api;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+/**
+ * No score means unknown. A score without a value is a case that has no number to show, such as a
+ * loss for price to earnings.
+ */
+public record MetricValue(ScoreMetric metric, Optional<BigDecimal> value,
+        Optional<BigDecimal> score) {
+}
