@@ -523,3 +523,26 @@ in the RFC.
 ### 3.11 Page design with owner. Status: Done
 ### 3.12 Pages. Status: Not started
 ### 3.13 Load and accept (owner). Status: Not started
+
+## Phase 4 tasks
+
+From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance criteria.
+
+### 4.1 Layout check (no code). Status: Not started
+### 4.2 PDF text, pages, images. Status: Running
+### 4.3 Table and label reading. Status: Not started
+### 4.4 Read workflow, held statements. Status: Not started
+### 4.5 Automatic acceptance. Status: Not started
+### 4.6 Reading API. Status: Not started
+### 4.7 Accuracy. Status: Not started
+### 4.8 Page design with owner. Status: Not started
+### 4.9 Reading pages. Status: Not started
+### 4.10 Measure and switch on (owner). Status: Not started
+### 4.11 Terms and model check (no code). Status: Running
+### 4.12 Model client. Status: Not started
+### 4.13 Risk notes. Status: Not started
+### 4.14 Explanations. Status: Not started
+### 4.15 Analysis API and pages. Status: Not started
+### 4.16 OCR trial (no code). Status: Not started
+### 4.17 OCR reading. Status: Not started
+### 4.18 Measure OCR (owner). Status: Not started
