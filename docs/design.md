@@ -38,6 +38,10 @@ a patch → the engine replays it on saved input → checks must pass. Low-risk
 patches go live, others wait for the owner. Failed runs resume from that step.
 What the AI may change is defined in the phase 5 RFC.
 
+## Running it
+On the owner's laptop, using the installed PostgreSQL 17. Docker is not required;
+packaging in containers is deferred (ADR 0009).
+
 ## Failure handling
 Every step is safe to run twice. Bad data is held for review. A model or site
 outage delays work and never corrupts stored data.

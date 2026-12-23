@@ -37,6 +37,7 @@ left out of the diagram.
 | web | API and React site, no data |
 
 One application and one PostgreSQL database, with a schema per module (all but
-`web`). Engine and event contracts are outlined in
+`web`). The database is `finance_engine` on the PostgreSQL 17 server installed on
+the machine; tests use `finance_engine_test` (ADR 0009). Engine and event contracts are outlined in
 [RFC 0001](rfcs/0001-skeleton-and-engine-contracts.md); APIs are defined per phase
 in RFCs before implementation.

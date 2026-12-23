@@ -5,7 +5,7 @@ and the owner's approval.
 
 | Phase | Result | Acceptance criteria | Status |
 |---|---|---|---|
-| 0 | Skeleton and first RFC | `mvn verify` passes, `docker compose up` starts app and database, module boundary test exists, RFC 0001 approved | RFC in review |
+| 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | In progress |
 | 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Not started |
 | 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | Not started |
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Not started |
@@ -13,14 +13,17 @@ and the owner's approval.
 | 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Not started |
 
 ## Current tasks
-Phase 0, from RFC 0001. Start only after the RFC is approved. Do them in order:
-each depends on the one before, and `pom.xml`, `application.yml` and
-`compose.yaml` have one owner at a time.
+Phase 0, from RFC 0001, approved. Do them in order:
+each depends on the one before, and `pom.xml` and `application.yml` have one owner
+at a time. Phase 0 does not use Docker (ADR 0009).
+
+Before 0.3, the owner creates the role and both databases (SQL in the RFC) and
+fills `.env` with `DB_PASSWORD` and `APP_PASSWORD`.
 
 Java paths below are under `src/main/java/com/financeengine/` (main) or
 `src/test/java/com/financeengine/` (test).
 
-### 0.1 Maven build and entry point. Status: Not started
+### 0.1 Maven build and entry point. Status: In progress
 Owns: `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/**`, `.gitattributes`,
 main `FinanceEngineApplication.java`, main `platform/time/**`,
 test `platform/time/**`, `src/main/resources/application.yml`.
@@ -38,18 +41,23 @@ test `architecture/**`, `src/test/java/com/archfixture/**`.
 - `api` and `internal` packages exist as the RFC describes
 - the six ArchUnit rules and the schema scan are implemented
 - each rule and the scan are shown to fail on a deliberately wrong fixture
-- `mvn test` passes without Docker
+- `mvn test` passes without a database
 
 ### 0.3 Database and migrations. Status: Not started
 Owns: main `platform/db/**`, test `platform/db/**`, test `support/**`,
-`src/main/resources/application.yml`, `src/main/resources/db/**`, `compose.yaml`,
-`.env.example`.
+`src/test/resources/**`, `src/main/resources/application.yml`,
+`src/main/resources/db/**`, `.env.example`.
 
-- `compose.yaml` has the `db` service as in the RFC, and it becomes healthy
 - `.env.example` lists `DB_PASSWORD`, `APP_PASSWORD`, `NVIDIA_API_KEY`, all empty
-- a Testcontainers `*IT` starts the application and finds the six schemas, each
-  with its own Flyway history table
-- starting twice against the same database succeeds
+- the app reads `DB_PASSWORD` from `.env`; a blank one stops startup with a message
+  naming it
+- an `*IT` starts the application on `finance_engine_test` and finds the six
+  schemas, each with its own Flyway history table
+- test support forces the test database and checks `current_database()` before any
+  change, as in the RFC; a test shows the check rejects `finance_engine`
+- schemas are dropped once per test run and tables truncated before each database
+  test, shown with a scratch table; a second concurrent run fails clearly
+- migrating twice against the same database succeeds
 - `mvn verify` passes with output shown
 
 ### 0.4 Login, health, logging and trace IDs. Status: Not started
@@ -63,15 +71,10 @@ same test paths, `src/main/resources/application.yml`, test `support/**`.
 - blank `APP_PASSWORD` stops startup with a clear message
 - every response has `X-Trace-Id`, matching `traceId` in the log
 - graceful shutdown and structured logging are configurable as in the RFC
+- `./mvnw spring-boot:run` starts on `finance_engine`, listens on `127.0.0.1` only
+  and reports healthy, without `NVIDIA_API_KEY`; output shown
 - `mvn verify` passes with output shown
 
-### 0.5 Application container. Status: Not started
-Owns: `Dockerfile`, `.dockerignore`, `compose.yaml`.
-
-- with a filled `.env`, `docker compose up --build` on a clean volume brings `db`
-  and `app` to healthy
-- both ports are bound to `127.0.0.1`; the app runs as a non-root user
-- `NVIDIA_API_KEY` is not passed to the container and is not needed
-- `.env` is not copied into the image
-- a missing `DB_PASSWORD` or `APP_PASSWORD` gives a clear error
-- commands and their output are in the report
+### 0.5 Application container. Status: Deferred
+Not part of phase 0 or its acceptance criteria. To be planned again when Docker can
+be used on the machine.
