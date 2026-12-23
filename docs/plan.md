@@ -95,7 +95,7 @@ With a settable `Clock` and a fake `ReadinessCheck`, one tick at a time:
 - a failed daily run is not repeated that day; a manual run does not count as it
 - a tick happens at startup
 
-### 1.8 Run queries and retry. Status: Not started
+### 1.8 Run queries and retry. Status: Done
 Owns: main `engine/internal/query/**`, test `engine/internal/query/**`.
 
 - `EngineRuns` is implemented with the filters and limit
