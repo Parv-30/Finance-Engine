@@ -1,6 +1,6 @@
 # 0022: Past NAVs are stored for all Direct Growth funds
 
-Status: accepted with RFC 0004, needs the owner's approval
+Status: accepted with RFC 0004, approved by the owner, 2026-12-24
 
 **Decision:** on the owner's request, a backfill may store five years of NAVs for every
 Direct Growth fund, not only held ones. Request pace, refusal handling and the

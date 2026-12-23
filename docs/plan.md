@@ -504,7 +504,7 @@ criteria are in the RFC.
 ### R4 Ranking calculations. Status: Done
 ### R5 Ranking service and API. Status: Done
 ### R6 Top funds page. Status: Built; owner to see it with real funds
-### R7 First real run (owner). Status: Not started
+### R7 First real run (owner). Status: Download running
 
 ## Phase 3 stock tasks
 From [RFC 0005](rfcs/0005-stocks-and-shortlists.md), approved. Criteria and owned files are

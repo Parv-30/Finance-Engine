@@ -346,6 +346,7 @@ Test and report rules as in `docs/plan.md`. All come after 2.15. R2, R3 and R5 o
   401 and 400 tests; a group of 800 made-up funds with 5 years answers in under 15 s
 - **R6:** four tabs, category filter, excluded counts, as-of date and the "cannot
   tell" text are visible; the site calculates no figure
+- **R7 note:** publisher terms read on 2026-12-24, unchanged from RFC 0002.
 - **R7:** terms read again and recorded here (a change is told to the owner first);
   backup and free disk checked; one job run; a few NAVs and one fund's returns checked
   against the publisher's site

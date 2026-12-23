@@ -2,6 +2,39 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Fund history and top funds (RFC 0004)
+
+#### Added
+
+- A backfill of five years of NAVs for every Direct Growth fund, started with
+  `scripts/portfolio.ps1 download-funds` or `"scope":"DIRECT_GROWTH"` on the NAV job
+  request. No SIP is needed. **No permission has been obtained**
+  ([ADR 0022](docs/adr/0022-past-navs-for-all-direct-growth-funds.md));
+  `finance.marketdata.nav.backfill-enabled=false` switches it off
+- Fund categories read from the publisher's files (migration `marketdata/V6`)
+- Fund ranking by category in four groups, with the funds left out counted by reason,
+  and `GET /api/v1/research/fund-rankings`
+- Top funds page on the website
+
+#### Not verified
+
+- The first real five-year download is still running; its time, memory use and
+  database growth are not measured
+- Rankings of real funds have not been checked against the publisher, and the page
+  has not been reviewed with real funds
+
+### Continuous integration
+
+#### Added
+
+- GitHub Actions workflow: `mvnw verify` against a PostgreSQL 17 service, and the
+  website's tests and build, on every push and pull request. Not yet confirmed to
+  pass
+
+### Stocks and shortlists (RFC 0005)
+
+The design is approved. **Nothing is built.**
+
 ### Phase 2: SIP tracking and first graphs
 
 #### Added

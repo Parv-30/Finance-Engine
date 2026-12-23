@@ -1,8 +1,11 @@
 # Finance Engine
 
-A personal research tool for Indian stocks, mutual funds and SIPs, run by a workflow
-engine built in this repository. It is for one user on one machine, and is also a
-backend portfolio project.
+A personal research tool for Indian mutual funds and SIPs, with stocks planned, run
+by a workflow engine built in this repository. It is for one user on one machine,
+and is also a backend portfolio project.
+
+Java 21, Spring Boot, PostgreSQL and React. No workflow or messaging library: the
+engine, its step queue and its event delivery are built here.
 
 **This is not investment advice.** It is a personal research tool.
 
@@ -10,10 +13,26 @@ backend portfolio project.
 > NAV download is on by default. Read [Daily NAV download](#daily-nav-download)
 > before the first run.
 
+## Engineering highlights
+
+- **A workflow engine on PostgreSQL**: a step queue with leases and heartbeats,
+  retries with backoff, step timeouts and lease recovery. Steps run at least once,
+  and a stale worker cannot complete a step
+  ([ADR 0008](docs/adr/0008-at-least-once-steps-fenced-completion.md)). Tests kill
+  the process during a run and check the recovery
+- **An outbox with per-consumer delivery**, retries and dead deliveries
+- **One application, separate modules**: each module owns a database schema, and
+  tests enforce the boundaries (ArchUnit and a scan of the SQL)
+- **Care with data**: a price that differs from a stored one is held for a decision,
+  not overwritten, and replaced values are recorded
+- **Numbers from code**: money, XIRR and fund scores are calculated with
+  `BigDecimal`
+
 ## Status
 
-Phases 1 and 2 are built: a workflow engine on PostgreSQL that collects mutual fund
-NAVs, SIP and transaction tracking, and a website with graphs. There are no AI calls.
+Built: the workflow engine, daily mutual fund NAV collection, SIP and transaction
+tracking, a website with graphs, and fund rankings. There are no AI calls. Stocks
+are designed and approved, but **not built**.
 
 What exists today:
 
@@ -24,17 +43,27 @@ What exists today:
 - Jobs that load stored files again (reload) and load past NAVs of your funds
   (backfill)
 - SIPs and transactions, with units, invested amount, value, gain and XIRR
-- A website: overview, fund price graph, investments and held prices
+- A job that loads five years of prices for every Direct Growth fund, and a ranking
+  of them in four groups ([Top funds](#top-funds))
+- A website: overview, fund price graph, top funds, investments and held prices
+- A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
   `127.0.0.1` only
 
-What has been checked, and what has not:
+What has been checked, and what has not (as of 2026-12-24):
 
+- **The first real five-year download for the rankings is still running.** Its
+  duration, memory use and database growth have not been measured.
+- **No ranking of real funds has been checked against the publisher.** The
+  calculation is tested on made-up data only, and the Top funds page has not yet
+  been reviewed with real funds.
+- **The CI workflow has not yet been confirmed to pass on GitHub.**
 - The first real daily run against the publisher succeeded on 2026-12-23. Stored
   NAVs were compared with the publisher's site the same day and matched.
 - Value and XIRR match a hand-worked example in the tests, using made-up prices.
-- **The first real backfill has not been run**, because no SIP has been entered yet.
+- **The backfill for held funds has not been run for real**, because no SIP has been
+  entered yet.
 - **Computed units have not been compared with a real account statement**, for the
   same reason. The stamp duty rate and the number of unit decimals are therefore
   unconfirmed. Do not rely on computed units until you have checked them.
@@ -45,7 +74,8 @@ What has been checked, and what has not:
 | 0 | Project skeleton | Built |
 | 1 | Workflow engine collecting mutual fund NAVs | Built |
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
-| 3 | Stock data, scoring and shortlists | Planned |
+| Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run in progress |
+| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Design approved; **not built** |
 | 4 | AI reading of company filings | Planned |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
@@ -147,6 +177,18 @@ No test contacts the publisher. The tests of the PowerShell scripts run on Windo
 only. Only one database test run can use `finance_engine_test` at a time; a second
 one fails with a message saying so.
 
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull
+request, on Ubuntu, in two jobs:
+
+- **backend**: Java 21 and a throwaway PostgreSQL 17 service container, the `finance`
+  role and test database as in the setup above, then `./mvnw -B verify`
+- **web-ui**: Node.js 24, `npm ci`, `npm test` and `npm run build`
+
+The PowerShell script tests are skipped there. The workflow has not yet been
+confirmed to pass.
+
 ### Changing the port
 
 The default port is 8090. If something else is using it, set `SERVER_PORT` before
@@ -168,6 +210,7 @@ light and dark modes.
 |---|---|
 | Overview | Current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price |
 | Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date |
+| Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
 | Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
 | Review | Held prices: accept or reject each one |
 
@@ -192,9 +235,87 @@ day, is held instead of saved. Accepting replaces or adds that one price and rec
 the old value; units that were worked out from it are worked out again. Unreadable
 lines and zero prices can only be rejected.
 
+## Top funds
+
+The Top funds page compares open-ended **Direct Growth** funds on the past five
+years of prices, to help with research before investing. **It is not investment
+advice, a forecast or a recommendation.**
+
+### Loading the history
+
+The page needs five years of prices, which the daily download does not collect.
+
+1. Let at least one daily NAV download succeed.
+2. Take a [backup](#backup).
+3. With the application running, start the job:
+
+```powershell
+.\scripts\portfolio.ps1 download-funds
+```
+
+No SIP is needed. The job goes back five years and 14 days and stores Direct Growth
+funds and any funds you hold. It makes about 60 requests, at least 2 minutes apart,
+so it waits about two hours in total, plus loading time. Keep the computer awake. It
+continues after a restart, and a failed run can be retried. It ends with a reload of
+the stored files. Until then the page says the history is not loaded and shows no
+ranking.
+
+This stores much more of the publisher's data than a backfill of held funds, **with
+no permission**, and is closer to what the publisher's terms forbid
+([ADR 0022](docs/adr/0022-past-navs-for-all-direct-growth-funds.md)); read
+[Publisher terms](#publisher-terms-an-accepted-risk-not-a-permission) first. The
+`backfill-enabled=false` setting below switches this job off too.
+
+### How the score works
+
+Funds are compared only with others of their own category (large cap, liquid and so
+on). Categories are collected into four groups: equity, hybrid, debt, and index and
+other.
+
+| Part of the score | Weight | Meaning |
+|---|---|---|
+| 5-year return | 40% | Average growth per year over five years |
+| 3-year return | 30% | The same over three years |
+| Worst fall | 30% | The largest drop from a high to a later low in five years; smaller is better |
+
+Each part is the fund's percentile among the ranked funds of its category, so the
+score runs from 0 to 100. Each group lists its 20 highest scores; ties go to the
+higher 5-year return. A higher place therefore means "stronger among its own kind",
+not a higher return than the fund below.
+
+A fund is left out, and counted by reason on the page, if it:
+
+- is an ETF, has no plan or option in the price file, or holds unclaimed money
+- has less than five years of history, or no price in the last 7 days
+- has fewer than 95% of the expected price dates
+- changed by more than 25% between two consecutive prices
+- is in a category with fewer than 5 funds left, or in a category not recognised
+
+Regular plans, dividend (IDCW) options and closed-ended funds are not covered at all.
+
+### What it cannot tell
+
+- Past returns do not predict future returns.
+- Merged and closed funds have dropped out, so the remaining funds look better than
+  the whole field did.
+- A five-year window starting in late 2021 does not include the 2020 crash.
+- Categories carry very different risk. A high score does not mean a fund is safe.
+  "Index and other" mixes unlike things.
+- Costs beyond those in the NAV, tax, exit load and your own goals are not
+  considered. Categories are today's, not those of five years ago.
+- The weights and limits above are a judgement, not a proven method.
+
+A result is kept in memory until the loaded date range changes, so a corrected price
+shows after a new day of history or a restart. The same figures are available from
+`GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. `group` is
+`EQUITY`, `HYBRID`, `DEBT` or `INDEX_AND_OTHER`, `limit` is 1 to 100, and a login is
+needed.
+
 ## Past prices: backfill and reload
 
-The daily download collects recent prices only. Before the first backfill:
+The daily download collects recent prices only. This section is about the backfill
+for funds you hold; for all Direct Growth funds see [Top funds](#top-funds). Before
+the first backfill:
 
 1. Take a [backup](#backup).
 2. Make sure at least one NAV download has loaded history.
@@ -274,8 +395,8 @@ As checked on 2026-12-23 and recorded in
   none has been obtained.
 
 The owner of this project decided to switch the automatic run on, and to load past
-NAVs of held funds, and accepts that risk. Anyone else running this code has to make
-those decisions for themselves.
+NAVs of held funds and of all Direct Growth funds, and accepts that risk. Anyone else
+running this code has to make those decisions for themselves.
 
 ### Switching it off
 
@@ -328,12 +449,14 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
 
 ## Documentation
 
-- [API reference](docs/api.md): every endpoint
-- [Architecture](docs/architecture.md): what is built, with diagrams
+- [API reference](docs/api.md) and [Architecture](docs/architecture.md) (with
+  diagrams). Both describe phases 0 to 2 and do not yet cover fund rankings
 - [Design](docs/design.md): the goal of the whole project
 - [Plan](docs/plan.md): phases and acceptance criteria
 - [RFC 0001](docs/rfcs/0001-skeleton-and-engine-contracts.md),
-  [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md) and
-  [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md)
+  [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md),
+  [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
+  [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md) and
+  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (not built)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)
