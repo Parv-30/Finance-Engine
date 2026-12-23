@@ -49,7 +49,7 @@ Owns: main `platform/trace/**`, test `platform/trace/**`, test `platform/db/**`,
   over a lowered `statement_timeout` is cancelled, and reads the settings back from
   a live connection
 
-### 1.4 Engine contracts and tables. Status: Not started
+### 1.4 Engine contracts and tables. Status: Done
 Owns: main `engine/api/**`, main `engine/internal/registry/**`, test `engine/**`,
 `src/main/resources/db/migration/engine/**`.
 
