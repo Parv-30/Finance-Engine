@@ -367,7 +367,7 @@ Owns: `web-ui/**` for Home and Transactions.
 - the example entered through the forms (stamp duty 0) shows 22,464.00 and 8.00%,
   checked by hand against a local database with made-up NAVs
 
-### 2.13 Backup script. Status: Not started
+### 2.13 Backup script. Status: Built; restore check by the owner pending
 Review: light. Depends: none.
 Owns: `scripts/backup.ps1`, `.gitignore` entry for `data/backup/` if not covered.
 
