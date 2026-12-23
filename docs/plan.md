@@ -152,6 +152,21 @@ paths, `src/main/resources/db/migration/marketdata/**`.
   stored one is kept; money values are `BigDecimal`
 - every NAV has its file hash and line number
 
+### 1.12b Hold conflicting prices. Status: Not started
+To be done before 1.14. Owns: main `marketdata/internal/nav/store/**` and
+`.../nav/parse/**`, and the same test paths. Rule: RFC 0002, "Conflicting prices in
+one file". Each point below has a test:
+
+- two different prices for one scheme and date, none stored: both rows are held and
+  no price is stored
+- three or more rows for the key, including a repeat or a zero: all are held
+- with the lines in any order, the same prices are stored and the same rows held
+- identical repeats with no differing price are stored once; `10.5` and `10.5000`
+  are identical
+- with a price already stored, it is unchanged and only differing rows are held
+- the class comment in `NavSorting` is corrected: it says the order of rows makes no
+  difference, but the first of two differing prices was the one stored
+
 ### 1.13 Download and file storage. Status: Not started
 Owns: main `marketdata/internal/nav/fetch/**`, test
 `marketdata/internal/nav/fetch/**`.

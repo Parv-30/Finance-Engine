@@ -289,6 +289,17 @@ the date does not parse or is after today, or the stored NAV for that scheme and
 differs. A held row never changes stored data (ADR 0012). Values are compared as
 numbers, so `10.5` equals `10.5000`. Both thresholds are settings.
 
+**Conflicting prices in one file** (decided by the owner). When one file gives two
+or more different real prices for the same scheme and date (compared as numbers):
+
+- with no stored NAV for that key, none is stored and every row for the key is held,
+  repeats and any zero row included, for the owner to decide
+- with a stored NAV, it is never overwritten: rows that differ from it are held
+
+Identical repeats with no differing price are stored once. The order of lines makes
+no difference to what is stored or held. The rule looks at one file at a time, so
+another file that gives a single price for the key stores it; the held rows remain.
+
 **Zero NAVs** (decided by the owner). This applies to a row that passes the other
 checks and whose NAV equals zero (`0`, `0.0000`). A *real price* is a NAV above zero.
 "Earlier" means an earlier **NAV date**, never earlier in a file or loaded earlier.
@@ -433,8 +444,9 @@ No test uses the real sites. Fixtures are made-up rows in the real layout.
   - today's run failed: no second run
 - Online check against a local socket, open and closed; a fetch step with a failed
   download defers when the fake says offline and uses an attempt when it says online
-- NAV: parsers and each check; loading twice; a changed value is held; coverage and
-  range arithmetic with a fixed `Clock`
+- NAV: parsers and each check; loading twice; a changed value is held; conflicting
+  prices in one file are all held, in either line order; coverage and range
+  arithmetic with a fixed `Clock`
 - **Kill tests.** A child JVM runs the application on the test classpath with
   `finance.test.reset-schemas=false`, workers on and a short lease, and is destroyed
   forcibly:
