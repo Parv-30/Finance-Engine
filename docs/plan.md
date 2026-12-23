@@ -500,7 +500,7 @@ criteria are in the RFC.
 
 ### R1 Check the real files. Status: Done
 ### R2 Category. Status: Done
-### R3 Direct Growth backfill. Status: Not started
+### R3 Direct Growth backfill. Status: Done
 ### R4 Ranking calculations. Status: Done
 ### R5 Ranking service and API. Status: Not started
 ### R6 Top funds page. Status: Built; owner to see it with real funds
