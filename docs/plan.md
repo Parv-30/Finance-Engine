@@ -6,14 +6,15 @@ and the owner's approval.
 | Phase | Result | Acceptance criteria | Status |
 |---|---|---|---|
 | 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | Done |
-| 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | RFC 0002 approved, in progress |
-| 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | Not started |
+| 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Built and reviewed; first real run succeeded 2026-12-23; NAV comparison with the publisher's site open |
+| 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | RFC 0003 approved, not started |
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Not started |
 | 4 | AI filing reader | Accuracy measured against XBRL; every figure links to its page | Not started |
 | 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Not started |
 
-Phase 2 also plans loading past years of NAVs (then reloading the stored files, so
-that zero NAVs are judged again) and accepting held NAV rows.
+Phase 2 also includes loading past NAVs of held funds from the first SIP date (then
+reloading the stored files, so that zero NAVs are judged again) and accepting held
+NAV rows.
 
 ## Current tasks
 Phase 1, from [RFC 0002](rfcs/0002-engine-and-nav-collection.md), approved. Do them
@@ -207,7 +208,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
   fixtures exactly, with one event per load
 - uses the 1.10 child-process support without changing it
 
-### 1.15 First real run (owner). Status: Not started
+### 1.15 First real run (owner). Status: Run succeeded 2026-12-23; NAV comparison open
 The publisher's terms do not clearly allow an automated job that stores NAVs, and no
 permission has been obtained. The owner accepts this risk and has the schedule on
 (RFC 0002, "Context"); `schedule-enabled=false` switches it off.
@@ -215,20 +216,19 @@ permission has been obtained. The owner accepts this risk and has the schedule o
 - one scheduled run succeeds; a few NAVs match the publisher's site
 
 ## Phase 2 tasks
-From [RFC 0003](rfcs/0003-sip-tracking-and-first-graphs.md), not yet approved. No task
-starts before approval. Paths and test rules are as for phase 1; a task that owns a
-main path owns the same test path. Every task that changes Java or SQL ends with
-`mvn verify` passing and its output shown.
+From [RFC 0003](rfcs/0003-sip-tracking-and-first-graphs.md), approved. Paths and test
+rules are as for phase 1; a task that owns a main path owns the same test path. Every
+task that changes Java or SQL ends with `mvn verify` passing and its output shown.
 
 **Order and parallel work.**
 
 | Group | Tasks | May run together |
 |---|---|---|
-| Start | 2.1, 2.3, 2.7, 2.13 | all four |
+| Start | 2.1, 2.3, 2.7, 2.10a, 2.13 | all five |
 | Engine | 2.1, then 2.2 and 2.9 | 2.2 with 2.9 |
 | NAV data | 2.3, 2.4, 2.5, 2.6, 2.15 | never with each other (shared `marketdata` contracts and migrations) |
 | Portfolio | 2.7, 2.8, 2.11 | in this order; 2.8 needs 2.1 and 2.4 |
-| Site | 2.10, 2.12, 2.14 | never with each other (shared `web-ui`) |
+| Site | 2.10a, then 2.10, 2.12, 2.14 | never with each other (shared `web-ui`); backend tasks do not wait for 2.10a |
 
 `application.yml`, `src/test/resources/config/application.yml`, `pom.xml`,
 `.gitignore` and test support have one task at a time. Run only one `mvn verify` or
@@ -330,8 +330,17 @@ Owns: test `engine/killtest/**`.
 - killed during a handler and before commit: after restart the effect exists once and
   the delivery is `DONE`; passes five times; no child process left
 
+### 2.10a Site design with the owner. Status: Not started
+Depends: none. To be done with the owner before any site task.
+Owns: `docs/site-design.md`.
+
+- the owner wants a very neat, good interface: the look, layout, navigation and graph
+  style of every page are worked out together, with sketches or mock-ups
+- the result is recorded and approved by the owner; any change to pages or API is put
+  into RFC 0003 first
+
 ### 2.10 Site skeleton and Fund page. Status: Not started
-Review: full (security headers). Depends: 2.3; Node.js installed by the owner.
+Review: full (security headers). Depends: 2.3, 2.10a; current Node.js LTS installed.
 Owns: `web-ui/**`, `.gitignore`, main `platform/security/**`.
 
 - `npm ci` and `npm run build` pass with output shown; versions locked; the build
@@ -342,13 +351,15 @@ Owns: `web-ui/**`, `.gitignore`, main `platform/security/**`.
 
 ### 2.11 Portfolio API. Status: Not started
 Review: full (real data). Depends: 2.8.
-Owns: main `web/internal/portfolio/**`.
+Owns: main `web/internal/portfolio/**`, `scripts/portfolio.ps1`.
 
 - the portfolio requests behave as in the RFC, with validation, 401, 403, 404 and 409
   tests; DTOs only; no amount in logs or problem details
+- the script adds a SIP and starts a backfill, so neither waits for the site; it asks
+  for the password and prints no secret
 
 ### 2.12 Portfolio pages. Status: Not started
-Review: light. Depends: 2.10, 2.11.
+Review: light. Depends: 2.10a, 2.10, 2.11.
 Owns: `web-ui/**` for Home and Transactions.
 
 - totals, fund table, value against invested graph, pending rows, forms to add,
@@ -364,32 +375,40 @@ Owns: `scripts/backup.ps1`, `.gitignore` entry for `data/backup/` if not covered
   empty scratch database is shown once
 
 ### 2.14 Held NAVs page. Status: Not started
-Review: light. Depends: 2.5, 2.12.
+Review: light. Depends: 2.5, 2.10a, 2.12.
 Owns: `web-ui/**` for Held NAVs.
 
 - lists open rows; accept and reject work and show the refusal reason
 
-### 2.15 Backfill of past NAVs. Status: Blocked on the owner
-Review: full. Depends: 2.6 and the owner's decision on RFC 0003 question 1. Not part
-of the phase's acceptance.
+### 2.15 Backfill of past NAVs. Status: Not started
+Review: full. Depends: 2.6, 2.8. The owner has accepted the publisher-terms risk
+(ADR 0021); no permission has been obtained.
 Owns: main `marketdata/internal/nav/job/**`, `.../nav/workflow/**`,
 `.../nav/fetch/**`, `.../nav/store/**`, `web/internal/marketdata/**`,
 `application.yml`.
 
-- before any code: the publisher's terms read again, with the date and wording
-  recorded in the RFC
-- off by default; against a local server only: ranges walk back to the target, one at
-  a time with the gap between them, only followed funds are stored, `files_from` and
-  `history_from` move as in the RFC, a reload follows
+- the publisher's terms are read again and the date and wording recorded in the RFC;
+  this does not wait for permission, but a change in them is told to the owner before
+  the first real run
+- against a local server only: the target is the earliest SIP start date (409 with no
+  SIP or with `backfill-enabled=false`), ranges walk back to it one at a time with at
+  least 2 minutes between requests by default, only followed funds are stored,
+  `files_from` and `history_from` move as in the RFC, a reload follows
 - a kill mid-job loses and duplicates nothing; the online check asks the history host
 - one full 31-day range of made-up data loads within the step timeout, with memory and
   time reported
 
-### 2.16 Owner acceptance. Status: Not started
-Depends: 2.9, 2.12, 2.13, 2.14.
+### 2.15b First real backfill (owner). Status: Not started
+Depends: 2.11, 2.13, 2.15. Does not wait for the site.
 
-- backup taken, then one real fund entered; units compared with the statement and the
-  stamp duty and decimals settings confirmed
+- backup taken, SIPs entered, one backfill run to the first SIP date; a few NAVs match
+  the publisher's site
+
+### 2.16 Owner acceptance. Status: Not started
+Depends: 2.9, 2.12, 2.13, 2.14, 2.15b.
+
+- one real fund's computed units compared with the statement and the stamp duty and
+  decimals settings confirmed
 - NAV and value graphs shown
 
 ## Phase 0 tasks

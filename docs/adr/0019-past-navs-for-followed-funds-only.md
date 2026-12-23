@@ -1,6 +1,6 @@
 # 0019: Past NAVs are stored for followed funds only
 
-Status: proposed with RFC 0003
+Status: accepted with RFC 0003, 2026-12-23
 
 **Decision:** a backfill stores rows only for funds the owner follows, and keeps each
 downloaded file whole. Daily collection still stores every fund.

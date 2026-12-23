@@ -1,6 +1,6 @@
 # 0003: SIP tracking and first graphs
 
-Status: draft
+Status: approved
 
 ## Context
 Phase 1 built the engine and daily NAV collection, and its first real run succeeded
@@ -13,13 +13,18 @@ value and XIRR match a hand-worked example and the NAV and SIP graphs are shown.
 RFC 0002 also left it the outbox relay and consumers, loading past NAVs, deciding
 held rows and reloading stored files. RFC 0001 left it the login review and the site.
 
-Constraints: little RAM, no Docker, one application, port 8090. The owner accepted
-the publisher-terms risk for **daily NAVs only**. Nothing in this RFC downloads more,
-or from anywhere new, until the owner decides (see "Open questions").
+Constraints: little RAM, no Docker, one application, port 8090.
 
-**Unverified:** the history report's maximum range; the publisher's terms for bulk
-history (to be read again before task 2.15); the stamp duty rate and the unit
-rounding used below; whether Node.js is installed.
+**Publisher terms.** RFC 0002 records that the terms forbid storing "any significant
+portion" of the publisher's site, and that no permission has been obtained. On
+2026-12-23 the owner first accepted that risk for daily NAVs, and then also for
+**loading past NAVs**, without waiting for permission, within these limits: held
+funds only, from the first SIP date, one request every 2 minutes (ADR 0021). This is
+an accepted risk, not a permission. No other source is added.
+
+**Unverified:** the history report's maximum range; whether the terms have changed
+since RFC 0002 (read again in task 2.15); the stamp duty rate and the unit rounding
+used below.
 
 ## Goals
 - The owner records SIPs and transactions and sees, per fund and in total, amount
@@ -27,8 +32,8 @@ rounding used below; whether Node.js is installed.
 - Graphs: NAV history of a fund; portfolio value against amount invested
 - Outbox events reach their consumers, with each database effect applied once
 - The owner can accept or reject a held NAV, and reload stored files
-- Past NAVs can be loaded, if the owner allows the download
-- The phase can be accepted **without** any download of past NAVs
+- Past NAVs of held funds are loaded from the first SIP date
+- The calculations are proved by a hand-worked example that needs no download
 
 ## Non-goals
 - Overlap between funds, benchmarks, risk, expense ratios (they need new sources)
@@ -227,9 +232,12 @@ first, with the normal checks, so zeros are judged with all prices present and n
 followed funds are filled in. It does not move coverage. At the end it sets
 `history_from` of the funds followed when it began to `files_from` (below).
 
-**Backfill** (`marketdata.nav-backfill`, task 2.15, off unless
-`backfill-enabled=true`): fetch and load one range of at most 31 days, walking
-backwards from `files_from` to the owner's `target_from`.
+**Backfill** (`marketdata.nav-backfill`, task 2.15): fetch and load one range of at
+most 31 days, walking backwards from `files_from` to `target_from`. The owner starts
+it; `backfill-enabled` (default true) is the off switch. `target_from` is the start
+date of the earliest SIP, which `web` reads from `portfolio.api`; it cannot be set
+further back. With no SIP the request gets 409. An earlier SIP added later needs
+another backfill.
 
 - **Only followed schemes are stored** (ADR 0019); the raw file is kept whole. Checks
   and the held limit apply to the whole file.
@@ -240,9 +248,9 @@ backwards from `files_from` to the owner's `target_from`.
 - When the last range is loaded, the job starts a reload job, so zero NAVs are judged
   again (RFC 0002, "Zero NAVs").
 
-Five years is about 60 requests of an estimated 15 to 20 MB each, about 2 hours. The
-figures are extrapolated from one 3-day request. Stored rows stay small: about 1,250
-per fund.
+There is one request for each month since the first SIP. Five years would be about 60
+requests of an estimated 15 to 20 MB each, about 2 hours. The figures are
+extrapolated from one 3-day request. Stored rows stay small: about 1,250 per fund.
 
 ### HTTP interface
 Additions to version 1. All need the login; `POST`, `PUT` and `DELETE` need the CSRF
@@ -256,7 +264,7 @@ logged.
 | `GET /api/v1/marketdata/navs?scheme=&from=&to=` | NAV points |
 | `POST /api/v1/marketdata/navs/held/{id}/accept`, `.../reject` | 204; 404; 409 if not allowed |
 | `GET /api/v1/marketdata/navs/held?limit=` (exists) | gains `id`, `resolution`, `acceptable`; open rows first |
-| `POST /api/v1/marketdata/nav-jobs` `{"kind":"RELOAD"}` or `{"kind":"BACKFILL","from":"2022-01-01"}` | 202 `{"jobId"}`; 409 if one is running or backfill is off |
+| `POST /api/v1/marketdata/nav-jobs` `{"kind":"RELOAD"}` or `{"kind":"BACKFILL"}` | 202 `{"jobId"}`; 409 if one is running, backfill is off or there is no SIP |
 | `GET /api/v1/marketdata/nav-jobs`, `POST .../nav-jobs/{id}/cancel` | progress; 202 |
 | `GET /api/v1/events/dead?limit=50`, `POST /api/v1/events/dead/{eventId}/{consumer}/retry` | dead deliveries; 202; 404 |
 | `GET`, `POST /api/v1/portfolio/sips`; `PUT /api/v1/portfolio/sips/{id}` | SIPs; amount or end date changes apply from today |
@@ -274,6 +282,10 @@ held has such a NAV no more than `allotment-max-days` old, so missing history sh
 a shorter graph, not a wrong one.
 
 ### Site (ADR 0018)
+The look and layout are designed together with the owner, who wants a very neat,
+good interface, **before any site task starts** (task 2.10a). The pages below say what
+must be shown, not how it looks. Backend work does not wait for the design.
+
 React with TypeScript, built by Vite from `web-ui/` into
 `src/main/resources/static/` (ignored by Git) and served by the application on 8090.
 `npm run build` is run by hand; `mvn verify` does not need Node.js. No Node process
@@ -316,7 +328,9 @@ file holds private data and is not encrypted.
 - **Server-rendered pages:** no Node, but the project's stack is React.
 
 ## Trade-offs
-- Until the backfill decision, graphs begin where daily collection began.
+- Funds not held have no history before daily collection began, and held funds none
+  before the first SIP.
+- Past NAVs are downloaded without the publisher's permission, at the owner's risk.
 - A new fund has no old NAVs until a reload.
 - Computed units may differ slightly from the statement until entered.
 - The XIRR search finds one root; unusual buy and sell patterns can have more.
@@ -363,27 +377,28 @@ No test uses a real site; fixtures are made up.
 
 ## Rollout
 Tasks 2.1 to 2.16 in `docs/plan.md`. Migrations only add tables, columns and indexes,
-so phase 1 data is kept. The owner installs Node.js before task 2.10 and takes a
-backup before entering real data. Backfill stays off until decided. The phase is
+so phase 1 data is kept. The current Node.js LTS is installed before task 2.10. A
+backup is taken before real data is entered. The backfill can run as soon as the
+portfolio API and task 2.15 are done, without waiting for the site. The phase is
 accepted when the example matches in a test and through the site, both graphs show,
-and one real fund's units are checked against its statement.
+past NAVs of the held funds are loaded, and one real fund's units are checked against
+its statement.
 
 ## Open questions
-For the owner. Each has a recommendation.
+Decided by the owner on 2026-12-23:
 
-1. **Loading past NAVs.** The terms forbid storing "any significant portion" of the
-   publisher's site; years of history is a much larger step than the daily file that
-   was accepted. Recommended: ask the publisher for permission; meanwhile keep
-   `backfill-enabled=false`, enter units from statements and let the graphs grow from
-   now. If the risk is accepted instead: held funds only, back to the first SIP date,
-   one request every 2 minutes, after the terms have been read again.
-2. **May accepting a held row replace a stored NAV?** Recommended: yes, one row at a
-   time, with the old value recorded.
-3. **How transactions get in.** Recommended: SIP plans that create monthly rows,
-   corrected with units from the statement; statement import later if it is tedious.
-4. **Stamp duty 0.005% and 3 unit decimals.** Recommended: use them as settings and
-   check against a real statement in task 2.16.
-5. **Fund overlap and benchmark graphs.** Recommended: leave out of phase 2; both
-   need a new source and its terms checked.
-6. **Node.js on the machine, for building the site.** Recommended: install the current
-   LTS; it runs only during a build.
+- Past NAVs are loaded in phase 2, without waiting for the publisher's permission.
+  The owner accepts the terms risk; held funds only, from the first SIP date, one
+  request every 2 minutes (ADR 0021).
+- Accepting a held row may replace a stored NAV, one row at a time, with the old value
+  recorded.
+- Transactions come from SIP plans that create monthly rows, corrected with units from
+  the statement.
+- Stamp duty 0.005% and 3 unit decimals are settings, checked against a real statement
+  in task 2.16.
+- Fund overlap and benchmark graphs are deferred.
+- The current Node.js LTS is used to build the site.
+- The site's look and layout are designed together with the owner before any site task
+  starts.
+
+None open.

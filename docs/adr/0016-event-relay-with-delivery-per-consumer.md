@@ -1,6 +1,6 @@
 # 0016: The event relay keeps one delivery per consumer
 
-Status: proposed with RFC 0003
+Status: accepted with RFC 0003, 2026-12-23
 
 **Decision:** a relay inside the application turns each outbox event into one
 `event_delivery` row for each consumer, and calls the handler in the transaction that

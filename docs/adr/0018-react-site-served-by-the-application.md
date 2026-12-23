@@ -1,6 +1,6 @@
 # 0018: The site is static files served by the application
 
-Status: proposed with RFC 0003
+Status: accepted with RFC 0003, 2026-12-23
 
 **Decision:** React, built with Vite by hand into the application's static files.
 Login stays HTTP Basic (ADR 0007).

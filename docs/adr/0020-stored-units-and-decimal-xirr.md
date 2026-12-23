@@ -1,6 +1,6 @@
 # 0020: Units are stored, and XIRR uses decimals only
 
-Status: proposed with RFC 0003
+Status: accepted with RFC 0003, 2026-12-23
 
 **Decision:** each transaction stores its units, either entered from the statement,
 which always wins, or worked out from a NAV known to be the right one. XIRR is solved
