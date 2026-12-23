@@ -1,0 +1,232 @@
+/* Ivory and Charcoal (docs/site-design.md). Every colour is one of these named values. */
+:root {
+  --header: #2a2723;
+  --bg: #f8f5ee;
+  --soft: #f0ece2;
+  --hover: #f3f0e8;
+  --line: #e6e1d5;
+  --grid: #eae5da;
+  --border: #ccc5b6;
+  --dash: #a39b8d;
+  --ink: #2e2a24;
+  --muted: #6a6357;
+  --text2: #4a453d;
+  --gold: #a8884c;
+  --link: #654e20;
+  --onheader: #f1ede4;
+  --onheader-muted: #bfb8ac;
+  --header-border: #4a453d;
+  --serif: Georgia, "Times New Roman", serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --header: #141311;
+  --bg: #1c1b19;
+  --soft: #252320;
+  --hover: #21201d;
+  --line: #343129;
+  --grid: #2d2b26;
+  --border: #4a453d;
+  --dash: #7d746a;
+  --ink: #e4ded3;
+  --muted: #a39c91;
+  --text2: #c4bdb1;
+  --gold: #c9a96a;
+  --link: #d9bd84;
+  --onheader: #e4ded3;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+header {
+  background: var(--header);
+  color: var(--onheader);
+}
+
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  min-height: 64px;
+}
+
+.brand {
+  margin-right: auto;
+  font: 400 22px var(--serif);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+
+nav a {
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--onheader-muted);
+  text-decoration: none;
+}
+
+nav a:hover,
+nav a[aria-current] {
+  color: var(--onheader);
+}
+
+nav a[aria-current] {
+  border-color: var(--gold);
+}
+
+.theme {
+  padding: 5px 12px;
+  border: 1px solid var(--header-border);
+  background: none;
+  font-size: 13px;
+}
+
+main.wrap {
+  padding-top: 36px;
+  padding-bottom: 64px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font: 400 32px var(--serif);
+}
+
+h2 {
+  margin: 0;
+  font: 400 22px var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.lab {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+input {
+  width: 100%;
+  max-width: 440px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+.results {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.results button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 12px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+}
+
+.results button:hover {
+  background: var(--hover);
+}
+
+.card {
+  margin-top: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+}
+
+.card > .lab {
+  margin-top: 4px;
+}
+
+.big {
+  margin-top: 16px;
+  font: 400 40px/1.15 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.big + .lab {
+  margin: 4px 0 0;
+}
+
+.q {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid var(--dash);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.help {
+  max-width: 560px;
+  padding: 10px 14px;
+  background: var(--soft);
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.chart {
+  margin: 28px 0 0;
+}
+
+/* The library's cursor line and point are grey by default, which is lost on charcoal. */
+.chart .u-cursor-x {
+  border-right-color: var(--dash);
+}

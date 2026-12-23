@@ -100,6 +100,26 @@ class SecurityIT {
         assertThat(send(asOwner(request(path))).statusCode()).isEqualTo(404);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/actuator/health", "/no-such-page"})
+    void aRefusedOrOpenResponseCarriesTheContentSecurityPolicy(String path) throws Exception {
+        assertThat(send(request(path)).headers().allValues("content-security-policy"))
+                .containsExactly("default-src 'self'");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/actuator/info"})
+    void theOwnersResponsesCarryTheContentSecurityPolicy(String path) throws Exception {
+        assertThat(send(asOwner(request(path))).headers().allValues("content-security-policy"))
+                .containsExactly("default-src 'self'");
+    }
+
+    @Test
+    void theBrowserIsAskedForThePasswordOfTheSite() throws Exception {
+        assertThat(send(request("/")).headers().firstValue("www-authenticate"))
+                .hasValueSatisfying(challenge -> assertThat(challenge).startsWith("Basic"));
+    }
+
     @Test
     void changeWithoutACsrfTokenIsForbidden() throws Exception {
         var response = send(asOwner(request("/test/change")).POST(HttpRequest.BodyPublishers.noBody()));

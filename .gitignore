@@ -7,3 +7,5 @@ dist/
 data/
 *.log
 .idea/
+# Built from web-ui/ by npm run build.
+src/main/resources/static/

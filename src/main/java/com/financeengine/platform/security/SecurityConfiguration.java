@@ -58,6 +58,9 @@ class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // A browser resends Basic credentials by itself. spa() keeps the token in a readable cookie.
                 .csrf(csrf -> csrf.spa())
+                // The site loads nothing from another host and has no inline script (ADR 0018).
+                .headers(headers -> headers
+                        .contentSecurityPolicy(policy -> policy.policyDirectives("default-src 'self'")))
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .build();
