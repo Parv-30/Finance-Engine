@@ -43,3 +43,10 @@ come from one set of named values with a light and a dark version.
 ## Not yet designed
 Forms for adding and correcting entries, empty and error states, and narrow screens.
 They are shown to the owner when built.
+
+## Words on screen
+
+Use beginner-friendly words. The stock mock-up (`data/mockups/stocks.html`) is the
+reference. Score parts: "Profit strength", "Growth", "Safety", "Value for money"
+(higher means cheaper). Use plain phrases instead of ROE, ROCE, ROA, P/E, P/B, Net NPA,
+capital adequacy, assets, liabilities, consolidated, NBFC and demerger.

@@ -517,7 +517,7 @@ in the RFC.
 ### 3.5 Statements, sheet import, review. Status: Not started
 ### 3.6 XBRL reader. Status: Not started
 ### 3.7 Prices and actions. Status: Not started
-### 3.8 Scoring. Status: Not started
+### 3.8 Scoring. Status: Done
 ### 3.9 Screen and shortlists. Status: Not started
 ### 3.10 API. Status: Not started
 ### 3.11 Page design with owner. Status: Not started

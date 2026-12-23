@@ -290,6 +290,10 @@ without a reported NPA or capital ratio get no risk score.
 - CAGR over 3 years = cube root of (Y / Y-3), minus 1.
 - A known bad value scores 0, not unknown: loss (P/E), equity of zero or less (ROE,
   P/B, debt to equity). Zero finance costs give interest cover 100.
+- Amended 2026-12-24 after code review: an absent `minority_interest` also counts as
+  zero in ROCE; standalone ROE uses `profit_after_tax` when `profit_owners` is absent;
+  equity (ROE) or capital employed (ROCE) of zero or less in either year scores 0.
+  High debt and low interest cover warnings apply to general companies only.
 - Unknown: a missing input, a CAGR whose earlier value is zero or less, a price series
   break between the figure and the price.
 - A component is the mean of its metrics, and **unknown if any one is unknown**. The
