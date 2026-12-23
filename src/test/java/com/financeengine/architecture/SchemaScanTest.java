@@ -36,6 +36,17 @@ class SchemaScanTest {
                         "research/internal/ForeignSql.java: index nav_date on marketdata.",
                         "research/internal/ForeignSql.java: update only filings.",
                         "research/internal/ForeignSql.java: delete from research.score s using portfolio.",
+                        "research/internal/CommaJoinSql.java: from research.score s, marketdata.",
+                        "research/internal/CommaJoinSql.java: from totals,filings.",
+                        "research/internal/CommaJoinSql.java: "
+                                + "from research.score as s, research.shortlist l, \"portfolio\".",
+                        "research/internal/CommaJoinSql.java: "
+                                + "delete from research.score using research.shortlist l, engine.",
+                        "research/internal/NextvalSql.java: nextval('marketdata.",
+                        "research/internal/CurrvalSql.java: CURRVAL ( '\\\"filings\\\".",
+                        "research/internal/SetvalSql.java: setval('portfolio.",
+                        "research/internal/RegclassSql.java: 'engine.workflow_run'::regclass",
+                        "research/internal/RegclassSql.java: '\"ai\".\"prompt\"' :: REGCLASS",
                         "web/internal/WebSql.java: from research.",
                         "marketdata/V1__foreign_reference.sql: references engine.",
                         "marketdata/V1__foreign_reference.sql: table ai.");

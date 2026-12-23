@@ -23,7 +23,7 @@ Java paths are under `src/main/java/com/financeengine/` (main) or
 `src/test/java/com/financeengine/` (test). Every task ends with `mvn verify` passing
 and its output shown. No test contacts a real site.
 
-### 1.1 Close the test connection gap. Status: Not started
+### 1.1 Close the test connection gap. Status: Done
 Owns: test `architecture/TestConnectionRule*`, test
 `architecture/connectionfixture/**`.
 
@@ -32,7 +32,7 @@ Owns: test `architecture/TestConnectionRule*`, test
   giving Flyway its own URL, fails the rule
 - each case has a fixture shown to fail; existing tests still pass
 
-### 1.2 Wider schema scan. Status: Not started
+### 1.2 Wider schema scan. Status: Done
 Owns: test `architecture/SchemaScan*`, `src/test/java/com/archfixture/schemascan/**`.
 
 - reports another module's schema in a comma join, in `nextval`, `currval` and

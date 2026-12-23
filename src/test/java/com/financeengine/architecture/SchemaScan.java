@@ -27,6 +27,14 @@ final class SchemaScan {
             "index(?:\\s+concurrently)?(?:\\s+if\\s+not\\s+exists)?(?:\\s+\\w+)?\\s+on(?:\\s+only)?",
             "delete\\s+from\\s+[\\w.]+(?:\\s+(?:as\\s+)?\\w+)?\\s+using");
 
+    // Earlier entries of a comma join: a table, with an optional alias, then the comma.
+    private static final String LISTED_TABLES =
+            "(?:[\\w.\"\\\\]+(?:\\s+(?:as\\s+)?\"?\\w+\"?)?\\s*,\\s*)+";
+
+    private static final String BEFORE_LIST = String.join("|",
+            "from",
+            "delete\\s+from\\s+[\\w.]+(?:\\s+(?:as\\s+)?\\w+)?\\s+using");
+
     private SchemaScan() {
     }
 
@@ -70,8 +78,16 @@ final class SchemaScan {
                 .toList());
         // A quoted name may be escaped, as it is inside an ordinary Java string.
         String quote = "(?:\\\\?\")?";
+        String qualifier = quote + "(?:" + schemas + ")" + quote + "\\.";
+        String afterKeyword = "\\b(?:" + BEFORE_SCHEMA + ")\\s+" + qualifier;
+        // A table must follow the dot, so that a sentence ending in a module name, or one naming its
+        // api or internal package, is not mistaken for a comma join.
+        String inCommaJoin = "\\b(?:" + BEFORE_LIST + ")\\s+" + LISTED_TABLES + qualifier
+                + "(?!(?:api|internal)\\b)(?=[\\w\"\\\\])";
+        String inSequenceCall = "\\b(?:nextval|currval|setval)\\s*\\(\\s*'" + qualifier;
+        String inRegclassCast = "'" + qualifier + "[\\w.\"\\\\]+'\\s*::\\s*regclass\\b";
         return Pattern.compile(
-                "\\b(?:" + BEFORE_SCHEMA + ")\\s+" + quote + "(?:" + schemas + ")" + quote + "\\.",
+                String.join("|", afterKeyword, inCommaJoin, inSequenceCall, inRegclassCast),
                 Pattern.CASE_INSENSITIVE);
     }
 
