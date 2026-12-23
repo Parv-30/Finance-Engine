@@ -234,7 +234,7 @@ task that changes Java or SQL ends with `mvn verify` passing and its output show
 `.gitignore` and test support have one task at a time. Run only one `mvn verify` or
 site build at once (test database lock, RAM). Migrations are numbered in task order.
 
-### 2.1 Event relay. Status: Not started
+### 2.1 Event relay. Status: Done
 Review: full. Depends: none.
 Owns: main `engine/api/**`, `engine/internal/events/**`, `engine/internal/config/**`,
 `db/migration/engine/V2__events.sql`, `application.yml`, test

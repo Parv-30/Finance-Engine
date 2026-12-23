@@ -20,12 +20,12 @@ class EngineTablesIT {
     private JdbcClient jdbc;
 
     @Test
-    void createsTheFourTables() {
+    void createsTheEngineTables() {
         assertThat(strings("""
                 select tablename from pg_tables
                 where schemaname = 'engine' and tablename <> 'flyway_schema_history'
                 """))
-                .containsExactlyInAnyOrder("workflow_run", "step_run", "step_attempt", "outbox");
+                .containsExactlyInAnyOrder("workflow_run", "step_run", "step_attempt", "outbox", "event_delivery");
     }
 
     @Test
@@ -73,7 +73,9 @@ class EngineTablesIT {
                 "engine.step_run FOREIGN KEY (run_id) REFERENCES engine.workflow_run(id)",
                 "engine.step_attempt PRIMARY KEY (lease_token)",
                 "engine.step_attempt FOREIGN KEY (step_run_id) REFERENCES engine.step_run(id)",
-                "engine.outbox PRIMARY KEY (id)");
+                "engine.outbox PRIMARY KEY (id)",
+                "engine.event_delivery PRIMARY KEY (event_id, consumer)",
+                "engine.event_delivery FOREIGN KEY (event_id) REFERENCES engine.outbox(id)");
     }
 
     @Test

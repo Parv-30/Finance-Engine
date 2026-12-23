@@ -5,6 +5,8 @@ finance:
       enabled: false
     workers:
       enabled: false
+    relay:
+      enabled: false
   # No test may reach the publisher. A test that runs the NAV workflow points it at its own server.
   marketdata:
     nav:
