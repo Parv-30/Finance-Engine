@@ -154,20 +154,29 @@ paths, `src/main/resources/db/migration/marketdata/**`.
 
 ### 1.12b Hold conflicting prices. Status: Not started
 To be done before 1.14. Owns: main `marketdata/internal/nav/store/**` and
-`.../nav/parse/**`, and the same test paths. Rule: RFC 0002, "Conflicting prices in
-one file". Each point below has a test:
+`.../nav/parse/**`, the same test paths, and
+`src/main/resources/db/migration/marketdata/**`. Rule: RFC 0002, "Conflicting
+prices". Each point below has a test:
 
 - two different prices for one scheme and date, none stored: both rows are held and
   no price is stored
 - three or more rows for the key, including a repeat or a zero: all are held
+- a conflicting file, then a file with a single price for the key: nothing is stored
+  and that row is held
+- loading either file again adds no duplicate held row
+- writes prepared before a conflict was recorded do not store the blocked price
 - with the lines in any order, the same prices are stored and the same rows held
 - identical repeats with no differing price are stored once; `10.5` and `10.5000`
   are identical
 - with a price already stored, it is unchanged and only differing rows are held
 - the class comment in `NavSorting` is corrected: it says the order of rows makes no
   difference, but the first of two differing prices was the one stored
+- a new `V2` migration adds the `nav_held` columns as in the RFC and `V1__nav.sql`
+  is unchanged; rows held before it are kept, with both columns empty
+- the database rejects a `nav` of zero, below zero or `NaN`, and a `nav_held` row
+  whose file is not in `nav_file`
 
-### 1.13 Download and file storage. Status: Not started
+### 1.13 Download and file storage. Status: Done
 Owns: main `marketdata/internal/nav/fetch/**`, test
 `marketdata/internal/nav/fetch/**`.
 

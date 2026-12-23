@@ -289,16 +289,28 @@ the date does not parse or is after today, or the stored NAV for that scheme and
 differs. A held row never changes stored data (ADR 0012). Values are compared as
 numbers, so `10.5` equals `10.5000`. Both thresholds are settings.
 
-**Conflicting prices in one file** (decided by the owner). When one file gives two
-or more different real prices for the same scheme and date (compared as numbers):
+**Conflicting prices** (decided by the owner). A key is a scheme and date. A key with
+no stored NAV is **blocked** when the file being loaded gives two or more different
+real prices for it (compared as numbers), or when `nav_held` already records a
+conflict for it.
 
-- with no stored NAV for that key, none is stored and every row for the key is held,
-  repeats and any zero row included, for the owner to decide
-- with a stored NAV, it is never overwritten: rows that differ from it are held
+- Every row for a blocked key is held, repeats and zero rows included, and no price
+  is stored. This applies to later files too, even one that gives a single price. The
+  day has no price until the owner decides (accepting held rows comes in phase 2).
+- A stored NAV is never overwritten: rows that differ from it are held.
 
 Identical repeats with no differing price are stored once. The order of lines makes
-no difference to what is stored or held. The rule looks at one file at a time, so
-another file that gives a single price for the key stores it; the held rows remain.
+no difference to what is stored or held. The order of files matters in one case: a
+price stored before a conflicting file was seen stays stored.
+
+All rows held for a blocked key have the reason `conflicting prices for this scheme
+and date`, whichever file they come from, so loading a file again adds no duplicate.
+This reason comes before the zero rules below. Only these rows fill
+`nav_held.scheme_code` and `nav_date`; that is what records the conflict. They count
+towards the 5 percent limit. So that two overlapping loads cannot slip a price past
+a block, `writes` first locks `nav_held` against other writers (`EXCLUSIVE` mode),
+then fails if a key it is about to insert has become blocked; the step's retry then
+holds it.
 
 **Zero NAVs** (decided by the owner). This applies to a row that passes the other
 checks and whose NAV equals zero (`0`, `0.0000`). A *real price* is a NAV above zero.
@@ -329,13 +341,22 @@ Counts are per load, so a row repeated by the overlap is counted again.
 | `nav_file` | sha256, source (`LATEST`, `HISTORY`), url, path, size_bytes, fetched_at | pk sha256 |
 | `nav_scheme` | scheme_code int, isin_growth, isin_reinvestment, name, plan, option_name, latest_nav_date | pk scheme_code |
 | `nav` | scheme_code, nav_date, nav `numeric`, file_sha256, line_number | pk (scheme_code, nav_date) |
-| `nav_held` | id, file_sha256, line_number, raw_line, reason, held_at | unique (reason, raw_line) |
+| `nav_held` | id, file_sha256, line_number, raw_line, reason, held_at, scheme_code, nav_date | unique (reason, raw_line) |
 | `nav_coverage` | id (always 1), covered_through date | pk id |
 
 `nav` references `nav_scheme` and `nav_file`. Each NAV keeps its source file and
 line. Scheme details are replaced only by a row at least as new as
 `latest_nav_date`; history rows add missing schemes and never change existing ones.
 Loads write in key order, in batches of 5,000, in the completion transaction.
+
+`V1__nav.sql` is committed and does not change. `V2` adds:
+
+- to `nav_held`, nullable `scheme_code` and `nav_date`, with an index on the pair
+  where it is filled. Existing rows keep both empty: the conflict reason did not
+  exist when they were written, so none of them records a conflict
+- on `nav`, checks `nav > 0` and `nav <> 'NaN'` (PostgreSQL orders `NaN` above
+  zero, so the first check alone lets it through)
+- on `nav_held.file_sha256`, a foreign key to `nav_file`
 
 **Event** `marketdata.nav-updated`, version 1, aggregate ID = file sha256, written
 by each load step that added rows:
@@ -445,8 +466,8 @@ No test uses the real sites. Fixtures are made-up rows in the real layout.
 - Online check against a local socket, open and closed; a fetch step with a failed
   download defers when the fake says offline and uses an attempt when it says online
 - NAV: parsers and each check; loading twice; a changed value is held; conflicting
-  prices in one file are all held, in either line order; coverage and range
-  arithmetic with a fixed `Clock`
+  prices are all held, in either line order, and block the key for later files; the
+  `V2` constraints; coverage and range arithmetic with a fixed `Clock`
 - **Kill tests.** A child JVM runs the application on the test classpath with
   `finance.test.reset-schemas=false`, workers on and a short lease, and is destroyed
   forcibly:
@@ -460,7 +481,7 @@ No test uses the real sites. Fixtures are made-up rows in the real layout.
 
 ## Rollout
 Tasks 1.1 to 1.15 in `docs/plan.md`, in order, each committed after review. New
-migrations only add tables. The schedule is on by default once task 1.14 is done, so
+migrations only add tables, nullable columns, indexes and constraints. The schedule is on by default once task 1.14 is done, so
 the next start of the application while online downloads from the publisher. To
 stop it, set `finance.marketdata.nav.schedule-enabled=false` (for example in
 `.env`). The phase is accepted when a real scheduled run has succeeded, a few NAVs
