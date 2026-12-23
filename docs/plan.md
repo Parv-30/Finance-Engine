@@ -6,7 +6,7 @@ and the owner's approval.
 | Phase | Result | Acceptance criteria | Status |
 |---|---|---|---|
 | 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | Done |
-| 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Built and reviewed; first real run succeeded 2026-12-23; NAV comparison with the publisher's site open |
+| 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Done; accepted 2026-12-23 |
 | 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | RFC 0003 approved, not started |
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Not started |
 | 4 | AI filing reader | Accuracy measured against XBRL; every figure links to its page | Not started |
@@ -208,7 +208,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
   fixtures exactly, with one event per load
 - uses the 1.10 child-process support without changing it
 
-### 1.15 First real run (owner). Status: Run succeeded 2026-12-23; NAV comparison open
+### 1.15 First real run (owner). Status: Done
 The publisher's terms do not clearly allow an automated job that stores NAVs, and no
 permission has been obtained. The owner accepts this risk and has the schedule on
 (RFC 0002, "Context"); `schedule-enabled=false` switches it off.

@@ -28,8 +28,8 @@ What exists today:
 - Tests that enforce the module boundaries, and tests that kill the process during
   a run and check the recovery
 
-The first real run against the publisher succeeded on 2026-12-23. Comparing stored
-NAVs with the publisher's site has not been done yet (task 1.15 in the [plan](docs/plan.md)).
+The first real run against the publisher succeeded on 2026-12-23. Stored NAVs
+were compared with the publisher's site the same day and matched.
 
 | Phase | Result | State |
 |---|---|---|
