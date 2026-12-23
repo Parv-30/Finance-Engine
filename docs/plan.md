@@ -34,7 +34,7 @@ test `platform/time/**`, `src/main/resources/application.yml`.
 - a UTC `Clock` bean exists, with a unit test
 - `./mvnw verify` passes with output shown
 
-### 0.2 Module packages and boundary tests. Status: Not started
+### 0.2 Module packages and boundary tests. Status: Done
 Owns: main `{engine,marketdata,filings,research,portfolio,ai,web,platform}/**/package-info.java`,
 test `architecture/**`, `src/test/java/com/archfixture/**`.
 
