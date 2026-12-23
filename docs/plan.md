@@ -289,7 +289,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/parse/**`,
 - reloading the old and new files after a correction holds nothing new
 - two decisions on one key at once store one price
 
-### 2.6 Jobs and reload. Status: Not started
+### 2.6 Jobs and reload. Status: Done
 Review: full. Depends: 2.5.
 Owns: main `marketdata/api/**`, `marketdata/internal/nav/job/**`,
 `.../nav/store/**`, `.../nav/workflow/**`, `web/internal/marketdata/**`,
