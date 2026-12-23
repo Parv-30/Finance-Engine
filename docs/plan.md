@@ -413,7 +413,7 @@ Depends: 2.9, 2.12, 2.13, 2.14, 2.15b.
   decimals settings confirmed
 - NAV and value graphs shown
 
-### 2.17 XIRR cross-check against Excel. Status: Not started
+### 2.17 XIRR cross-check against Excel. Status: Done
 Review: light. Depends: 2.7.
 Owns: new test files for `portfolio/internal/calc`.
 
