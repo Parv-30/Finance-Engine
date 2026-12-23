@@ -130,7 +130,7 @@ Owns: `src/test/resources/marketdata/**`.
 - if the history file is unusable, stop and report before 1.12
 - afterwards the RFC's "History source" section is updated
 
-### 1.12 NAV tables, parsers and loading. Status: Not started
+### 1.12 NAV tables, parsers and loading. Status: Done
 Owns: main `marketdata/internal/nav/store/**` and `.../nav/parse/**`, the same test
 paths, `src/main/resources/db/migration/marketdata/**`.
 
