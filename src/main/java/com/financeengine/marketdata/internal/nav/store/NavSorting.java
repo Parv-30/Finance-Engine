@@ -25,6 +25,9 @@ import java.util.TreeMap;
  * <p>A key with no stored NAV is blocked if the file gives it two different real prices, or if a
  * conflict is already recorded for it. All its rows are held and nothing is stored for it.
  *
+ * <p>A row is ignored if the owner turned its value down for its key, by replacing it or by
+ * rejecting it in a conflict that has since got a price, unless it is the stored value again.
+ *
  * <p>The order of rows makes no difference to which prices are stored and which rows are held.
  */
 final class NavSorting {
@@ -52,17 +55,19 @@ final class NavSorting {
     /**
      * @param stored the stored NAVs for the file's keys
      * @param recordedConflicts the file's keys that already have a recorded conflict
+     * @param turnedDown the values the owner turned down, by key
      * @param firstStoredPrice the earliest stored real price date of each scheme with a zero row
      */
     static NavSorting of(ParsedNavFile file, LocalDate today, Map<NavKey, BigDecimal> stored,
-            Set<NavKey> recordedConflicts, Map<Integer, LocalDate> firstStoredPrice) {
+            Set<NavKey> recordedConflicts, Map<NavKey, Set<BigDecimal>> turnedDown,
+            Map<Integer, LocalDate> firstStoredPrice) {
         NavSorting sorting = new NavSorting(stored);
         sorting.held.addAll(file.unreadable());
         List<NavRow> dated = new ArrayList<>();
         for (NavRow row : file.rows()) {
             if (row.date().isAfter(today)) {
                 sorting.hold(row, HoldReason.FUTURE_DATE);
-            } else {
+            } else if (!sorting.isTurnedDown(row, turnedDown)) {
                 dated.add(row);
             }
         }
@@ -80,6 +85,14 @@ final class NavSorting {
         }
         sorting.addZeros(zeros, prices, firstStoredPrice);
         return sorting;
+    }
+
+    // Without a stored price there is nothing the value lost to, so the row is judged as usual.
+    private boolean isTurnedDown(NavRow row, Map<NavKey, Set<BigDecimal>> turnedDown) {
+        NavKey key = NavKey.of(row);
+        BigDecimal known = stored.get(key);
+        return known != null && known.compareTo(row.nav()) != 0
+                && turnedDown.getOrDefault(key, Set.of()).contains(row.nav());
     }
 
     private static Set<NavKey> blocked(List<NavRow> prices, Set<NavKey> storedKeys, Set<NavKey> recordedConflicts) {

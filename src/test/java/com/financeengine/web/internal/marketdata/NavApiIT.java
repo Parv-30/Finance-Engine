@@ -36,6 +36,26 @@ class NavApiIT {
                 .isEqualTo(200);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"accept", "reject"})
+    void aDecisionNeedsTheLoginAndTheCsrfToken(String decision) throws Exception {
+        String path = "/api/v1/marketdata/navs/held/999999/" + decision;
+        String credentials = Base64.getEncoder().encodeToString(
+                ("owner:" + DatabaseTest.APP_PASSWORD).getBytes(StandardCharsets.UTF_8));
+        var token = "made-up-token";
+
+        assertThat(send(post(path).header("Cookie", "XSRF-TOKEN=" + token).header("X-XSRF-TOKEN", token))
+                .statusCode()).isEqualTo(401);
+        assertThat(send(post(path).header("Authorization", "Basic " + credentials)).statusCode()).isEqualTo(403);
+        assertThat(send(post(path).header("Authorization", "Basic " + credentials)
+                .header("Cookie", "XSRF-TOKEN=" + token).header("X-XSRF-TOKEN", token))
+                .statusCode()).isEqualTo(404);
+    }
+
+    private HttpRequest.Builder post(String path) {
+        return request(path).POST(HttpRequest.BodyPublishers.noBody());
+    }
+
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(URI.create(
                 "http://127.0.0.1:" + environment.getRequiredProperty("local.server.port") + path));

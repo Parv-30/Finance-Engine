@@ -605,7 +605,7 @@ class NavLoaderIT {
 
     /** Loads the lines into empty tables: stored prices, then held rows as scheme, date, NAV and reason. */
     private List<String> outcome(List<String> lines) {
-        jdbc.execute("truncate marketdata.nav, marketdata.nav_held, marketdata.nav_scheme, marketdata.nav_file");
+        jdbc.execute("truncate marketdata.nav, marketdata.nav_change, marketdata.nav_held, marketdata.nav_scheme, marketdata.nav_file");
         load("aa", NavLayout.HISTORY, history(lines));
         List<String> outcome = new ArrayList<>(rows("""
                 select concat_ws(' ', scheme_code, nav_date, trim_scale(nav))

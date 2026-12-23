@@ -47,7 +47,10 @@ public class NavLoader {
     public NavLoad prepare(NavFile file, ParsedNavFile parsed) {
         requireEnoughRows(parsed);
         Instant now = clock.instant();
-        NavSorting sorting = sort(parsed, LocalDate.ofInstant(now, zone));
+        Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
+        // Read before the prices, so that a correction made while sorting is noticed.
+        long changes = tables.changeCount(keys);
+        NavSorting sorting = sort(parsed, keys, LocalDate.ofInstant(now, zone));
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
 
         LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
@@ -59,6 +62,9 @@ public class NavLoader {
         Runnable writes = () -> {
             tables.lockHeld();
             requireStillAsSorted(sorting);
+            if (tables.changeCount(keys) != changes) {
+                throw new IllegalStateException("The owner corrected a price; load again");
+            }
             tables.addFile(file, parsed.layout());
             tables.addSchemes(schemes, parsed.layout());
             tables.addNavs(sorting.inserts.values(), file.sha256());
@@ -69,15 +75,14 @@ public class NavLoader {
                 dates.reversed().stream().findFirst(), writes);
     }
 
-    private NavSorting sort(ParsedNavFile parsed, LocalDate today) {
-        Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
+    private NavSorting sort(ParsedNavFile parsed, Set<NavKey> keys, LocalDate today) {
         Map<NavKey, BigDecimal> stored = tables.storedNavs(keys);
         Set<NavKey> recordedConflicts = tables.recordedConflicts(keys);
         Map<Integer, LocalDate> firstPrices = tables.firstPriceDates(parsed.rows().stream()
                 .filter(row -> row.nav().signum() == 0)
                 .map(NavRow::schemeCode)
                 .collect(Collectors.toSet()));
-        return NavSorting.of(parsed, today, stored, recordedConflicts, firstPrices);
+        return NavSorting.of(parsed, today, stored, recordedConflicts, tables.turnedDown(keys), firstPrices);
     }
 
     private void requireStillAsSorted(NavSorting sorting) {

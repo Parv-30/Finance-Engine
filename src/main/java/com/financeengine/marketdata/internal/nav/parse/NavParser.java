@@ -12,6 +12,7 @@ import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -49,6 +50,13 @@ public final class NavParser {
             }
         }
         return new ParsedNavFile(layout, rows, unreadable);
+    }
+
+    /** One data line read on its own, as a row held for review is; empty if it is not readable. */
+    public static Optional<NavRow> row(NavLayout layout, int lineNumber, String line) {
+        List<NavRow> rows = new ArrayList<>(1);
+        read(layout, lineNumber, line, rows, new ArrayList<>(1));
+        return rows.stream().findFirst();
     }
 
     private static void requireHeader(NavLayout layout, String line) {
