@@ -83,7 +83,7 @@ Owns: `pom.xml`, main and test `engine/internal/run/**` and `engine/internal/reg
 - in tests, scheduler and workers are off unless a test turns them on, with a test
   showing no step is claimed by default
 
-### 1.7 Daily scheduler. Status: Not started
+### 1.7 Daily scheduler. Status: Done
 Owns: main `engine/internal/schedule/**`, test `engine/internal/schedule/**`.
 
 With a settable `Clock` and a fake `ReadinessCheck`, one tick at a time:
