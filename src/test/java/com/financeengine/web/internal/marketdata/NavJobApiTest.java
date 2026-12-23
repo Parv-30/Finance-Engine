@@ -1,0 +1,114 @@
+package com.financeengine.web.internal.marketdata;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.financeengine.marketdata.api.NavJob;
+import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobNotAllowedException;
+import com.financeengine.marketdata.api.NavJobNotFoundException;
+import com.financeengine.marketdata.api.NavJobStatus;
+import com.financeengine.marketdata.api.NavJobs;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class NavJobApiTest {
+
+    private static final String JOBS = "/api/v1/marketdata/nav-jobs";
+    private static final UUID ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
+
+    private final List<String> calls = new ArrayList<>();
+    private RuntimeException refusal;
+
+    private final NavJobs jobs = new NavJobs() {
+        @Override
+        public UUID start(NavJobKind kind) {
+            record("start " + kind);
+            return ID;
+        }
+
+        @Override
+        public List<NavJob> jobs() {
+            return List.of(new NavJob(ID, NavJobKind.RELOAD, NavJobStatus.RUNNING, 2, null, null,
+                    Instant.parse("2026-12-23T01:00:00Z")));
+        }
+
+        @Override
+        public void cancel(UUID id) {
+            record("cancel " + id);
+        }
+
+        private void record(String call) {
+            if (refusal != null) {
+                throw refusal;
+            }
+            calls.add(call);
+        }
+    };
+
+    @Test
+    void startingAnswersAcceptedWithTheJobsId() throws Exception {
+        var response = send(start("{\"kind\":\"RELOAD\"}"));
+
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(response.getContentAsString()).isEqualTo("{\"jobId\":\"" + ID + "\"}");
+        assertThat(calls).containsExactly("start RELOAD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"kind\":null}", "{\"kind\":\"OTHER\"}", "not json", ""})
+    void aRequestWithoutAKnownKindIsRefused(String body) throws Exception {
+        assertThat(send(start(body)).getStatus()).isEqualTo(400);
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void theListShowsProgress() throws Exception {
+        assertThat(send(get(JOBS)).getContentAsString()).isEqualTo("[{\"jobId\":\"" + ID + "\",\"kind\":\"RELOAD\","
+                + "\"status\":\"RUNNING\",\"sequence\":2,\"targetFrom\":null,\"cursor\":null,"
+                + "\"createdAt\":\"2026-12-23T01:00:00Z\"}]");
+    }
+
+    @Test
+    void cancelAnswersAccepted() throws Exception {
+        assertThat(send(post(JOBS + "/" + ID + "/cancel")).getStatus()).isEqualTo(202);
+        assertThat(calls).containsExactly("cancel " + ID);
+    }
+
+    @Test
+    void refusalsSayWhyAndAnUnknownJobIsNotFound() throws Exception {
+        refusal = new NavJobNotAllowedException("made-up refusal");
+        for (var request : List.of(start("{\"kind\":\"RELOAD\"}"), post(JOBS + "/" + ID + "/cancel"))) {
+            var response = send(request);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getContentType()).isEqualTo("application/problem+json");
+            assertThat(response.getContentAsString()).contains("made-up refusal");
+        }
+
+        refusal = new NavJobNotFoundException(ID);
+        assertThat(send(post(JOBS + "/" + ID + "/cancel")).getStatus()).isEqualTo(404);
+        assertThat(send(post(JOBS + "/abc/cancel")).getStatus()).isEqualTo(400);
+    }
+
+    private static MockHttpServletRequestBuilder start(String body) {
+        return post(JOBS).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NavJobController(jobs))
+                .setControllerAdvice(new NavExceptionHandler())
+                .build();
+        return mvc.perform(request).andReturn().getResponse();
+    }
+}

@@ -179,6 +179,19 @@ class HeldReviewIT {
     }
 
     @Test
+    void aPriceRecordsTheVersionOfTheReaderThatProducedIt() {
+        load("first", history("900001;10;21-Dec-2026"));
+        assertThat(jdbc.queryForObject("select reader_version from marketdata.nav", Integer.class)).isEqualTo(1);
+        load("second", history("900001;11;21-Dec-2026"));
+        jdbc.update("update marketdata.nav set reader_version = 7");
+
+        review.accept(jdbc.queryForObject("select id from marketdata.nav_held", Long.class));
+
+        // Accepting reads the row again, with the reader of today.
+        assertThat(jdbc.queryForObject("select reader_version from marketdata.nav", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     void aDecidedRowCannotBeDecidedAgain() {
         load("aa", history("900001;10;21-Dec-2026"));
         load("bb", history("900001;11;21-Dec-2026"));

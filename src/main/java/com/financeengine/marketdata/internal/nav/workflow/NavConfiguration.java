@@ -30,9 +30,13 @@ class NavConfiguration {
     }
 
     @Bean
-    WorkflowDefinition navCollectionWorkflow(NavProperties nav, NavSource source, JdbcTemplate jdbc,
-            Clock clock) {
-        var loader = new NavLoader(jdbc, clock, nav.zone(), new NavChecks(nav.minRows(), nav.maxHeldPercent()));
+    NavLoader navLoader(NavProperties nav, JdbcTemplate jdbc, Clock clock) {
+        return new NavLoader(jdbc, clock, nav.zone(), new NavChecks(nav.minRows(), nav.maxHeldPercent()));
+    }
+
+    @Bean
+    WorkflowDefinition navCollectionWorkflow(NavProperties nav, NavSource source, NavLoader loader,
+            JdbcTemplate jdbc, Clock clock) {
         var coverage = new NavCoverage(JdbcClient.create(jdbc));
         return new NavCollectionWorkflow(source, loader, coverage, clock, nav).definition();
     }

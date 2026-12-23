@@ -34,6 +34,8 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 final class NavTables {
 
     private static final int BATCH = 5_000;
+    // Kept with each price. Raise it when the parser comes to read a line differently.
+    private static final int READER_VERSION = 1;
     // A longer line would not fit in the index that keeps held rows unique.
     private static final int MAX_HELD_LINE = 500;
 
@@ -145,6 +147,16 @@ final class NavTables {
         return dates;
     }
 
+    /** Whether only followed funds are to be stored from the file. */
+    boolean isFollowedOnly(String fileSha256) {
+        return jdbc.queryForList("select followed_only from marketdata.nav_file where sha256 = ?",
+                Boolean.class, fileSha256).contains(true);
+    }
+
+    Set<Integer> followedSchemes() {
+        return new HashSet<>(jdbc.queryForList("select scheme_code from marketdata.followed_scheme", Integer.class));
+    }
+
     /** Empty if there is no row with the id. */
     Optional<HeldEntry> heldEntry(long id) {
         return jdbc.query(HELD_ENTRIES + " where held.id = ?", NavTables::toEntry, id).stream().findFirst();
@@ -179,9 +191,10 @@ final class NavTables {
     /** Only for the owner's decision: loads never replace a price. */
     void replaceNav(NavRow row, String fileSha256) {
         jdbc.update("""
-                update marketdata.nav set nav = ?, file_sha256 = ?, line_number = ?
+                update marketdata.nav set nav = ?, file_sha256 = ?, line_number = ?, reader_version = ?
                 where scheme_code = ? and nav_date = ?
-                """, row.nav(), fileSha256, row.lineNumber(), row.schemeCode(), row.date());
+                """, row.nav(), fileSha256, row.lineNumber(), READER_VERSION,
+                row.schemeCode(), row.date());
     }
 
     void addChange(NavKey key, BigDecimal oldNav, BigDecimal newNav, long heldId, Instant at) {
@@ -218,8 +231,8 @@ final class NavTables {
     /** Throws if a key is already stored, so that no value is passed over without being held. */
     void addNavs(Collection<NavRow> rows, String fileSha256) {
         int[][] added = batch("""
-                insert into marketdata.nav (scheme_code, nav_date, nav, file_sha256, line_number)
-                values (?, ?, ?, ?, ?)
+                insert into marketdata.nav (scheme_code, nav_date, nav, file_sha256, line_number, reader_version)
+                values (?, ?, ?, ?, ?, ?)
                 on conflict (scheme_code, nav_date) do nothing
                 """, rows, (statement, row) -> {
             statement.setInt(1, row.schemeCode());
@@ -227,6 +240,7 @@ final class NavTables {
             statement.setBigDecimal(3, row.nav());
             statement.setString(4, fileSha256);
             statement.setInt(5, row.lineNumber());
+            statement.setInt(6, READER_VERSION);
         });
         if (Arrays.stream(added).flatMapToInt(Arrays::stream).anyMatch(count -> count == 0)) {
             throw new IllegalStateException("Another load stored NAVs from the same dates; load again");

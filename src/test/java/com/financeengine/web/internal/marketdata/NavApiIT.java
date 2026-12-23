@@ -25,7 +25,7 @@ class NavApiIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"/api/v1/marketdata/navs/summary", "/api/v1/marketdata/navs/held",
-            "/api/v1/marketdata/schemes?q=made",
+            "/api/v1/marketdata/schemes?q=made", "/api/v1/marketdata/nav-jobs",
             "/api/v1/marketdata/navs?scheme=1&from=2026-01-01&to=2026-01-31"})
     void needsTheLogin(String path) throws Exception {
         String credentials = Base64.getEncoder().encodeToString(
@@ -50,6 +50,19 @@ class NavApiIT {
         assertThat(send(post(path).header("Authorization", "Basic " + credentials)
                 .header("Cookie", "XSRF-TOKEN=" + token).header("X-XSRF-TOKEN", token))
                 .statusCode()).isEqualTo(404);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/marketdata/nav-jobs",
+            "/api/v1/marketdata/nav-jobs/00000000-0000-0000-0000-000000000000/cancel"})
+    void aJobRequestNeedsTheLoginAndTheCsrfToken(String path) throws Exception {
+        String credentials = Base64.getEncoder().encodeToString(
+                ("owner:" + DatabaseTest.APP_PASSWORD).getBytes(StandardCharsets.UTF_8));
+        var token = "made-up-token";
+
+        assertThat(send(post(path).header("Cookie", "XSRF-TOKEN=" + token).header("X-XSRF-TOKEN", token))
+                .statusCode()).isEqualTo(401);
+        assertThat(send(post(path).header("Authorization", "Basic " + credentials)).statusCode()).isEqualTo(403);
     }
 
     private HttpRequest.Builder post(String path) {

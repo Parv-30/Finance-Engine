@@ -62,6 +62,8 @@ class NavCatchUpIT {
         assertThat(source.ranges).containsExactly(new FakeNavSource.Range(TODAY.minusDays(7), TODAY));
         assertThat(coverage.coveredThrough()).contains(TODAY);
         assertThat(fullFrom()).isEqualTo(TODAY.minusDays(7));
+        assertThat(jdbc.queryForObject("select files_from from marketdata.nav_coverage", LocalDate.class))
+                .isEqualTo(TODAY.minusDays(7));
     }
 
     @Test

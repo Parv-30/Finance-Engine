@@ -1,7 +1,6 @@
 package com.financeengine.marketdata.internal.nav.workflow;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.financeengine.engine.api.NewEvent;
 import com.financeengine.engine.api.RetryPolicy;
 import com.financeengine.engine.api.Schedule;
 import com.financeengine.engine.api.StepContext;
@@ -16,6 +15,7 @@ import com.financeengine.marketdata.internal.nav.store.LoadCounts;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
 import com.financeengine.marketdata.internal.nav.store.NavLoad;
 import com.financeengine.marketdata.internal.nav.store.NavLoader;
+import com.financeengine.marketdata.internal.nav.store.NavUpdated;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,7 +34,6 @@ class NavCollectionWorkflow {
     static final Duration STEP_TIMEOUT = Duration.ofMinutes(3);
 
     private static final String NAME = "marketdata.nav-collection";
-    private static final String EVENT = "marketdata.nav-updated";
     private static final String NOTHING = "{}";
     private static final Duration OFFLINE_DELAY = Duration.ofMinutes(5);
     private static final Duration MAX_BACKOFF = Duration.ofHours(2);
@@ -112,16 +111,7 @@ class NavCollectionWorkflow {
             load.writes().run();
             alsoWrite.run();
         };
-        return new StepResult(JSON.writeValueAsString(load.counts()), events(layout, file, load), writes);
-    }
-
-    private static List<NewEvent> events(NavLayout layout, NavFile file, NavLoad load) {
-        if (load.counts().inserted() == 0) {
-            return List.of();
-        }
-        var updated = new NavUpdated(layout, file.sha256(), load.fromDate().orElseThrow(),
-                load.toDate().orElseThrow(), load.counts().inserted(), load.counts().held());
-        return List.of(new NewEvent(EVENT, 1, file.sha256(), JSON.writeValueAsString(updated)));
+        return new StepResult(JSON.writeValueAsString(load.counts()), NavUpdated.events(layout, file, load), writes);
     }
 
     // A failure while the source cannot even be reached is not the step's: it waits.
@@ -176,10 +166,5 @@ class NavCollectionWorkflow {
         NavFile file() {
             return new NavFile(sha256, url, path, sizeBytes, fetchedAt);
         }
-    }
-
-    /** The payload of {@code marketdata.nav-updated}, version 1. */
-    private record NavUpdated(NavLayout source, String fileSha256, LocalDate fromDate, LocalDate toDate,
-            int inserted, int held) {
     }
 }

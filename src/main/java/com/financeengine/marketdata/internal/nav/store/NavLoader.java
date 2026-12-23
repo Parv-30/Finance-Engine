@@ -52,6 +52,7 @@ public class NavLoader {
         long changes = tables.changeCount(keys);
         NavSorting sorting = sort(parsed, keys, LocalDate.ofInstant(now, zone));
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
+        keepWanted(file, sorting);
 
         LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
                 sorting.skippedZeros.size());
@@ -73,6 +74,15 @@ public class NavLoader {
         };
         return new NavLoad(counts, dates.stream().findFirst(),
                 dates.reversed().stream().findFirst(), writes);
+    }
+
+    // Only what is stored is narrowed: the checks are of the whole file.
+    private void keepWanted(NavFile file, NavSorting sorting) {
+        if (tables.isFollowedOnly(file.sha256())) {
+            Set<Integer> followed = tables.followedSchemes();
+            sorting.inserts.values().removeIf(row -> !followed.contains(row.schemeCode()));
+            sorting.accepted.removeIf(row -> !followed.contains(row.schemeCode()));
+        }
     }
 
     private NavSorting sort(ParsedNavFile parsed, Set<NavKey> keys, LocalDate today) {

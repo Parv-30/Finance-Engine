@@ -3,7 +3,6 @@ package com.financeengine.web.internal.marketdata;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
-import com.financeengine.marketdata.api.HeldNav;
 import com.financeengine.marketdata.api.HeldReview;
 import com.financeengine.marketdata.api.HeldRow;
 import com.financeengine.marketdata.api.HeldRowNotAllowedException;
@@ -38,11 +37,6 @@ class NavApiTest {
                 throw new IllegalStateException("jdbc connection refused");
             }
             return new NavSummary(Optional.of(LocalDate.of(2026, 12, 23)), Optional.empty(), 4, 6, 1);
-        }
-
-        @Override
-        public List<HeldNav> held(int limit) {
-            throw new UnsupportedOperationException("The held rows come from the review");
         }
     };
 

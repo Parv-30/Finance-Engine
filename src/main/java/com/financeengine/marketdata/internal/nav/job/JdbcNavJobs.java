@@ -1,0 +1,64 @@
+package com.financeengine.marketdata.internal.nav.job;
+
+import com.financeengine.engine.api.WorkflowLauncher;
+import com.financeengine.marketdata.api.NavJob;
+import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobNotAllowedException;
+import com.financeengine.marketdata.api.NavJobNotFoundException;
+import com.financeengine.marketdata.api.NavJobStatus;
+import com.financeengine.marketdata.api.NavJobs;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+class JdbcNavJobs implements NavJobs {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final JobTables tables;
+    private final WorkflowLauncher launcher;
+    private final TransactionTemplate transaction;
+    private final Clock clock;
+
+    JdbcNavJobs(JobTables tables, WorkflowLauncher launcher, PlatformTransactionManager transactions, Clock clock) {
+        this.tables = tables;
+        this.launcher = launcher;
+        this.transaction = new TransactionTemplate(transactions);
+        this.clock = clock;
+    }
+
+    // One transaction, so that there is no job without its first run.
+    @Override
+    public UUID start(NavJobKind kind) {
+        if (kind == NavJobKind.BACKFILL) {
+            throw new NavJobNotAllowedException("Backfill is not available");
+        }
+        var first = new JobStep(UUID.randomUUID(), 1);
+        transaction.executeWithoutResult(status -> {
+            if (!tables.add(first.jobId(), kind, clock.instant())) {
+                throw new NavJobNotAllowedException("A job of this kind is unfinished");
+            }
+            launcher.start(NavReloadWorkflow.NAME, first.runKey(), JSON.writeValueAsString(first));
+        });
+        return first.jobId();
+    }
+
+    @Override
+    public List<NavJob> jobs() {
+        return tables.newest(MAX_LISTED);
+    }
+
+    @Override
+    public void cancel(UUID id) {
+        transaction.executeWithoutResult(status -> {
+            NavJob job = tables.lock(id).orElseThrow(() -> new NavJobNotFoundException(id));
+            if (job.status() != NavJobStatus.RUNNING) {
+                throw new NavJobNotAllowedException("The job is not running");
+            }
+            tables.setStatus(id, NavJobStatus.CANCELLED);
+        });
+    }
+}

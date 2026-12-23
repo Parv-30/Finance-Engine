@@ -28,11 +28,11 @@ class NavCoverage {
      */
     void advance(LocalDate from, LocalDate through) {
         jdbc.sql("""
-                insert into marketdata.nav_coverage (id, covered_through, full_from) values (1, ?, ?)
+                insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) values (1, ?, ?, ?)
                 on conflict (id) do update
                 set covered_through = greatest(nav_coverage.covered_through, excluded.covered_through)
                 """)
-                .params(through, from)
+                .params(through, from, from)
                 .update();
     }
 }

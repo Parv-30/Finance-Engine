@@ -1,0 +1,113 @@
+package com.financeengine.marketdata.internal.nav.job;
+
+import com.financeengine.marketdata.api.NavJob;
+import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobStatus;
+import com.financeengine.marketdata.internal.nav.parse.NavLayout;
+import com.financeengine.marketdata.internal.nav.store.NavFile;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** The SQL of the jobs. */
+class JobTables {
+
+    private static final String JOB =
+            "select id, kind, status, sequence, target_from, cursor, created_at from marketdata.nav_job";
+
+    private final JdbcClient jdbc;
+
+    JobTables(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** A stored file and the layout it is read with. */
+    record StoredFile(NavFile file, NavLayout layout) {
+    }
+
+    /** @return false if a job of this kind is unfinished, so that none was added */
+    boolean add(UUID id, NavJobKind kind, Instant at) {
+        return jdbc.sql("""
+                insert into marketdata.nav_job (id, kind, status, scheme_codes, sequence, created_at)
+                values (?, ?, 'RUNNING',
+                    coalesce((select array_agg(scheme_code) from marketdata.followed_scheme), '{}'), 1, ?)
+                on conflict (kind) where status = 'RUNNING' do nothing
+                """)
+                .params(id, kind.name(), at.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
+                .update() == 1;
+    }
+
+    Optional<NavJob> job(UUID id) {
+        return jdbc.sql(JOB + " where id = ?").param(id).query(JobTables::toJob).optional();
+    }
+
+    /** As {@link #job}, keeping others from changing it until the transaction ends. */
+    Optional<NavJob> lock(UUID id) {
+        return jdbc.sql(JOB + " where id = ? for update").param(id).query(JobTables::toJob).optional();
+    }
+
+    List<NavJob> newest(int limit) {
+        return jdbc.sql(JOB + " order by created_at desc, id limit ?").param(limit).query(JobTables::toJob).list();
+    }
+
+    void setStatus(UUID id, NavJobStatus status) {
+        jdbc.sql("update marketdata.nav_job set status = ? where id = ?").params(status.name(), id).update();
+    }
+
+    void advanceTo(UUID id, int sequence) {
+        jdbc.sql("update marketdata.nav_job set sequence = ? where id = ?").params(sequence, id).update();
+    }
+
+    /** How many files had been fetched by then. */
+    int fileCount(Instant until) {
+        return jdbc.sql("select count(*) from marketdata.nav_file where fetched_at <= ?")
+                .param(until.atOffset(ZoneOffset.UTC))
+                .query(Integer.class)
+                .single();
+    }
+
+    /** The file at this place, counted from 1, among those fetched by then, oldest first. */
+    Optional<StoredFile> file(Instant until, int place) {
+        return jdbc.sql("""
+                select sha256, url, path, size_bytes, fetched_at, source from marketdata.nav_file
+                where fetched_at <= ?
+                order by fetched_at, sha256
+                offset ? limit 1
+                """)
+                .params(until.atOffset(ZoneOffset.UTC), place - 1)
+                .query((row, number) -> new StoredFile(
+                        new NavFile(row.getString(1), row.getString(2), row.getString(3), row.getLong(4),
+                                row.getObject(5, OffsetDateTime.class).toInstant()),
+                        NavLayout.valueOf(row.getString(6))))
+                .optional();
+    }
+
+    /**
+     * The funds followed when the job began are now complete from where the stored files are.
+     * {@code least} passes over an empty history_from.
+     */
+    void extendHistory(UUID id) {
+        jdbc.sql("""
+                update marketdata.followed_scheme as followed
+                set history_from = least(followed.history_from, coalesce(coverage.files_from, coverage.full_from))
+                from marketdata.nav_coverage as coverage, marketdata.nav_job as job
+                where coverage.id = 1 and job.id = ? and followed.scheme_code = any (job.scheme_codes)
+                """)
+                .param(id)
+                .update();
+    }
+
+    private static NavJob toJob(ResultSet row, int number) throws SQLException {
+        return new NavJob(row.getObject(1, UUID.class), NavJobKind.valueOf(row.getString(2)),
+                NavJobStatus.valueOf(row.getString(3)), row.getInt(4), row.getObject(5, LocalDate.class),
+                row.getObject(6, LocalDate.class), row.getObject(7, OffsetDateTime.class).toInstant());
+    }
+}
