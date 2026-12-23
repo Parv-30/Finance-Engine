@@ -58,6 +58,20 @@ logging:
     correlation: "[%X{traceId:-}] "
 
 finance:
+  filings:
+    # Requests to company websites, each approved by the owner (RFC 0005). Off until then.
+    scrape-enabled: false
+    # The shortest time between two requests; not under 5s.
+    request-gap: 10s
+    # robots.txt and redirects included; not over 6.
+    max-requests-per-run: 6
+    # Not over 80MB.
+    max-bytes: 80MB
+    # Added to the scraper's name only if a site's terms ask for it.
+    user-agent-contact: ""
+    data-dir: data/filings
+    # Filled in by the build.
+    agent-version: "@project.version@"
   marketdata:
     nav:
       latest-url: https://www.amfiindia.com/spages/NAVAll.txt
