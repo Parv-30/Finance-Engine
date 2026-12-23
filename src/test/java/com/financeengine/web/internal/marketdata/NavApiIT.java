@@ -24,7 +24,9 @@ class NavApiIT {
     private final HttpClient client = HttpClient.newHttpClient();
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/marketdata/navs/summary", "/api/v1/marketdata/navs/held"})
+    @ValueSource(strings = {"/api/v1/marketdata/navs/summary", "/api/v1/marketdata/navs/held",
+            "/api/v1/marketdata/schemes?q=made",
+            "/api/v1/marketdata/navs?scheme=1&from=2026-01-01&to=2026-01-31"})
     void needsTheLogin(String path) throws Exception {
         String credentials = Base64.getEncoder().encodeToString(
                 ("owner:" + DatabaseTest.APP_PASSWORD).getBytes(StandardCharsets.UTF_8));

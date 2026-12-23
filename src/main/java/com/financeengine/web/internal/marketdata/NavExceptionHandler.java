@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Errors as {@code application/problem+json}, with no exception message reaching the caller. */
-@RestControllerAdvice(assignableTypes = NavController.class)
+@RestControllerAdvice(assignableTypes = {NavController.class, NavHistoryController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class NavExceptionHandler extends ResponseEntityExceptionHandler {
 
