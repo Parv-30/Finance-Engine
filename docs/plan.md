@@ -498,7 +498,7 @@ be used on the machine.
 From [RFC 0004](rfcs/0004-fund-history-and-top-funds.md), approved. Tasks, owned files and
 criteria are in the RFC.
 
-### R1 Check the real files. Status: Not started
+### R1 Check the real files. Status: Done
 ### R2 Category. Status: Not started
 ### R3 Direct Growth backfill. Status: Not started
 ### R4 Ranking calculations. Status: Not started
