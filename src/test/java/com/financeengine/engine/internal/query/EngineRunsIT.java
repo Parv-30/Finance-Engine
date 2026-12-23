@@ -148,7 +148,8 @@ class EngineRunsIT {
         launcher.start(DAILY, "manual:zzz", "{}");
         launcher.start(FLOW, "manual:a", "{}");
 
-        assertThat(runs.workflows()).containsExactly(
+        // The application's own workflows are registered too.
+        assertThat(runs.workflows()).filteredOn(workflow -> workflow.name().startsWith("test.")).containsExactly(
                 new WorkflowSummary(DAILY, 2, Optional.of(INDIA), Optional.of(LocalDate.of(2026, 12, 22))),
                 new WorkflowSummary(FLOW, 1, Optional.empty(), Optional.empty()));
     }

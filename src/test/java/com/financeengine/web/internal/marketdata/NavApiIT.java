@@ -1,0 +1,45 @@
+package com.financeengine.web.internal.marketdata;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.financeengine.support.DatabaseTest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.core.env.Environment;
+
+@DatabaseTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+class NavApiIT {
+
+    @Autowired
+    private Environment environment;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/marketdata/navs/summary", "/api/v1/marketdata/navs/held"})
+    void needsTheLogin(String path) throws Exception {
+        String credentials = Base64.getEncoder().encodeToString(
+                ("owner:" + DatabaseTest.APP_PASSWORD).getBytes(StandardCharsets.UTF_8));
+
+        assertThat(send(request(path)).statusCode()).isEqualTo(401);
+        assertThat(send(request(path).header("Authorization", "Basic " + credentials)).statusCode())
+                .isEqualTo(200);
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create(
+                "http://127.0.0.1:" + environment.getRequiredProperty("local.server.port") + path));
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+}

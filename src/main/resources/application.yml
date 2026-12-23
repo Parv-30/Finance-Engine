@@ -56,3 +56,12 @@ logging:
   pattern:
     # Plain text is the default. For JSON, set logging.structured.format.console=ecs.
     correlation: "[%X{traceId:-}] "
+
+finance:
+  marketdata:
+    nav:
+      latest-url: https://www.amfiindia.com/spages/NAVAll.txt
+      history-url: https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx
+      # The automatic daily download. The publisher's terms do not clearly allow it (RFC 0002);
+      # false switches it off, and runs can still be started by hand.
+      schedule-enabled: true

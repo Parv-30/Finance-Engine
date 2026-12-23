@@ -5,3 +5,9 @@ finance:
       enabled: false
     workers:
       enabled: false
+  # No test may reach the publisher. A test that runs the NAV workflow points it at its own server.
+  marketdata:
+    nav:
+      schedule-enabled: false
+      latest-url: http://127.0.0.1:1/latest
+      history-url: http://127.0.0.1:1/history

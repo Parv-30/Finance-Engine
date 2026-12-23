@@ -188,7 +188,7 @@ Owns: main `marketdata/internal/nav/fetch/**`, test
 - the online check is true for an open local socket, false for a closed one, and
   sends and downloads nothing
 
-### 1.14 NAV workflow, status API and NAV kill test. Status: Not started
+### 1.14 NAV workflow, status API and NAV kill test. Status: Done
 Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
 `web/internal/marketdata/**`, the same test paths, test `marketdata/killtest/**`,
 `src/main/resources/application.yml`.
