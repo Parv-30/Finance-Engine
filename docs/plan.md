@@ -376,7 +376,7 @@ Owns: `scripts/backup.ps1`, `.gitignore` entry for `data/backup/` if not covered
 - writes a dated dump, asks for the password, prints no secret; restoring into an
   empty scratch database is shown once
 
-### 2.14 Held NAVs page. Status: Not started
+### 2.14 Held NAVs page. Status: Built; browser check by the owner pending
 Review: light. Depends: 2.5, 2.10a, 2.12.
 Owns: `web-ui/**` for Held NAVs.
 
