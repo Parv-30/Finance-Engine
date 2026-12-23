@@ -68,6 +68,34 @@ NVIDIA API behind one interface. Third-party guides report about 40 requests a
 minute and trial terms that exclude production use; confirm on build.nvidia.com.
 The key is `NVIDIA_API_KEY` in `.env`.
 
+## Accuracy rules for later phases
+A failed calculation is better than a wrong answer. Each phase's RFC must cover
+the points that apply to it.
+
+**Stocks and financial statements**
+- Splits, bonuses, dividends, rights, mergers, demergers, delistings and symbol
+  changes. Original and adjusted prices are both kept
+- Every figure records unit, currency, period, standalone or consolidated, audited or
+  not, and revision. A missing figure is unknown, never zero
+- Scoring differs by industry. Quality, valuation, risk, growth and data
+  completeness are shown apart; a score is not a probability of profit
+
+**Point in time**
+- Store when a fact became public as well as the date it refers to, from the first
+  table onward, so back-tests see only what was known then
+- Back-tests keep failed and delisted companies and include costs
+
+**AI**
+- Downloaded documents are untrusted data, never instructions
+- Unverified extractions are held for review
+- AI may suggest and test a repair. Changing a source or parser needs the owner's
+  approval; AI never overwrites verified records, turns off checks or changes a
+  formula or scoring rule
+
+**What the owner sees**
+- A result says when its data is stale, conflicting or incomplete, and a result
+  built from such data says so too
+
 ## Risks
 - Exchanges may block or forbid automated downloads
 - Extraction accuracy from scanned or unusual PDFs
