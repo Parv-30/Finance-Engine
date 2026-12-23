@@ -302,7 +302,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/job/**`,
 - a second unfinished job gets 409; cancel stops the chain; retrying a failed run
   resumes it; a repeated event starts no second run
 
-### 2.7 Calculations. Status: Not started
+### 2.7 Calculations. Status: Done
 Review: full. Depends: none.
 Owns: main `portfolio/internal/calc/**`.
 
