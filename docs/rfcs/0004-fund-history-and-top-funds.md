@@ -30,30 +30,93 @@ only if the owner approves ADR 0022. It is an accepted risk, not a permission.
 - A forecast, a recommendation or buying anything
 - Expense ratio, holdings, fund size, manager, benchmark, exit load, tax, risk rating
   (each needs a new source)
-- Regular plans, IDCW options, closed-ended and interval funds
+- Regular plans, IDCW options, closed-ended and interval funds, ETFs
 - One list across groups; saved shortlists (phase 3); a new service
 
 ## Design
 
 ### Which funds
-**Direct Growth** means the plan contains "direct" and the option contains "growth"
-and neither "IDCW" nor "dividend", ignoring case. The real spellings are checked in
-task R1 before this rule is coded.
+A fund is **Direct Growth** when all of these hold, ignoring case:
+- its heading starts `Open Ended Schemes` and is not an ETF heading
+- the plan and the option are both filled in
+- the plan contains "direct"
+- the option contains "growth" or "cumulative" (the same option under another name) and
+  none of "IDCW", "dividend" or "unclaimed"
 
-The **category** comes from the heading lines of the latest file, such as
-`Open Ended Schemes(Equity Scheme - Large Cap Fund)`, which the parser now skips. A
-data row takes the last such heading above it. Fund-house lines are not headings.
-The exact real wording is also checked in R1.
+Open-ended funds left out are **counted by reason**, in this order, each once:
 
-| Group | Headings |
+| Reason | Which |
 |---|---|
-| Equity | Equity Scheme |
-| Hybrid | Hybrid Scheme |
-| Debt | Debt Scheme |
-| Index and other | Other Scheme (index funds, ETFs, funds of funds), Solution Oriented Scheme |
+| ETF | the heading type is `Exchange Traded Funds (ETFs)`, or the heading is `Other Scheme - Gold ETF` or `Other Scheme - Other ETFs`. The name is never used |
+| No plan or option | either is blank |
+| Unclaimed | the option contains "unclaimed" |
 
-A fund of an open-ended scheme whose heading is none of these is counted as
-"unclassified" and not ranked. It is never guessed into a group.
+The **category** comes from the heading lines of the files, such as
+`Open Ended Schemes(Equity Scheme - Large Cap Fund)`, which the parser now skips. A data
+row takes the last such heading above it. Fund-house lines are not headings. Spaces
+inside the brackets and repeated spaces are ignored (the two file layouts differ).
+
+The publisher uses old and new headings side by side, so a category is a **list of equal
+headings**, matched exactly. `research` holds the list. Below, "A / B - x" means both `A -
+x` and `B - x`.
+
+**Equity** (`Equity Scheme / Equity Schemes`):
+
+| Category | Headings |
+|---|---|
+| Large Cap, Large & Mid Cap, Mid Cap, Small Cap, Multi Cap, Flexi Cap, Focused, Value, Contra, Dividend Yield | both types - `<category> Fund` |
+| ELSS | `Equity Scheme - ELSS`, `Equity Schemes - ELSS- Tax Saver Fund` |
+| Sectoral and Thematic | `Equity Scheme - Sectoral/ Thematic`, `Equity Schemes - Sectoral Fund`, `Equity Schemes - Thematic Fund` |
+
+**Hybrid** (`Hybrid Scheme / Hybrid Schemes`):
+
+| Category | Headings |
+|---|---|
+| Aggressive Hybrid, Conservative Hybrid, Balanced Hybrid, Arbitrage | both types - `<category> Fund` |
+| Balanced Advantage | `Hybrid Scheme - Dynamic Asset Allocation or Balanced Advantage`, `Hybrid Schemes - Balanced Advantage Fund/ Dynamic Asset Allocation` |
+| Multi Asset Allocation | `Hybrid Scheme - Multi Asset Allocation`, `Hybrid Schemes - Multi Asset Allocation Fund` |
+| Equity Savings | `Hybrid Scheme - Equity Savings`, `Hybrid Schemes - Equity Savings Fund` |
+
+**Debt** (old `Debt Scheme - x`, new `Income/Debt Oriented Schemes - y`):
+
+| Category | Old x | New y |
+|---|---|---|
+| Overnight | Overnight Fund | Overnight Fund |
+| Liquid | Liquid Fund | Liquid Fund |
+| Ultra Short | Ultra Short Duration Fund | Ultra Short Term Fund |
+| Low Duration | Low Duration Fund | Ultra Short to Short Term Fund |
+| Money Market | Money Market Fund | Money Market Fund |
+| Short Term | Short Duration Fund | Short Term Fund |
+| Medium Term | Medium Duration Fund | Medium Term Fund |
+| Medium to Long Term | Medium to Long Duration Fund | Medium to Long Term Fund |
+| Long Term | Long Duration Fund | Long Term Fund |
+| Dynamic | Dynamic Bond | Dynamic Term Fund |
+| Corporate Bond | Corporate Bond Fund | Corporate Bond Fund |
+| Credit Risk | Credit Risk Fund | Credit Risk Fund |
+| Banking and PSU | Banking and PSU Fund | Banking and PSU Debt Fund |
+| Gilt | Gilt Fund | Gilt Fund |
+| 10-year Gilt | | 10-year Constant Maturity Gilt Fund |
+| Floating Rate | | Floating Interest Rates Fund |
+| Sectoral Debt | | Sectoral Fund |
+
+**Index and other:**
+
+| Category | Headings |
+|---|---|
+| Index Funds | `Other Scheme - Index Funds`; `Index Funds - Equity Funds`, `- Debt Funds`, `- Hybrid Fund` |
+| Fund of Funds (Domestic) | `Other Scheme - FoF Domestic`, `Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic)` |
+| Fund of Funds (Overseas) | `Other Scheme - FoF Overseas`, `Overseas Fund of Funds - Fund of Funds investing overseas` |
+| Retirement | `Solution Oriented Scheme - Retirement Fund`, `Solution Oriented Schemes ** - Retirement Fund` |
+| Children's | `Solution Oriented Scheme - Children’s Fund`, `Children’s Fund - Childrens' Fund` |
+| Life Cycle 5, 10, 15, 30 Years (four) | `Life Cycle Funds - Life Cycle Fund with Maturity of N Years` |
+
+Three merges are judgements: the old `Sectoral/ Thematic` and `Index Funds` headings
+cannot be split, so their newer, finer headings join them (debt and equity index funds
+are therefore compared together); `Ultra Short to Short Term` is taken to be the new name
+of `Low Duration`.
+
+A Direct Growth fund whose heading is in no list is counted as "unclassified" and not
+ranked. It is never guessed into a group.
 
 ### Download
 `POST /api/v1/marketdata/nav-jobs` `{"kind":"BACKFILL","scope":"DIRECT_GROWTH"}`.
@@ -62,7 +125,8 @@ A fund of an open-ended scheme whose heading is none of these is counted as
 - Target: today minus 5 years and 14 days. No SIP and no portfolio call
 - Ranges, order, one request every 2 minutes, no redirects, cancel on refusal,
   `backfill-enabled` and the closing reload are as in RFC 0003
-- Stored from each file: followed funds **and** Direct Growth rows. When the job
+- Stored from each file: followed funds **and** Direct Growth rows (the whole rule
+  above, heading included). When the job
   starts, files already marked followed-only are marked for Direct Growth too, so
   the closing reload fills them without another request
 - 409 if backfill is off, a job is running or there is no history yet
@@ -95,6 +159,8 @@ date 5 (or 3) years earlier; each at most 7 days before its date. The root is fo
 with `BigDecimal` arithmetic only.
 
 **Excluded**, and counted by reason on the page:
+- ETF, no plan or option, unclaimed (see "Which funds"; counted among funds priced in
+  the 7 days up to the as-of date)
 - less than 5 years of history
 - no price in the 7 days up to the as-of date (closed or merged)
 - completeness under 95%
@@ -132,10 +198,13 @@ position says "strong among its own kind", not "higher return than the row below
 ```java
 public interface FundCatalogue {
     List<ListedFund> directGrowthFunds();
+    List<LeftOut> leftOut(LocalDate pricedSince);   // open-ended funds left out of the above
     Optional<LoadedRange> loadedRange();   // empty until history exists
     Map<Integer, List<NavPoint>> series(List<Integer> schemeCodes, LocalDate from, LocalDate to);
 }
 public record ListedFund(int schemeCode, String name, String category) {}  // category may be null
+public record LeftOut(String category, LeftOutReason reason, int count) {}  // category: heading
+public enum LeftOutReason { ETF, NO_PLAN_OR_OPTION, UNCLAIMED }
 public record LoadedRange(LocalDate from, LocalDate through) {}
 ```
 
@@ -147,7 +216,8 @@ public interface FundRankings {
 }
 public enum FundGroup { EQUITY, HYBRID, DEBT, INDEX_AND_OTHER }
 public enum RankingState { READY, HISTORY_NOT_LOADED }
-public enum Exclusion { SHORT_HISTORY, NOT_CURRENT, INCOMPLETE, PRICE_JUMP, SMALL_CATEGORY }
+public enum Exclusion { ETF, NO_PLAN_OR_OPTION, UNCLAIMED,
+        SHORT_HISTORY, NOT_CURRENT, INCOMPLETE, PRICE_JUMP, SMALL_CATEGORY }
 public record Ranking(RankingState state, LocalDate asOf, List<String> categories,
         Map<Exclusion, Integer> excluded, int unclassified, List<RankedFund> funds) {}
 public record RankedFund(int position, int schemeCode, String name, String category,
@@ -156,9 +226,11 @@ public record RankedFund(int position, int schemeCode, String name, String categ
 ```
 
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20` returns the same
-shape, decimals as JSON strings; needs the login; 400 for bad input. The state is
-`HISTORY_NOT_LOADED`, with no funds, until the loaded range starts early enough for a
-5-year start price: a partial download never gives a ranking.
+shape, decimals as JSON strings; needs the login; 400 for bad input. Categories are the
+names in "Which funds". A left-out fund counts in the group of its heading (ETFs under
+index and other). The state is `HISTORY_NOT_LOADED`, with no funds, until the loaded
+range starts early enough for a 5-year start price: a partial download never gives a
+ranking.
 
 No ranking tables. The result is calculated on request, category by category, and one
 result per group is kept in memory for the same loaded range. A corrected price shows
@@ -168,24 +240,77 @@ A new page, **Top funds**, with one tab per group. Its look is agreed with the o
 first, as `docs/site-design.md` requires.
 
 ### Size on this laptop
-An estimate. The raw files in `data/nav` are compressed and could not be opened while
-writing this, so the figures come from the one history request recorded in RFC 0002
-(1.9 MB, 17,777 rows, about 107 bytes a row, some 9,000 rows per business day). The
-number of Direct Growth funds is **assumed** to be 1,500 to 2,500 until R1 counts it.
+Redone in R1 from the stored history file of 16 to 23 December 2026 (4.8 MB, 45,810
+rows, about 106 bytes a row): some 8,880 rows per business day, 600 to 700 per weekend
+day, and about 1,830 Direct Growth rows per business day.
 
 | What | Estimate |
 |---|---|
-| One 31-day file | 200,000 to 230,000 rows, 20 to 25 MB (cap 60 MB) |
-| 60 files downloaded | 1.2 to 1.5 GB of traffic if not compressed in transfer |
-| Raw files kept, gzip about 7:1 | about 200 MB |
-| NAV rows added | 2 to 3.5 million (every fund would be about 11 million) |
-| Database growth, about 160 bytes a row with its index | 0.3 to 0.6 GB |
+| One 31-day file | about 200,000 rows, 21 MB (cap 60 MB) |
+| 60 files downloaded | about 1.2 GB of traffic if not compressed in transfer |
+| Raw files kept, gzip about 11:1 | about 110 MB |
+| NAV rows added | at most about 2.3 million (funds younger than 5 years have fewer; closed funds add some) |
+| Database growth, about 160 bytes a row with its index (assumed, not measured) | about 0.4 GB; 0.5 GB if funds with a blank plan were stored too |
 
-**Storing fewer is not needed** on these figures. It is disk, not RAM, that grows.
-Daily collection of every fund already adds about as many rows each year. Memory
-peaks while one file is parsed, as in any backfill; R3 measures it. Backups grow by
-the same data. If R1 puts the database growth over 1 GB or free disk under 5 GB, the
-owner is asked before the download.
+Both thresholds are met (growth under 1 GB; free disk 144 GB on `D:`, 66 GB on `C:`),
+so **storing fewer is not needed**. It is disk, not RAM, that grows. Daily collection of
+every fund already adds about as many rows each year. Memory peaks while one file is
+parsed, as in any backfill; R3 measures it. Backups grow by the same data.
+
+### R1 findings
+From the two stored files, read on 2026-12-24 with no new download. The latest file has
+14,546 schemes, one row each. The findings led to the rule and lists in "Which funds".
+
+**Headings.** 104 distinct lines, 98 of them open ended. The form is
+`Open Ended Schemes(<type> - <category>)`; the history file has spaces inside the
+brackets (`Schemes ( X )`), and both use a curly apostrophe in "Children's". Old and new
+names exist side by side.
+
+Heading types in use: `Equity Scheme(s)`, `Hybrid Scheme(s)`, `Debt Scheme`,
+`Income/Debt Oriented Schemes`, `Other Scheme`, `Index Funds`, `Exchange Traded Funds
+(ETFs)`, `Fund of Funds Scheme (Domestic)`, `Overseas Fund of Funds`, `Solution Oriented
+Scheme(s)`, `Children's Fund`, `Life Cycle Funds`, and the old `Growth`, `Income` and
+`Gilt` with no category (unclassified).
+
+Closed and interval headings start `Close Ended Schemes` or `Interval Fund Schemes`.
+Fund-house lines (56) have no brackets except `IL&FS Mutual Fund (IDF)`.
+
+**Plan values:** `Direct Plan` (4,412), `Regular Plan` (4,426), blank (5,708, mostly
+closed-ended). The history file gives the same plan and option for every shared scheme.
+
+**Option values:** 355 spellings, or blank. Most common: `Growth`, `IDCW`,
+`Growth Option`, `IDCW Option`, `GROWTH`, then IDCW frequencies. Growth also appears as
+`Direct Growth`, `GROWTH OPTION`, `(Growth)`, `Growth Option Option` and `Cumulative`.
+The IDCW side includes misspellings (`IDWC`, `DCW`) and "Income Distribution cum capital
+withdrawal"; none of these contains "growth".
+
+**Direct Growth count** under the final rule, current open-ended funds (priced from 15
+December 2026, of 8,726):
+
+| Group | Direct Growth |
+|---|---|
+| Equity | 580 |
+| Hybrid | 197 |
+| Debt | 352 |
+| Index and other | 641 |
+| Unclassified | 0 |
+| Total | 1,770 |
+
+| Left out | Equity | Hybrid | Debt | Index and other | Total |
+|---|---|---|---|---|---|
+| ETF | 0 | 0 | 0 | 377 | 377 |
+| No plan or option (not ETF) | 40 | 17 | 133 | 46 | 236 |
+| Unclaimed | 0 | 0 | 31 | 0 | 31 |
+
+Categories with fewer than 5 such funds, so not ranked: the four Life Cycle ones and
+Sectoral Debt (4). Some counted funds are younger than 5 years and will be excluded too.
+
+**What is left unknown.** Nothing in either file says which of the rows with no plan or
+option is Direct Growth (for example `Motilal Oswal Large Cap Fund` has 4 rows), so some
+good funds are absent. The page shows the count.
+
+The size estimate above was made before ETFs and unclaimed options were dropped (about
+1,830 rows a day against about 1,770 funds), so it is slightly high.
 
 ## Tasks
 Test and report rules as in `docs/plan.md`. All come after 2.15. R2, R3 and R5 own
@@ -207,8 +332,8 @@ Test and report rules as in `docs/plan.md`. All come after 2.15. R2, R3 and R5 o
   estimate redone. Stop if headings do not give the four groups or the rule misses
   funds
 - **R2:** headings are attached to rows from fixtures with fund-house lines, several
-  headings and none; `V6` keeps existing rows; a history load or a null never removes
-  a category
+  headings, both bracket spacings and none; `V6` keeps existing rows; a history load or
+  a null never removes a category
 - **R3:** against a local server only: target date, no SIP needed, only followed and
   Direct Growth rows stored (IDCW and Regular rows not), earlier followed-only files
   filled by the reload, `HELD` behaviour unchanged, a kill loses and duplicates
@@ -267,6 +392,7 @@ Decided by the owner: the top 20 in each group; Indian market.
 For the owner to approve:
 1. Store five years of every Direct Growth fund, beyond ADR 0021 and closer to the
    publisher's prohibition, without permission (ADR 0022)
-2. The four groups, with solution-oriented funds under "index and other"
+2. The four groups, with solution-oriented, children's and life cycle funds under "index
+   and other"
 3. The score (40% 5-year, 30% 3-year, 30% worst fall) and leaving out funds younger
    than 5 years
