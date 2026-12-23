@@ -323,7 +323,7 @@ Owns: main `portfolio/api/**`, `portfolio/internal/**` except `calc`,
 - the example passes end to end from stored NAVs; no amount appears in logs, events or
   delivery errors
 
-### 2.9 Relay kill test. Status: Not started
+### 2.9 Relay kill test. Status: Done
 Review: full. Depends: 2.1.
 Owns: test `engine/killtest/**`.
 
