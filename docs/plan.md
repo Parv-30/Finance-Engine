@@ -256,7 +256,7 @@ Owns: main `engine/api/**`, `engine/internal/query/**`, `web/internal/events/**`
 - the two dead-delivery requests behave as in the RFC, with 401, 403, 404 and limit
   checks
 
-### 2.3 NAV read interface. Status: Not started
+### 2.3 NAV read interface. Status: Done
 Review: light. Depends: none.
 Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
 `web/internal/marketdata/**`.
