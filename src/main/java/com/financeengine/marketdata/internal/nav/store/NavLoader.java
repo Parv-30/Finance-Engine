@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,14 +50,15 @@ public class NavLoader {
         NavSorting sorting = sort(parsed, LocalDate.ofInstant(now, zone));
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
 
-        LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(), sorting.skippedZero);
+        LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
+                sorting.skippedZeros.size());
         List<LocalDate> dates = sorting.inserts.keySet().stream().map(NavKey::date).sorted().toList();
         Collection<NavRow> schemes = newestPerScheme(sorting.accepted);
         List<HeldLine> held = sorting.held.stream().sorted(HELD_ORDER).toList();
         List<NavRow> conflicting = sorting.conflicting.stream().sorted(Comparator.comparing(NavRow::rawLine)).toList();
         Runnable writes = () -> {
             tables.lockHeld();
-            requireUnblocked(sorting.inserts.keySet());
+            requireStillAsSorted(sorting);
             tables.addFile(file, parsed.layout());
             tables.addSchemes(schemes, parsed.layout());
             tables.addNavs(sorting.inserts.values(), file.sha256());
@@ -78,9 +80,15 @@ public class NavLoader {
         return NavSorting.of(parsed, today, stored, recordedConflicts, firstPrices);
     }
 
-    private void requireUnblocked(Collection<NavKey> keys) {
-        if (!tables.recordedConflicts(keys).isEmpty()) {
+    private void requireStillAsSorted(NavSorting sorting) {
+        Set<NavKey> unblocked = new HashSet<>(sorting.inserts.keySet());
+        unblocked.addAll(sorting.skippedZeros);
+        if (!tables.recordedConflicts(unblocked).isEmpty()) {
             throw new IllegalStateException("Another load recorded a conflicting price; load again");
+        }
+        Set<NavKey> unstored = sorting.conflicting.stream().map(NavKey::of).collect(Collectors.toSet());
+        if (!tables.storedNavs(unstored).isEmpty()) {
+            throw new IllegalStateException("Another load stored a price for a conflicting key; load again");
         }
     }
 

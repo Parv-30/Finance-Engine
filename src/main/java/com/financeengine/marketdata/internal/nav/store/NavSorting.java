@@ -36,7 +36,8 @@ final class NavSorting {
     final List<HeldLine> held = new ArrayList<>();
     /** Rows of blocked keys, held so that the conflict is recorded against the key. */
     final List<NavRow> conflicting = new ArrayList<>();
-    int skippedZero;
+    /** The key of each zero row that is skipped. */
+    final List<NavKey> skippedZeros = new ArrayList<>();
 
     private final Map<NavKey, BigDecimal> stored;
 
@@ -120,7 +121,7 @@ final class NavSorting {
             } else if (stored.containsKey(NavKey.of(row)) || inserts.containsKey(NavKey.of(row))) {
                 hold(row, HoldReason.DIFFERS_FROM_STORED);
             } else {
-                skippedZero++;
+                skippedZeros.add(NavKey.of(row));
             }
         }
     }

@@ -3,6 +3,7 @@
 ALTER TABLE marketdata.nav_held
     ADD COLUMN scheme_code integer,
     ADD COLUMN nav_date    date,
+    ADD CHECK ((scheme_code IS NULL) = (nav_date IS NULL)),
     ADD FOREIGN KEY (file_sha256) REFERENCES marketdata.nav_file (sha256);
 
 CREATE INDEX nav_held_conflict ON marketdata.nav_held (scheme_code, nav_date)

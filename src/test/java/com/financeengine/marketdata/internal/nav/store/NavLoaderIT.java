@@ -215,6 +215,30 @@ class NavLoaderIT {
     }
 
     @Test
+    void writesPreparedForAConflictDoNothingOnceItsKeyHasAStoredPrice() {
+        String conflicting = history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026");
+        NavLoad stale = prepare("aa", NavLayout.HISTORY, conflicting);
+        load("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026"));
+        List<String> before = everything();
+
+        assertThatThrownBy(() -> apply(stale)).isInstanceOf(IllegalStateException.class);
+        assertThat(everything()).isEqualTo(before);
+        assertThat(load("aa", NavLayout.HISTORY, conflicting).counts()).isEqualTo(new LoadCounts(0, 1, 0));
+    }
+
+    @Test
+    void writesPreparedToSkipAZeroDoNothingOnceItsKeyIsBlocked() {
+        String zero = history("900001;0;21-Dec-2026");
+        NavLoad stale = prepare("aa", NavLayout.HISTORY, zero);
+        load("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+        List<String> before = everything();
+
+        assertThatThrownBy(() -> apply(stale)).isInstanceOf(IllegalStateException.class);
+        assertThat(everything()).isEqualTo(before);
+        assertThat(load("aa", NavLayout.HISTORY, zero).counts()).isEqualTo(new LoadCounts(0, 1, 0));
+    }
+
+    @Test
     void writesWaitForAnUncommittedConflictAndThenDoNotStoreTheBlockedPrice() {
         NavLoad conflicting = prepare("aa", NavLayout.HISTORY,
                 history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));

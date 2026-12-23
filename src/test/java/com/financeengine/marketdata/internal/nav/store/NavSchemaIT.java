@@ -54,6 +54,19 @@ class NavSchemaIT {
                 .hasMessageContaining("foreign key");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"900001, null", "null, '2026-12-21'"})
+    void rejectsAHeldRowWithOnlyHalfOfItsKey(String schemeCodeAndDate) {
+        addFileAndScheme();
+
+        assertThatThrownBy(() -> jdbc.update("""
+                insert into marketdata.nav_held
+                    (file_sha256, line_number, raw_line, reason, held_at, scheme_code, nav_date)
+                values ('aa', 2, 'line', 'reason', now(), %s)
+                """.formatted(schemeCodeAndDate))).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("check constraint");
+    }
+
     /** Rebuilds the schema as it was before V2, all in a transaction that is rolled back. */
     @Test
     void rowsHeldBeforeTheSecondMigrationAreKeptWithBothNewColumnsEmpty() {
