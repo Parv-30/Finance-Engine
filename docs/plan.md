@@ -520,6 +520,6 @@ in the RFC.
 ### 3.8 Scoring. Status: Done
 ### 3.9 Screen and shortlists. Status: Not started
 ### 3.10 API. Status: Not started
-### 3.11 Page design with owner. Status: Not started
+### 3.11 Page design with owner. Status: Done
 ### 3.12 Pages. Status: Not started
 ### 3.13 Load and accept (owner). Status: Not started

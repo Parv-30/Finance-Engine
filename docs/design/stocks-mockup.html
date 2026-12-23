@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Engine: stock pages, design draft</title>
+<style>
+:root{--serif:"Source Serif 4",Georgia,"Times New Roman",serif}
+:root,:root[data-theme=light]{--head-bg:#2a2723;--bg:#f8f5ee;--soft:#f0ece2;--hover:#f3f0e8;--line:#e6e1d5;--grid:#eae5da;--border:#ccc5b6;--rule:#2a2723;--dash:#a39b8d;--ink:#2e2a24;--muted:#6a6357;--text2:#4a453d;--strip:#f0e9d6;--striptext:#54451c;--gold:#a8884c;--up:#1d6b47;--down:#9b3b2e;--link:#654e20;--primary:#2f2b25;--onprimary:#f8f5ee;color-scheme:light}
+:root[data-theme=dark]{--head-bg:#141311;--bg:#1c1b19;--soft:#252320;--hover:#21201d;--line:#343129;--grid:#2d2b26;--border:#4a453d;--rule:#6b6257;--dash:#7d746a;--ink:#e4ded3;--muted:#a39c91;--text2:#c4bdb1;--strip:#2b2416;--striptext:#e4d2a6;--gold:#c9a96a;--up:#7cc49c;--down:#e29a8c;--link:#d9bd84;--primary:#c9a96a;--onprimary:#1c160c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--link);text-underline-offset:3px;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+header{background:var(--head-bg);color:#f1ede4}
+.wrap{max-width:1040px;margin:0 auto;padding:0 32px}
+nav{display:flex;gap:28px;align-items:center;min-height:64px;flex-wrap:wrap;white-space:nowrap}
+nav b{font:400 22px var(--serif);margin-right:auto}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:#bfb8ac;font:inherit;cursor:pointer;padding:6px 0}
+nav button[aria-current]{color:#f1ede4;border-color:var(--gold)}
+nav button:disabled{opacity:.45;cursor:default}
+nav #theme{border:1px solid #4a453d;color:#f1ede4;padding:5px 12px;font-size:13px}
+.note{background:var(--soft);color:var(--muted);font-size:12px;text-align:center;padding:6px 12px}
+.strip{background:var(--strip);color:var(--striptext);font-size:13px}
+.strip .wrap{display:flex;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+main.wrap{padding:36px 32px 64px}
+h1{font:400 32px var(--serif);margin:0 0 4px}
+h2{font:400 21px var(--serif);margin:34px 0 6px}
+.lab{font-size:13px;color:var(--muted)}
+.big{font:400 56px/1.15 var(--serif)}
+.big small{font:400 16px "Segoe UI",system-ui,sans-serif;color:var(--muted)}
+.stats{display:flex;gap:48px;flex-wrap:wrap;margin-top:12px}
+.stats b{display:block;font:400 22px var(--serif)}
+.up{color:var(--up)}.down{color:var(--down)}
+.row{display:grid;gap:14px;align-items:center;width:100%;text-align:right;padding:14px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit}
+.row>*:first-child{text-align:left}
+button.row{cursor:pointer}button.row:hover{background:var(--hover)}
+.head{font-size:12px;color:var(--muted);border-bottom:1px solid var(--rule);padding:8px 0}
+.c5{grid-template-columns:minmax(0,1fr) 110px 110px 170px 16px}
+.more{background:var(--soft);padding:14px 20px;font-size:13px;color:var(--text2)}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--border);border-radius:10px;padding:0 9px;white-space:nowrap;color:var(--text2)}
+.tag.warn{background:var(--strip);color:var(--striptext);border-color:transparent}
+.tag.unk{border-style:dashed;color:var(--muted)}
+.q{border:1px solid var(--dash);border-radius:50%;width:17px;height:17px;font-size:11px;line-height:14px;background:none;cursor:pointer;padding:0;color:var(--muted)}
+.help{font-size:13px;background:var(--soft);color:var(--text2);padding:10px 14px;margin:8px 0;max-width:600px}
+.card{border:1px solid var(--line);padding:18px 24px;margin-top:18px}
+.warnbox{border-left:3px solid var(--gold);background:var(--strip);color:var(--striptext);padding:12px 18px;margin-top:20px;font-size:14px}
+.warnbox ul{margin:4px 0 0;padding-left:18px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:16px 0;font:400 20px var(--serif)}
+summary span{font:13px "Segoe UI",system-ui,sans-serif;color:var(--muted);margin-left:10px}
+details>div{padding:0 0 22px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:22px}
+.part b{display:block;font:400 26px var(--serif)}
+.bar{height:4px;background:var(--grid)}.bar i{display:block;height:4px;background:var(--gold)}
+.bar.unk{background:repeating-linear-gradient(90deg,var(--dash) 0 5px,transparent 5px 10px)}
+figure{margin:0}figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font-size:12px}
+svg text.v{fill:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:400;color:var(--muted);border-bottom-color:var(--rule)}
+td button{font:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+input,select,textarea{font:inherit;padding:8px 12px;border:1px solid var(--border);background:var(--bg);color:var(--ink);max-width:100%}
+label{display:block;font-size:13px;color:var(--muted)}
+label input:not([type=checkbox]):not([type=radio]),label select,label textarea{display:block;width:100%;margin-top:2px;color:var(--ink)}
+.check{display:block;color:var(--ink);font-size:14px;padding:3px 0}
+.act{font:inherit;border:1px solid var(--primary);background:none;color:var(--ink);padding:8px 18px;cursor:pointer}
+.act.fill{background:var(--primary);color:var(--onprimary)}
+.act:disabled{opacity:.4;cursor:default}
+.seg button{font:inherit;font-size:13px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;padding:2px 6px}
+.seg button[aria-pressed=true]{color:var(--ink);border-color:var(--gold)}
+[hidden]{display:none!important}
+@media(max-width:720px){.wrap,main.wrap{padding-left:16px;padding-right:16px}nav{gap:16px;white-space:normal}.grid4{grid-template-columns:repeat(2,1fr)}.c5{grid-template-columns:minmax(0,1fr) 70px 16px}.c5>:nth-child(2),.c5>:nth-child(4){display:none}.big{font-size:42px}}
+</style>
+</head>
+<body>
+<header><nav class="wrap">
+<b>Finance Engine</b>
+<button disabled title="Not part of this draft">Overview</button>
+<button disabled title="Not part of this draft">Funds</button>
+<button disabled title="Not part of this draft">Investments</button>
+<button data-p="companies">Companies</button>
+<button data-p="shortlist">Shortlist</button>
+<button data-p="review">Review (<span id="count">3</span>)</button>
+<button id="theme" type="button">Dark mode</button>
+</nav></header>
+<div class="note">Design draft. Every company, name, date and figure here is made up. Buttons do not save anything. Not investment advice.</div>
+
+<!-- COMPANIES -->
+<section id="companies">
+<div class="strip"><div class="wrap"><span>2 company results are waiting for your decision</span><a data-go="review">Review &rarr;</a></div></div>
+<main class="wrap">
+<h1>Companies</h1>
+<p class="lab">The companies you chose to study. Open one to see its business, score and warnings.</p>
+<p><button class="act fill" data-toggle="addForm">Add company</button> <button class="act" data-toggle="files">Bring in files</button></p>
+
+<div class="card" id="addForm" hidden>
+<div class="grid2">
+<label>Company name<input placeholder="Name as in its annual report"></label>
+<label>Kind of business <select><option>General business</option><option>Bank</option><option>Lending company (not a bank)</option><option>Insurer (stored, not scored)</option></select></label>
+<label>Share code (ISIN, 12 characters)<input placeholder="INE000000000"></label>
+<label>Status <select><option>Listed</option><option>Suspended</option><option>Delisted</option><option>Merged</option></select></label>
+</div>
+<p class="lab">A company cannot be deleted. If it leaves the market, change its status; its history is kept.</p>
+<button class="act fill" disabled>Save company</button>
+</div>
+
+<div class="card" id="files" hidden>
+<p class="lab">Put files in the folder shown, then press the matching button.</p>
+<p><button class="act">Scan documents folder</button> <span class="lab">data/filings/inbox</span></p>
+<p><button class="act">Import filled sheet</button> <a>Download empty sheet</a></p>
+<p><button class="act">Import share prices</button> <span class="lab">data/prices/inbox</span></p>
+<div class="more">Last sheet import: <b>rejected whole</b>. Line 14 of <i>demo-sheet.csv</i> has no page number. Nothing from the file was saved.</div>
+</div>
+
+<div class="row head c5" style="margin-top:24px"><span>Company</span><span>Score</span><span>Figures to</span><span>Needs attention</span><span></span></div>
+<div id="list"></div>
+<p class="lab">&ldquo;Not known&rdquo; means a figure needed for the score is missing or cannot be used. It never means zero.</p>
+</main></section>
+
+<!-- COMPANY -->
+<section id="company" hidden><main class="wrap" id="detail"></main></section>
+
+<!-- SHORTLIST -->
+<section id="shortlist" hidden><main class="wrap">
+<h1>Shortlist</h1>
+<p class="lab">Say what a company must pass. The result is an ordering by your rules, not a prediction of profit.</p>
+<div class="card">
+<div class="grid2">
+<label>Rules <select><option>My first rules</option><option>New rules&hellip;</option></select></label>
+<label>Judge as of (only what was known by then)<input type="date" value="2026-12-24"></label>
+</div>
+<div class="grid2" style="margin-top:14px">
+<div><div class="lab">Include</div>
+<label class="check"><input type="checkbox" class="ind" value="General business" checked> General businesses</label>
+<label class="check"><input type="checkbox" class="ind" value="Bank" checked> Banks and lenders</label></div>
+<div><div class="lab">Leave out companies with</div>
+<label class="check"><input type="checkbox" id="xStale" checked> out-of-date figures or price</label>
+<label class="check"><input type="checkbox" id="xHeld" checked> a result waiting for your decision</label>
+<label class="check"><input type="checkbox" id="xDebt" checked> debt more than twice the owners&rsquo; money</label></div>
+</div>
+<details><summary>Minimum scores <span>optional, 0 to 100</span></summary><div class="grid4">
+<label>Profit strength<input type="number" id="m0" min="0" max="100" value="0"></label>
+<label>Growth<input type="number" id="m1" min="0" max="100" value="0"></label>
+<label>Safety<input type="number" id="m2" min="0" max="100" value="60"></label>
+<label>Value for money<input type="number" id="m3" min="0" max="100" value="0"></label>
+</div></details>
+<p><button class="act fill" id="run">Show result</button></p>
+</div>
+<div id="result" hidden>
+<h2>Passed</h2><p class="lab">Highest score first. Open a row to see why, and what could go wrong.</p><div id="passed"></div>
+<details><summary>Did not pass <span id="nFail"></span></summary><div id="failed"></div></details>
+<details><summary>Could not be judged <span id="nNot"></span></summary><div id="notj"></div></details>
+<p><button class="act" id="save">Save this shortlist</button> <span class="lab">A saved copy never changes, even if figures are corrected later.</span></p>
+</div>
+<h2>Saved</h2>
+<div id="saved">
+<button class="row open" style="grid-template-columns:minmax(0,1fr) auto"><span>First look &middot; 30 Sep 2026</span><span class="lab">1 passed &rsaquo;</span></button>
+<div class="more" hidden>As of 30 Sep 2026 &middot; scorecard version 1 &middot; rules: safety at least 60.<br>1. Sample Tools Ltd, score then 70.10, price then &#8377; 322.00, statement revision 1.<br>Kept as it was on that day. It is not recalculated.</div>
+</div>
+</main></section>
+
+<!-- REVIEW -->
+<section id="review" hidden><main class="wrap">
+<h1>Waiting for you</h1>
+<p class="lab">Figures the engine would not use without your decision. Your good figures stay as they are meanwhile.</p>
+
+<div class="card held">
+<b>Demo Foods Ltd</b> <span class="tag warn">Held</span>
+<p class="lab">Year to 31 Mar 2026 &middot; whole group &middot; from demo-foods-2026.xml</p>
+<p>The balance sheet does not add up.</p>
+<div class="scroll"><table style="max-width:460px">
+<tr><td>Everything the company owns (total assets)</td><td>&#8377; 910 cr</td></tr>
+<tr><td>Owners&rsquo; money + others&rsquo; share + amounts owed</td><td>400 + 0 + 500 = &#8377; 900 cr</td></tr>
+<tr><td><b>Difference</b> (up to 2 units is allowed)</td><td><b>&#8377; 10 cr</b></td></tr>
+</table></div>
+<p><label>Your note (needed to accept)<textarea rows="2" class="why" placeholder="What did you check in the report?"></textarea></label></p>
+<button class="act acc" disabled>Accept with note</button> <button class="act decide">Reject</button> <a>Open the document</a>
+</div>
+
+<div class="card held">
+<b>Example Paints Ltd</b> <span class="tag warn">Held</span>
+<p class="lab">Year to 31 Mar 2026 &middot; whole group &middot; from a filled sheet, page 88</p>
+<p>Sales are 100 times last year&rsquo;s: &#8377; 1,108.5 cr became &#8377; 1,10,850 cr. This usually means the wrong unit was chosen.</p>
+<p class="lab">The year to Mar 2025 is still in use.</p>
+<p><label>Your note (needed to accept)<textarea rows="2" class="why"></textarea></label></p>
+<button class="act acc" disabled>Accept with note</button> <button class="act decide">Reject</button> <a>Open the document</a>
+</div>
+
+<div class="card held">
+<b>Mock Motors Ltd</b> <span class="tag warn">Held price</span>
+<p class="lab">18 Dec 2026 &middot; a new file disagrees with the stored price</p>
+<p>Stored &#8377; 360.00 &nbsp; new file says &#8377; 36.00</p>
+<p class="lab">A stored price is never overwritten. This is shown for your information.</p>
+</div>
+</main></section>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const root = document.documentElement, tb = $('#theme');
+let stored = null;
+try { stored = localStorage.getItem('fe-theme'); } catch (e) {}
+function theme(n) { root.dataset.theme = n; tb.textContent = n === 'dark' ? 'Light mode' : 'Dark mode'; }
+theme(stored || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+tb.onclick = () => { const n = root.dataset.theme === 'dark' ? 'light' : 'dark'; theme(n); try { localStorage.setItem('fe-theme', n); } catch (e) {} };
+
+const HELP = {
+  'Profit strength': 'Is it good at making money from the money put into it? Higher is better.',
+  Growth: 'Are its sales (for a bank, its loans) and profit getting bigger? Looks at the last 3 years. Higher is better.',
+  Safety: 'Can it handle its debts? For a bank: are people paying its loans back? Higher is safer.',
+  'Value for money': 'Is the share cheap or costly for what the company earns and owns? Higher means cheaper.'
+};
+const PARTS = ['Profit strength', 'Growth', 'Safety', 'Value for money'], WEIGHT = [30, 20, 25, 25];
+/* metric: [plain name, short name, value, score (null = not known), zero at, full at] */
+const general = (v, s, note) => [
+  [['Yearly profit for every ₹100 of the owners’ money','ROE',v[0],s[0],'8%','24%'],['Yearly profit for every ₹100 used, borrowed money included','ROCE',v[1],s[1],'10%','30%']],
+  [['Sales growth a year','3-year CAGR',v[2],s[2],'0%','20%'],['Profit growth a year','3-year CAGR',v[3],s[3],'0%','25%']],
+  [['Debt for every ₹1 of the owners’ money','Debt to equity',v[4],s[4],'2.0','0'],['How many times profit can pay the yearly interest','Interest cover',v[5],s[5],'1.5','8']],
+  [['Years of today’s profit you pay for','P/E',v[6],s[6],'40','8'],['Price for every ₹1 the owners have in it','P/B',v[7],s[7],'6.0','1.2']]];
+
+const C = [
+ {id:'tools', name:'Sample Tools Ltd', kind:'General business', status:'Listed', parts:[75,65,93.75,53.75], total:72.38, fy:'Mar 2026', price:'345.60', pdate:'23 Dec 2026',
+  metrics:general(['20%','25%','10%','20%','0.25','10 times','20','3.84'],[75,75,50,80,87.5,100,62.5,45]),
+  warn:[], site:'allowed',
+  years:['2023','2024','2025','2026'], sales:[1000,1100,1210,1331], profit:[100,120,145,172.8], debt:[240,230,207,225],
+  px:[380,430,520,560,290,305,322,345.6], adj:[190,215,260,280,290,305,322,345.6], split:'Aug 2025: each share of face value ₹ 10 became two of ₹ 5.'},
+ {id:'bank', name:'Placeholder Bank Ltd', kind:'Bank', status:'Listed', parts:[60,65,65,68.75], total:64.44, fy:'Mar 2026', price:'259.20', pdate:'23 Dec 2026',
+  metrics:[[['Yearly profit for every ₹100 the bank holds','ROA','1.5%',50,'0.5%','2.5%'],['Yearly profit for every ₹100 of the owners’ money','ROE','15%',70,'8%','18%']],
+   [['Lending growth a year','3-year CAGR','10%',50,'0%','20%'],['Profit growth a year','3-year CAGR','20%',80,'0%','25%']],
+   [['Loans not being paid back','Net NPA','1%',80,'5%','0%'],['Spare money kept to absorb losses','Capital adequacy','16%',50,'11%','21%']],
+   [['Years of today’s profit you pay for','P/E','20',62.5,'40','8'],['Price for every ₹1 the owners have in it','P/B','2',75,'5','1']]],
+  warn:[], site:'unclear',
+  years:['2023','2024','2025','2026'], sales:[1000,1100,1210,1331], profit:[100,120,145,172.8], debt:null,
+  px:[210,224,231,228,240,251,247,259.2]},
+ {id:'demo', name:'Demo Foods Ltd', kind:'General business', status:'Listed', parts:[55,50,70,40], total:54.00, fy:'Mar 2025', price:'204.00', pdate:'22 Dec 2026',
+  metrics:general(['16.8%','21%','10%','12.5%','0.6','6.05 times','27.2','4.08'],[55,55,50,50,70,70,40,40]),
+  warn:['A newer result (year to Mar 2026) is waiting for your decision.','Figures are out of date: the last accepted year ended more than 18 months ago.'], stale:true, held:true, site:'blocked',
+  years:['2022','2023','2024','2025'], sales:[600,660,720,798.6], profit:[42,47,55,59.8], debt:[190,205,215,228],
+  px:[null,null,null,188,192,199,197,204], brk:'May 2026: part of the business was split off into a new company, and the effect on the price has not been entered. Earlier prices are not comparable, so they are not drawn.'},
+ {id:'paint', name:'Example Paints Ltd', kind:'General business', status:'Listed', parts:[40,35,80,30], total:46.50, fy:'Mar 2025', price:'512.00', pdate:'2 Dec 2026',
+  metrics:general(['14.4%','18%','8%','7.5%','0.4','6.7 times','30.4','4.56'],[40,40,40,30,80,80,30,30]),
+  warn:['A newer result (year to Mar 2026) is waiting for your decision.','Figures are out of date: the last accepted year ended more than 18 months ago.','The share price is 22 days old.'], stale:true, held:true, site:'forbidden',
+  years:['2022','2023','2024','2025'], sales:[880,950,1030,1108.5], profit:[81,88,94,100.6], debt:[150,140,150,160],
+  px:[470,455,490,520,505,530,518,512]},
+ {id:'mock', name:'Mock Motors Ltd', kind:'General business', status:'Listed', parts:[19.97,null,61.92,55.94], total:null, fy:'Mar 2026', price:'360.00', pdate:'23 Dec 2026',
+  metrics:general(['12%','12.99%','7.72%',null,'0.6','5 times','25','2.88'],[25,14.94,38.61,null,70,53.85,46.88,65]),
+  why:'Profit growth cannot be worked out: the company made a loss three years ago.',
+  warn:['The price moved more than 40% in one day with no share split or free extra shares recorded. A change to the shares may not have been recorded.'], site:'none',
+  years:['2023','2024','2025','2026'], sales:[800,870,930,1000], profit:[-20,31,48,57.6], debt:[260,270,280,300],
+  px:[610,640,655,350,338,342,351,360]},
+ {id:'ins', name:'Test Assurance Ltd', kind:'Insurer', status:'Listed', parts:null, total:null, fy:'Mar 2026', price:'118.00', pdate:'23 Dec 2026', warn:[], site:'none'}
+];
+
+const tag = (t, c='') => `<span class="tag ${c}">${t}</span>`;
+const score = v => v === null ? tag('Not known','unk') : v.toFixed(2);
+const attention = c => c.held || c.stale ? (c.held ? tag('Result held','warn') : '') + ' ' + (c.stale ? tag('Out of date','warn') : '') : c.warn.length ? tag(c.warn.length + ' warning','warn') : c.parts && c.total === null ? tag('Figure missing','unk') : c.parts ? '<span class="lab">Nothing flagged</span>' : '<span class="lab">Insurers are not scored</span>';
+$('#list').innerHTML = C.map(c => `<button class="row c5" data-company="${c.id}"><span>${c.name}<br><span class="lab">${c.kind}</span></span><span>${c.parts ? score(c.total) : tag('Not scored','unk')}</span><span>${c.fy}</span><span>${attention(c)}</span><span>&rsaquo;</span></button>`).join('');
+
+/* Graphs: a missing value leaves a gap, never a zero. */
+function bars(title, years, vals) {
+  const max = Math.max(...vals.map(Math.abs)), base = vals.some(v => v < 0) ? 96 : 130;
+  return `<figure><figcaption>${title}, ₹ crore, years to March</figcaption><svg viewBox="0 0 400 160" role="img" aria-label="${title} by year">
+  <path d="M0 ${base}H400" stroke="var(--border)"/>` + vals.map((v,i) => {
+    const x = 20 + i*96, h = Math.abs(v)/max*(base-24), y = v < 0 ? base : base-h;
+    return `<rect x="${x}" y="${y}" width="56" height="${h}" fill="${v<0?'var(--dash)':'var(--gold)'}"/><text class="v" x="${x+28}" y="${v<0?y+h+14:y-6}" text-anchor="middle">${v.toLocaleString('en-IN')}</text><text x="${x+28}" y="154" text-anchor="middle">${years[i]}</text>`;
+  }).join('') + '</svg></figure>';
+}
+function line(vals) {
+  const known = vals.filter(v => v !== null), lo = Math.min(...known)*.9, hi = Math.max(...known)*1.05;
+  const pts = vals.map((v,i) => v === null ? null : `${10+i*54},${130-(v-lo)/(hi-lo)*110}`).filter(Boolean);
+  const first = vals.findIndex(v => v !== null);
+  return `<svg viewBox="0 0 400 160" role="img" aria-label="Share price over two years"><path d="M0 130H400M0 75H400M0 20H400" stroke="var(--grid)" fill="none"/>
+  <polyline points="${pts.join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+  ${first ? `<path d="M${10+first*54} 10V130" stroke="var(--dash)" stroke-dasharray="4 4"/><text x="10" y="70">no comparable price</text>` : ''}
+  <text x="10" y="154">Jan 2025</text><text x="390" y="154" text-anchor="end">Dec 2026</text>
+  <text class="v" x="390" y="14" text-anchor="end">₹ ${known[known.length-1].toFixed(2)}</text></svg>`;
+}
+
+/* Figures with sources. [label, values, page in the latest report] */
+const FIG = {
+ tools:[['h','Profit and loss'],['Sales',[1000,1100,1210,1331],41],['Other income',[8,9,11,12],41],['All expenses',[862,929,1010,1100],41],['of which interest on loans',[30,29,26,27],41],['of which wear and tear on machines and buildings',[31,34,37,40],41],['Profit before tax',[146,180,211,243],41],['Tax',[46,60,66,70.2],41],['Profit after tax',[100,120,145,172.8],41],['Profit for each share, ₹',[10,12,14.5,17.28],41],
+  ['h','Balance sheet'],['Everything the company has',[1080,1175,1260,1350],38],['Owners’ money',[640,730,828,900],38],['Everything it owes',[440,445,432,450],39],['Loans to repay after a year',[180,170,150,165],39],['Loans to repay within a year',[60,60,57,60],39],['Cash',[70,85,96,118],38],['Cash from running the business',[null,128,151,176],44]],
+ bank:[['h','Lending and profit'],['Loans given',[1000,1100,1210,1331],52],['Profit after tax',[100,120,145,172.8],50],['Loans not being paid back, %',[1.6,1.4,1.2,1],63],['Spare money kept for losses, %',[15,15.4,15.8,16],64]]
+};
+function figures(c) {
+  const rows = FIG[c.id] || [['h','Summary'],['Sales',c.sales,41],['Profit after tax',c.profit,41],['Debt',c.debt,39]];
+  return `<p class="lab">₹ crore unless said. These are for the company and the companies it owns, taken together. Figures for the company alone are never mixed in. Click a number to see where it came from.</p>
+  <div class="scroll"><table><tr><th>Year to 31 March</th>${c.years.map(y=>`<th>${y}</th>`).join('')}</tr>` + rows.map(r => r[0]==='h' ? `<tr><th colspan="5">${r[1]}</th></tr>` :
+  `<tr><td>${r[0]}</td>${r[1].map((v,i) => `<td>${v===null ? tag('Unknown','unk') : `<button data-src="${c.name}, annual report ${c.years[i]}, page ${r[2]}">${v.toLocaleString('en-IN')}</button>`}</td>`).join('')}</tr>`).join('') +
+  `</table></div><div class="help src" aria-live="polite">No number selected.</div>
+  <p class="lab">Latest year: audited, revision 1, known to the engine from 28 May ${c.years[3]}.${c.id==='tools' ? ' 2024 was accepted by you after a check failed: “rounding in the report”.' : ''}</p>`;
+}
+
+const SITE = {
+ allowed:['Allowed','Terms read on 3 Nov 2026. Clause noted: “personal, non-commercial use is permitted”.',true],
+ unclear:['Unclear, risk accepted by you','Terms read on 5 Nov 2026 and say nothing about automated collection. You accepted this site on 6 Nov 2026.',true],
+ blocked:['Blocked','The site refused a request on 12 Dec 2026. Nothing will be fetched until you reactivate it. The engine will not try another way.',false],
+ forbidden:['Forbidden','The terms forbid automated collection. This is never fetched. Save files by hand instead.',false],
+ none:['Not checked yet','Open the site’s terms and record what they say. Until then nothing is fetched.',false]
+};
+function siteBlock(c) {
+  const [state, text, ok] = SITE[c.site];
+  return `<p>${tag(state, c.site==='allowed'?'':'warn')} ${text}</p>
+  ${c.site==='blocked' ? '<p><button class="act">Reactivate after checking</button></p>' : ''}
+  <button class="act fill" ${ok?'':'disabled'}>Collect documents now</button>
+  <p><a data-toggle="siteForm">Edit the site approval</a></p>
+  <div id="siteForm" class="card" hidden><div class="grid2">
+  <label>Investor page address<input value="https://investors.example.invalid/reports"></label>
+  <label>Other hosts its documents come from<input value="files.example.invalid"></label>
+  <label>Terms page address<input value="https://example.invalid/terms"></label>
+  <label>Date you read the terms<input type="date"></label></div>
+  <label style="margin-top:10px">What the clause says<textarea rows="2"></textarea></label>
+  <p><label class="check"><input type="radio" name="v"> The terms allow it</label><label class="check"><input type="radio" name="v"> Silent or unclear</label><label class="check"><input type="radio" name="v"> They forbid it</label>
+  <label class="check"><input type="checkbox"> If unclear: I accept the risk for this site</label></p>
+  <p class="lab">A terms page you could not open counts as not read. Changing either address clears the approval. Stock exchange sites are always refused.</p></div>
+  <table style="margin-top:14px"><tr><th>Document</th><th>Kind</th><th>Published</th><th>State</th></tr>
+  <tr><td><a>annual-report-${c.years?c.years[3]:'2026'}.pdf</a></td><td>Annual report</td><td>28 May</td><td>Saved</td></tr>
+  <tr><td>results.xml</td><td>${tag('Not set','unk')}</td><td>${tag('Unknown','unk')}</td><td>Listed, not downloaded yet</td></tr></table>
+  <p class="lab">The engine finds and saves documents. It does not read numbers from PDFs; those you type into a sheet.</p>`;
+}
+
+function show(id) {
+  const c = C.find(x => x.id === id);
+  let h = `<p><a data-go="companies">&larr; All companies</a></p><h1>${c.name}</h1><p class="lab">${c.kind} &middot; ${c.status} &middot; Figures to 31 ${c.fy} &middot; Price ₹ ${c.price} on ${c.pdate}</p>`;
+  if (!c.parts) {
+    h += `<div class="warnbox">Insurers are not scored: these rules do not suit their accounts. Figures and documents are still kept.</div><details><summary>Documents and collection</summary><div>${siteBlock(c)}</div></details>`;
+  } else {
+    const known = c.metrics.flat().filter(m => m[3] !== null).length;
+    h += `<div class="lab" style="margin-top:22px">Score <button class="q" data-help="hs" aria-label="What is the score">?</button> ${c.stale?tag('Based on out-of-date figures','warn'):''}</div>
+    <div class="big">${c.total===null ? 'Not known' : c.total.toFixed(2) + ' <small>out of 100</small>'}</div>
+    <div class="help" id="hs" hidden>A way to put companies in order using fixed rules (version 1). It is not a chance of making money.</div>
+    <div class="lab">${known} of 8 measures known. ${c.why||''}</div>
+    <div class="grid4">` + PARTS.map((p,i) => `<div class="part"><div class="lab">${p} <button class="q" data-help="h${i}" aria-label="What is ${p}">?</button></div><b>${c.parts[i]===null?tag('Not known','unk'):c.parts[i].toFixed(2)}</b><div class="bar ${c.parts[i]===null?'unk':''}"><i style="width:${c.parts[i]||0}%"></i></div><div class="help" id="h${i}" hidden>${HELP[p]}</div></div>`).join('') + '</div>';
+    h += c.warn.length ? `<div class="warnbox"><b>What could go wrong</b><ul>${c.warn.map(w=>`<li>${w}</li>`).join('')}</ul>${c.held?'<a data-go="review">Decide now &rarr;</a>':''}</div>` : '<p class="lab" style="margin-top:20px">No warnings from the rules. That does not mean there is no risk.</p>';
+    h += `<div style="margin-top:22px"><details><summary>Why this score <span>each measure and its scale</span></summary><div class="scroll"><table><tr><th>Measure</th><th>Value</th><th>Scores 0 at</th><th>Scores 100 at</th><th>Score</th></tr>` +
+      c.metrics.map((g,i) => `<tr><th colspan="5">${PARTS[i]}, ${WEIGHT[i]}% of the score</th></tr>` + g.map(m => `<tr><td>${m[0]}</td><td>${m[2]===null?tag('Unknown','unk'):m[2]}</td><td>${m[4]}</td><td>${m[5]}</td><td>${score(m[3])}</td></tr>`).join('')).join('') +
+      `</table><p class="lab">If one measure of a part is unknown, that part and the total are not known.</p></div></details>
+    <details><summary>The business over time <span>sales, profit, debt, share price</span></summary><div class="grid2">
+    ${bars(c.kind==='Bank'?'Loans given':'Sales',c.years,c.sales)}${bars('Profit after tax',c.years,c.profit)}
+    ${c.debt ? bars('Debt',c.years,c.debt) : '<figure><figcaption>Debt</figcaption><p class="lab">Not shown for banks: taking deposits and lending is their business.</p></figure>'}
+    <figure><figcaption>Share price <span class="seg">${c.adj?'<button aria-pressed="true" data-px="adj">Adjusted</button><button aria-pressed="false" data-px="px">As traded</button>':''}</span></figcaption><div id="pxg">${line(c.adj||c.px)}</div>
+    <p class="lab">${c.split||c.brk||''} Price change only; dividends are not counted.</p></figure></div></details>
+    <details><summary>Figures and their sources</summary><div>${figures(c)}</div></details>
+    <details><summary>Documents and collection <span>${SITE[c.site][0]}</span></summary><div>${siteBlock(c)}</div></details>
+    <details><summary>Changes to the shares <span>splits, free extra shares, mergers</span></summary><div>
+    <p>${c.split || c.brk || 'None recorded.'}</p><button class="act">Record a change</button> <span class="lab">A mistake is cancelled, not deleted.</span></div></details></div>`;
+  }
+  $('#detail').innerHTML = h;
+  $('#detail').dataset.id = id;
+  go('company');
+}
+
+/* Screening, for the mock-up only. The real site shows results worked out by the engine. */
+function run() {
+  const kinds = $$('.ind:checked').map(i => i.value), pass = [], fail = [], not = [];
+  C.forEach(c => {
+    if (!c.parts) return not.push([c, 'Insurers are not scored']);
+    if (!kinds.includes(c.kind)) return;
+    if (c.total === null) return not.push([c, c.why]);
+    let why = '';
+    if ($('#xStale').checked && c.stale) why = 'Figures or price are out of date';
+    else if ($('#xHeld').checked && c.held) why = 'A result is waiting for your decision';
+    else PARTS.forEach((p,i) => { if (!why && c.parts[i] < +$('#m'+i).value) why = `${p} ${c.parts[i]} is below your minimum of ${$('#m'+i).value}`; });
+    why ? fail.push([c, why]) : pass.push(c);
+  });
+  pass.sort((a,b) => b.total - a.total || a.name.localeCompare(b.name));
+  const plain = ([c,why]) => `<button class="row" data-company="${c.id}" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)"><span>${c.name}</span><span class="lab">${why}</span></button>`;
+  $('#passed').innerHTML = pass.length ? pass.map((c,i) => `<button class="row open" style="grid-template-columns:30px minmax(0,1fr) 80px"><span>${i+1}</span><span style="text-align:left">${c.name}</span><span>${c.total.toFixed(2)} &rsaquo;</span></button>
+   <div class="more" hidden><b>Why it is listed:</b> ${c.metrics.flat().map(m=>`${m[0].toLowerCase()} ${m[2]}`).join(' · ')}<br><b>What could go wrong:</b> ${c.warn.join(' ') || 'No rule raised a warning. Prices can still fall, and the figures are a year old at most times.'}<br><a data-company="${c.id}">Open company page &rarr;</a></div>`).join('') : '<p class="lab">No company passed these rules. Loosen a rule, or check the lists below.</p>';
+  $('#failed').innerHTML = fail.map(plain).join('') || '<p class="lab">None.</p>';
+  $('#notj').innerHTML = not.map(plain).join('');
+  $('#nFail').textContent = fail.length; $('#nNot').textContent = not.length;
+  $('#result').hidden = false;
+  return pass.length;
+}
+$('#run').onclick = run;
+$('#save').onclick = () => $('#saved').insertAdjacentHTML('afterbegin', `<button class="row open" style="grid-template-columns:minmax(0,1fr) auto"><span>My first rules &middot; 24 Dec 2026</span><span class="lab">${$$('#passed button.open').length} passed &rsaquo;</span></button><div class="more" hidden>Snapshot: date, rules, scorecard version 1, and for each company the statements, price, measures, scores and warnings used.</div>`);
+
+function go(id) {
+  $$('section').forEach(s => s.hidden = s.id !== id);
+  $$('nav button[data-p]').forEach(b => b.dataset.p === (id==='company'?'companies':id) ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
+  scrollTo(0,0);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.p) go(d.p);
+  else if (d.go) go(d.go);
+  else if (d.company) show(d.company);
+  else if (d.toggle) { const el = document.getElementById(d.toggle); el.hidden = !el.hidden; }
+  else if (d.help) { const el = document.getElementById(d.help); el.hidden = !el.hidden; }
+  else if (d.src) t.closest('div.scroll').nextElementSibling.textContent = d.src + (t.textContent ? ' (value ' + t.textContent + ')' : '');
+  else if (d.px) { const c = C.find(x => x.id === $('#detail').dataset.id); $('#pxg').innerHTML = line(c[d.px]); $$('[data-px]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if (t.classList.contains('open')) t.nextElementSibling.hidden = !t.nextElementSibling.hidden;
+  else if (t.classList.contains('acc') || t.classList.contains('decide')) {
+    t.closest('.card').innerHTML = `<span class="lab">${t.classList.contains('acc') ? 'Accepted with your note. It stays marked as accepted by you.' : 'Rejected. Your earlier figures are unchanged.'}</span>`;
+    $('#count').textContent = $$('.held .decide').length + 1;
+  }
+});
+document.addEventListener('input', e => { if (e.target.classList.contains('why')) e.target.closest('.card').querySelector('.acc').disabled = !e.target.value.trim(); });
+go('companies');
+</script>
+</body>
+</html>

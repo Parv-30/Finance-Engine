@@ -50,3 +50,8 @@ Use beginner-friendly words. The stock mock-up (`data/mockups/stocks.html`) is t
 reference. Score parts: "Profit strength", "Growth", "Safety", "Value for money"
 (higher means cheaper). Use plain phrases instead of ROE, ROCE, ROA, P/E, P/B, Net NPA,
 capital adequacy, assets, liabilities, consolidated, NBFC and demerger.
+
+## Stock pages (approved by the owner, 2026-12-24)
+
+Companies, Company, Review and Shortlist, laid out as in `docs/design/stocks-mockup.html`.
+Warnings and score show first on a company page; the rest opens on request.
