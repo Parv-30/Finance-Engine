@@ -77,6 +77,42 @@ export interface Transaction {
   navDate: string | null;
 }
 
+export type FundGroup = 'EQUITY' | 'HYBRID' | 'DEBT' | 'INDEX_AND_OTHER';
+
+export type Exclusion =
+  | 'ETF'
+  | 'NO_PLAN_OR_OPTION'
+  | 'UNCLAIMED'
+  | 'SHORT_HISTORY'
+  | 'NOT_CURRENT'
+  | 'INCOMPLETE'
+  | 'PRICE_JUMP'
+  | 'SMALL_CATEGORY';
+
+/** Returns, worst fall and completeness are in percent. */
+export interface RankedFund {
+  position: number;
+  schemeCode: number;
+  name: string;
+  category: string;
+  categoryRank: number;
+  categorySize: number;
+  score: string;
+  return5y: string;
+  return3y: string;
+  worstFall: string;
+  completeness: string;
+}
+
+export interface Ranking {
+  state: 'READY' | 'HISTORY_NOT_LOADED';
+  asOf: string | null;
+  categories: string[];
+  excluded: Partial<Record<Exclusion, number>>;
+  unclassified: number;
+  funds: RankedFund[];
+}
+
 /** The server said no to a change, and the message says why in words meant for the owner. */
 export class Refused extends Error {}
 
@@ -94,6 +130,7 @@ export const HELD_LIMIT = 200;
 
 const MARKET_DATA = '/api/v1/marketdata';
 const PORTFOLIO = '/api/v1/portfolio';
+const RESEARCH = '/api/v1/research';
 // A request that is not accepted, names nothing or does not fit the other entries.
 const EXPLAINED = [400, 404, 409];
 
@@ -131,6 +168,11 @@ export function updateTransaction(id: string, body: object): Promise<Transaction
 
 export function deleteTransaction(id: string): Promise<void> {
   return change('DELETE', `${PORTFOLIO}/transactions/${encodeURIComponent(id)}`);
+}
+
+export function fundRankings(group: FundGroup, category: string, signal?: AbortSignal): Promise<Ranking> {
+  const only = category === '' ? '' : `&category=${encodeURIComponent(category)}`;
+  return send(`${RESEARCH}/fund-rankings?group=${group}${only}&limit=20`, { signal });
 }
 
 export function searchSchemes(text: string, signal?: AbortSignal): Promise<Scheme[]> {

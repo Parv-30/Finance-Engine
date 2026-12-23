@@ -4,6 +4,7 @@ import { Funds } from './Funds.tsx';
 import { Investments } from './Investments.tsx';
 import { Overview } from './Overview.tsx';
 import { Review } from './Review.tsx';
+import { TopFunds } from './TopFunds.tsx';
 import { openCount } from './review.ts';
 import { useHeld } from './useHeld.ts';
 
@@ -16,6 +17,7 @@ declare global {
 const PLACES = [
   { hash: '#/', name: 'Overview' },
   { hash: '#/funds', name: 'Funds' },
+  { hash: '#/top-funds', name: 'Top funds' },
   { hash: '#/investments', name: 'Investments' },
   { hash: '#/review', name: 'Review' },
 ];
@@ -50,6 +52,8 @@ export function App() {
       <main className="wrap">
         {place.name === 'Funds' ? (
           <Funds fund={fund} onSelect={setFund} theme={theme} />
+        ) : place.name === 'Top funds' ? (
+          <TopFunds />
         ) : place.name === 'Review' ? (
           <Review held={held} />
         ) : place.name === 'Investments' ? (

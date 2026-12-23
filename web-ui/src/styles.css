@@ -69,7 +69,8 @@ a {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
@@ -159,7 +160,8 @@ label {
   margin-bottom: 8px;
 }
 
-input {
+input,
+select {
   width: 100%;
   max-width: 440px;
   padding: 10px 14px;
@@ -529,6 +531,33 @@ label.choice {
   text-decoration: underline;
 }
 
+.tabs,
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 20px;
+}
+
+.terms {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.row.ranks {
+  grid-template-columns: 56px minmax(0, 1fr) 70px repeat(4, 96px);
+}
+
+.row.ranks > :nth-child(2) {
+  text-align: left;
+}
+
+.counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 /* The columns do not fit on a narrow screen, so each figure is named beside itself. */
 @media (max-width: 720px) {
   .wrap {
@@ -541,7 +570,8 @@ label.choice {
 
   .row.funds,
   .row.plans,
-  .row.entries {
+  .row.entries,
+  .row.ranks {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
