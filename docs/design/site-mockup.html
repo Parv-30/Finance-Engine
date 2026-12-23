@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finance Engine: design draft</title>
 <style>
-:root{--navy:#0b1f33;--gold:#b8975a;--ink:#14202e;--muted:#5d6b7a;--line:#e4e7eb;--up:#1d6b47;--bg:#fff;--soft:#f4f5f7;--hover:#fafbfc;--text2:#42505f;--strip:#f8f5ec;--striptext:#5a4a22;--link:#6f5524;--head:#0b1f33;--primary:#0b1f33;--onprimary:#fff;--border:#c3cad2;--grid:#edeff2;--dash:#9aa6b2;color-scheme:light;--serif:"Source Serif 4",Georgia,"Times New Roman",serif}
-:root[data-theme=dark]{--navy:#08131f;--gold:#cfae6d;--ink:#e8edf3;--muted:#93a1b1;--line:#223142;--up:#5cc394;--bg:#0e1723;--soft:#152232;--hover:#14202f;--text2:#c2ccd8;--strip:#2a2415;--striptext:#e6d3a3;--link:#dcc084;--head:#4a6076;--primary:#cfae6d;--onprimary:#10151c;--border:#3a4c60;--grid:#1d2b3b;--dash:#66788c;color-scheme:dark}
+:root{--navy:#191714;--gold:#b08f54;--ink:#1c1a17;--muted:#6e675d;--line:#e8e3d8;--up:#1d6b47;--bg:#fbf9f4;--soft:#f3efe6;--hover:#f6f3eb;--text2:#4a453d;--strip:#f2ead6;--striptext:#5a4a22;--link:#6f5524;--head:#191714;--primary:#191714;--onprimary:#fbf9f4;--border:#cfc8ba;--grid:#ece7dc;--dash:#a39b8d;color-scheme:light;--serif:"Source Serif 4",Georgia,"Times New Roman",serif}
+:root[data-theme=dark]{--navy:#0c0b0a;--bg:#131211;--soft:#1c1a18;--hover:#1a1816;--line:#2a2724;--grid:#24211e;--border:#423d37;--head:#6b6257;--dash:#7d746a;--ink:#f1ede4;--muted:#a39c91;--text2:#cdc6ba;--gold:#c9a96a;--up:#6fbf95;--link:#d9bd84;--primary:#c9a96a;--onprimary:#14110c;--strip:#262014;--striptext:#e4d2a6;color-scheme:dark}
 *{box-sizing:border-box}
 a{color:var(--link);text-underline-offset:3px}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-header{background:var(--navy);color:#fff}
+header{background:var(--navy);color:#f1ede4}
 .wrap{max-width:1040px;margin:0 auto;padding:0 32px}
 nav{display:flex;gap:28px;align-items:center;min-height:64px;flex-wrap:wrap;white-space:nowrap}
 nav b{font:400 22px var(--serif);margin-right:auto}
-nav button{background:none;border:0;border-bottom:2px solid transparent;color:#b9c4d0;font:inherit;cursor:pointer;padding:6px 0}
-nav button[aria-current]{color:#fff;border-color:var(--gold)}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:#bfb8ac;font:inherit;cursor:pointer;padding:6px 0}
+nav button[aria-current]{color:#f1ede4;border-color:var(--gold)}
 .note{background:var(--soft);color:var(--muted);font-size:12px;text-align:center;padding:6px}
 .strip{background:var(--strip);color:var(--striptext);font-size:13px}
 .strip .wrap{display:flex;justify-content:space-between;padding-top:10px;padding-bottom:10px}
@@ -41,7 +41,7 @@ button.row:hover{background:var(--hover)}
 input{font:inherit;padding:10px 14px;border:1px solid var(--border);background:var(--bg);color:var(--ink);width:100%;max-width:440px}
 .act{font:inherit;border:1px solid var(--primary);background:none;color:var(--ink);padding:8px 18px;cursor:pointer}
 .act.fill{background:var(--primary);color:var(--onprimary)}
-nav #theme{border:1px solid #3a4c60;color:#e8edf3;padding:5px 12px;font-size:13px}
+nav #theme{border:1px solid #4a453d;color:#f1ede4;padding:5px 12px;font-size:13px}
 .card{border:1px solid var(--line);padding:20px 24px;margin-top:20px}
 section[hidden],[hidden]{display:none!important}
 </style>

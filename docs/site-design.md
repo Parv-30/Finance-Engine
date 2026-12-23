@@ -25,7 +25,9 @@ On Overview, a slim strip above the totals says what needs the owner. It is abse
 when nothing does.
 
 ## Look
-- Deep navy header, one gold accent, white page with thin grey rules, much space
+- Warm charcoal family in both modes, one champagne gold accent, thin rules, much
+  space. Light: ivory page (#fbf9f4), charcoal header and text. Dark: warm
+  near-black page (#131211), ivory text
 - Serif for the large figures and headings, sans-serif elsewhere, tabular figures
 - Green and red only for gain and loss
 - Links use the gold-brown accent, never the browser's default blue
