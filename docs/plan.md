@@ -43,7 +43,7 @@ test `architecture/**`, `src/test/java/com/archfixture/**`.
 - each rule and the scan are shown to fail on a deliberately wrong fixture
 - `mvn test` passes without a database
 
-### 0.3 Database and migrations. Status: Not started
+### 0.3 Database and migrations. Status: Done
 Owns: main `platform/db/**`, test `platform/db/**`, test `support/**`,
 `src/test/resources/**`, `src/main/resources/application.yml`,
 `src/main/resources/db/**`, `.env.example`.

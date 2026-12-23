@@ -1,6 +1,13 @@
 spring:
   application:
     name: finance-engine
+  config:
+    # Secrets, read from the project root, which must be the working directory.
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://localhost:5432/finance_engine
+    username: finance
+    password: ${DB_PASSWORD:}
 
 server:
   # The application is for local use only and has no TLS.
