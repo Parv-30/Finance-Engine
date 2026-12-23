@@ -1,7 +1,7 @@
 # Finance Engine
 
-A personal research tool for Indian mutual funds and SIPs, with stocks planned, run
-by a workflow engine built in this repository. It is for one user on one machine,
+A personal research tool for Indian mutual funds and SIPs, with stocks partly built,
+run by a workflow engine built in this repository. It is for one user on one machine,
 and is also a backend portfolio project.
 
 Java 21, Spring Boot, PostgreSQL and React. No workflow or messaging library: the
@@ -31,8 +31,10 @@ engine, its step queue and its event delivery are built here.
 ## Status
 
 Built: the workflow engine, daily mutual fund NAV collection, SIP and transaction
-tracking, a website with graphs, and fund rankings. There are no AI calls. Stocks
-are designed and approved, but **not built**.
+tracking, a website with graphs, fund rankings and a list of companies. There are no
+AI calls. **Stock research is not usable yet**: you can keep a list of companies, but
+you cannot see figures, scores or shortlists for them; see
+[Companies and stock research](#companies-and-stock-research).
 
 What exists today:
 
@@ -45,7 +47,11 @@ What exists today:
 - SIPs and transactions, with units, invested amount, value, gain and XIRR
 - A job that loads five years of prices for every Direct Growth fund, and a ranking
   of them in four groups ([Top funds](#top-funds))
-- A website: overview, fund price graph, top funds, investments and held prices
+- A website: overview, fund price graph, top funds, investments, companies and held
+  prices
+- A list of companies to study, with API requests and a page
+- Parts of stock research that are not connected to each other or to the website yet
+  ([listed below](#companies-and-stock-research))
 - A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
@@ -68,6 +74,10 @@ What has been checked, and what has not (as of 2026-12-24):
   same reason. The stamp duty rate and the number of unit decimals are therefore
   unconfirmed. Do not rely on computed units until you have checked them.
 - The owner's check of the portfolio and review pages in a browser is still pending.
+- **Nothing in the stock or report-reading work has been tried on real company data.**
+  Scoring, the figure checks and report reading are tested on made-up figures and
+  made-up pages only. How accurately figures are read from real annual reports is
+  **unknown**.
 
 | Phase | Result | State |
 |---|---|---|
@@ -75,8 +85,8 @@ What has been checked, and what has not (as of 2026-12-24):
 | 1 | Workflow engine collecting mutual fund NAVs | Built |
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
 | Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run in progress |
-| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Design approved; **not built** |
-| 4 | AI reading of company filings | Planned |
+| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Partly built; **only the company list is usable** |
+| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading only); **not usable**; no AI calls |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
 ## Prerequisites
@@ -212,7 +222,8 @@ light and dark modes.
 | Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date |
 | Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
 | Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
-| Review | Held prices: accept or reject each one |
+| Companies | Add a company and change its details; see [Companies and stock research](#companies-and-stock-research) |
+| Review | Held fund prices: accept or reject each one |
 
 ### Recording SIPs
 
@@ -310,6 +321,37 @@ shows after a new day of history or a restart. The same figures are available fr
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. `group` is
 `EQUITY`, `HYBRID`, `DEBT` or `INDEX_AND_OTHER`, `limit` is 1 to 100, and a login is
 needed.
+
+## Companies and stock research
+
+**Only the company list can be used.** The other parts below exist as code with
+tests, but no page, request or job reaches them.
+
+### The company list
+
+The Companies page, or the [API](docs/api.md#companies), records for each company its
+name, kind of business (general, bank, NBFC or insurer), status (listed, suspended,
+delisted or merged), one to 20 share codes (ISINs), and optionally an exchange symbol
+and a note. An ISIN belongs to one company only. A company cannot be deleted.
+
+### Built but not usable yet
+
+| Part | What the code does | What is missing |
+|---|---|---|
+| Typed figure sheet | Reads a CSV of a company's annual figures, each with its page and source document, and checks it: missing items, balance sheet and profit sums, and a change of more than 50 times from the year before | Nothing is saved, and there is no way to submit a sheet |
+| Company scoring | Scores quality, growth, risk and valuation, with banks and NBFCs measured differently and insurers not scored, and raises warnings. An overall score needs all four | No real figures or prices reach it |
+| Screening and shortlists | Filters companies by industry, minimum scores, warnings and old data, and saves a shortlist in the database | Not connected to figures, so screening reports that it is unavailable. No requests and no page |
+| Share prices | Imports `.csv` files with the header `isin,trade_date,close,source` from `data/prices/inbox/`, holds bad and differing lines, adjusts for recorded splits, bonuses and similar actions, and can accept or reject a held price | No requests and no page, so none of this can be run. Exchange price files are not read, only this simple layout |
+| PDF reader | Reads the words and positions of saved reports, finds likely statement pages and draws a page as an image. Scanned pages give no words | Nothing calls it. Page finding is not checked on real reports |
+| Table and label reading | Reads figures from statement pages twice, by position and in file order, and checks sums, the unit and earnings per share | Nothing is saved or shown. Tested on made-up pages only; the layout distances are guesses; **accuracy on real reports is unknown** |
+
+A score or a shortlist orders companies by fixed rules. It is not a probability of
+profit and not investment advice.
+
+The AI parts of the report reader are not built. The NVIDIA terms that were checked
+allow trial and evaluation use only
+([notes](docs/research/ai-terms-and-models.md)), and no request has been made to
+NVIDIA.
 
 ## Past prices: backfill and reload
 
@@ -450,13 +492,16 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
 ## Documentation
 
 - [API reference](docs/api.md) and [Architecture](docs/architecture.md) (with
-  diagrams). Both describe phases 0 to 2 and do not yet cover fund rankings
+  diagrams). The API reference covers phases 0 to 2 and the company requests; the
+  architecture covers phases 0 to 2. Neither covers fund rankings, and the
+  architecture does not cover the stock or report-reading work
 - [Design](docs/design.md): the goal of the whole project
 - [Plan](docs/plan.md): phases and acceptance criteria
 - [RFC 0001](docs/rfcs/0001-skeleton-and-engine-contracts.md),
   [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md),
   [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
-  [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md) and
-  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (not built)
+  [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md),
+  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (partly built) and
+  [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (partly built)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)

@@ -45,6 +45,8 @@ server listens on `127.0.0.1` only and has no TLS.
 | `PUT`, `DELETE /api/v1/portfolio/transactions/{id}` | Change or delete one |
 | `GET /api/v1/portfolio/summary` | Figures per fund and in total |
 | `GET /api/v1/portfolio/history` | Invested and value by date |
+| `GET`, `POST /api/v1/companies` | List and add companies |
+| `PUT /api/v1/companies/{id}` | Replace a company's details |
 
 The website's files are served at `/` by the same application and also need the
 login. Responses carry `Content-Security-Policy: default-src 'self'`.
@@ -417,6 +419,50 @@ differ.
 One point per date on which a held fund has a NAV, each fund valued at its latest
 NAV not after that date. A date is left out when a held fund has no NAV within
 `allotment-max-days` (10) before it, so missing history gives a shorter graph.
+
+## Companies
+
+The companies chosen for study. There is no `DELETE`: change the status instead.
+
+```json
+{"name": "Example Limited", "industry": "GENERAL", "status": "LISTED",
+ "symbol": "EXAMPLE", "note": null,
+ "isins": [{"isin": "INE000000000", "fromDate": null}]}
+```
+
+The values are made up. A response has the same fields and `id`.
+
+| Field | Rule |
+|---|---|
+| `name` | Required, at most 200 characters |
+| `industry` | Required: `GENERAL`, `BANK`, `NBFC` or `INSURER` |
+| `status` | Required: `LISTED`, `SUSPENDED`, `DELISTED` or `MERGED` |
+| `symbol` | Optional, at most 30 characters |
+| `note` | Optional, at most 2000 characters |
+| `isins` | Required, 1 to 20. Each has `isin` (two capital letters, nine capital letters or digits, then a digit) and an optional `fromDate` |
+
+Leading and trailing spaces are removed from `name`, `symbol` and `note`; a blank one
+counts as not given. An unknown field or a wrong JSON type gets 400.
+
+### `GET /api/v1/companies`
+
+By name. `limit` is 1 to 500, default 50. A company's ISINs are ordered by
+`fromDate`, those without one first.
+
+### `POST /api/v1/companies`
+
+Answer: 201 with the company.
+
+### `PUT /api/v1/companies/{id}`
+
+Replaces every detail, including the list of ISINs. `symbol`, `note` and each
+`fromDate` must be present, though they may be null. Answer: 200 with the company.
+
+| Status (company requests) | When |
+|---|---|
+| 400 | Invalid field or value, unreadable body, invalid `limit`, or an ID that is not a UUID |
+| 404 | No such company (`PUT`) |
+| 409 | Another company has one of the ISINs |
 
 ## Actuator
 

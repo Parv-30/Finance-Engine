@@ -2,6 +2,45 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Stocks and shortlists (RFC 0005), partly built
+
+Only the company list is usable. Everything else here has no page, request or job
+that reaches it.
+
+#### Added
+
+- A list of companies to study (migration `filings/V1`), the requests under
+  `/api/v1/companies` and a Companies page
+- Reading and checking a typed sheet of a company's figures; nothing is saved
+- Company scoring (scorecard version 1) with warning signs
+- Screening rules and saved shortlists (migration `research/V1`); screening is not
+  connected to real figures or prices and there is no page
+- Share price storage (migration `marketdata/V7`): import of a simple CSV layout,
+  held lines that can be accepted or rejected, and adjustment for splits, bonuses and
+  other recorded actions. No web requests
+
+#### Fixed
+
+- The price to earnings measure no longer adjusts earnings per share a second time
+  for a split or bonus that the published report already reflects
+
+### Report reader (RFC 0006), partly built
+
+Not usable: nothing is saved or shown, and there are no AI calls.
+
+#### Added
+
+- Reading words and positions from saved PDF reports, finding likely statement pages
+  and drawing page images, with limits on size, pages and time
+- Reading figures from statement tables by their labels, twice, with checks. Tested
+  on made-up pages only; accuracy on real reports is unknown
+
+#### Decided
+
+- Approved designs for the stock pages and the report reader pages
+- The NVIDIA terms allow trial and evaluation use only
+  ([notes](docs/research/ai-terms-and-models.md))
+
 ### Fund history and top funds (RFC 0004)
 
 #### Added
@@ -30,10 +69,6 @@
 - GitHub Actions workflow: `mvnw verify` against a PostgreSQL 17 service, and the
   website's tests and build, on every push and pull request. Not yet confirmed to
   pass
-
-### Stocks and shortlists (RFC 0005)
-
-The design is approved. **Nothing is built.**
 
 ### Phase 2: SIP tracking and first graphs
 
