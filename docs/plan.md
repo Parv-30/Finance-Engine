@@ -295,6 +295,8 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/job/**`,
 `.../nav/store/**`, `.../nav/workflow/**`, `web/internal/marketdata/**`,
 `db/migration/marketdata/V5__*.sql`.
 
+- each stored price records the version of the reader that produced it (a `V5`
+  column; rows stored earlier are marked as the first version)
 - the job table, chain, reload, `history_from` update, the job events and requests are
   as in the RFC
 - a reload of several files runs to the end; a zero skipped before is held; a newly
@@ -410,6 +412,20 @@ Depends: 2.9, 2.12, 2.13, 2.14, 2.15b.
 - one real fund's computed units compared with the statement and the stamp duty and
   decimals settings confirmed
 - NAV and value graphs shown
+
+### 2.17 XIRR cross-check against Excel. Status: Not started
+Review: light. Depends: 2.7.
+Owns: new test files for `portfolio/internal/calc`.
+
+- a few hundred generated cases agree with Excel's XIRR within a stated tolerance;
+  the reference values are saved, so the test runs without Excel
+
+### 2.18 Stale price warning. Status: Not started
+Review: light. Depends: 2.10.
+Owns: `web-ui/**` for the fund card.
+
+- a price more than a few days old (weekends and holidays allowed for) is marked
+  stale beside its date
 
 ## Phase 0 tasks
 Phase 0, from RFC 0001, approved. Do them in order:
