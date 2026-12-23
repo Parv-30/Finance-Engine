@@ -29,11 +29,21 @@ class Downloader {
     }
 
     <T> T download(URI url, BodyReader<T> reader) throws IOException, InterruptedException {
-        // A client for each download, so that shutting it down ends that download and no other.
         // NORMAL follows redirects, but never from HTTPS to HTTP.
+        return download(url, reader, HttpClient.Redirect.NORMAL);
+    }
+
+    /** As {@link #download}, but one request only: a redirect is an answer without the file. */
+    <T> T downloadUnredirected(URI url, BodyReader<T> reader) throws IOException, InterruptedException {
+        return download(url, reader, HttpClient.Redirect.NEVER);
+    }
+
+    private <T> T download(URI url, BodyReader<T> reader, HttpClient.Redirect redirects)
+            throws IOException, InterruptedException {
+        // A client for each download, so that shutting it down ends that download and no other.
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(redirects)
                 .build();
         // The request timeout of HttpClient stops counting once the headers arrive.
         AtomicBoolean expired = new AtomicBoolean();
@@ -68,7 +78,7 @@ class Downloader {
                 client.send(HttpRequest.newBuilder(url).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = response.body()) {
             if (response.statusCode() != 200) {
-                throw new IOException("Download of " + url + " answered status " + response.statusCode());
+                throw new HttpStatusException(url, response.statusCode());
             }
             return reader.read(new LimitedStream(body, url, expired));
         }

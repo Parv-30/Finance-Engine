@@ -44,8 +44,18 @@ public class AmfiNavSource implements NavSource {
 
     @Override
     public NavFile fetchHistory(LocalDate from, LocalDate to) throws IOException, InterruptedException {
-        return fetch(URI.create(settings.historyUrl()
-                + "?frmdt=" + QUERY_DATE.format(from) + "&todt=" + QUERY_DATE.format(to)));
+        return fetch(historyOf(from, to));
+    }
+
+    @Override
+    public NavFile fetchPastRange(LocalDate from, LocalDate to) throws IOException, InterruptedException {
+        URI url = historyOf(from, to);
+        return stored(url, downloader.downloadUnredirected(url, files::save));
+    }
+
+    private URI historyOf(LocalDate from, LocalDate to) {
+        return URI.create(settings.historyUrl()
+                + "?frmdt=" + QUERY_DATE.format(from) + "&todt=" + QUERY_DATE.format(to));
     }
 
     @Override
@@ -59,7 +69,15 @@ public class AmfiNavSource implements NavSource {
 
     @Override
     public boolean isOnline() {
-        URI url = settings.latestUrl();
+        return accepts(settings.latestUrl());
+    }
+
+    @Override
+    public boolean isHistoryOnline() {
+        return accepts(settings.historyUrl());
+    }
+
+    private static boolean accepts(URI url) {
         int port = url.getPort() != -1 ? url.getPort() : "https".equalsIgnoreCase(url.getScheme()) ? 443 : 80;
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(url.getHost(), port), (int) ONLINE_CHECK_TIMEOUT.toMillis());
@@ -70,7 +88,10 @@ public class AmfiNavSource implements NavSource {
     }
 
     private NavFile fetch(URI url) throws IOException, InterruptedException {
-        NavFileStore.Stored stored = downloader.download(url, files::save);
+        return stored(url, downloader.download(url, files::save));
+    }
+
+    private NavFile stored(URI url, NavFileStore.Stored stored) {
         return new NavFile(stored.sha256(), url.toString(), stored.path(), stored.sizeBytes(), clock.instant());
     }
 }

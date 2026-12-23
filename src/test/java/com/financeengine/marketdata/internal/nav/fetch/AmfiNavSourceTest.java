@@ -131,7 +131,9 @@ class AmfiNavSourceTest {
             try (LocalPublisher failing = publisherAnswering(status)) {
                 assertThatThrownBy(() -> source(failing.url("/latest"), DEADLINE).fetchLatest())
                         .isInstanceOf(IOException.class)
-                        .hasMessageContaining("status " + status);
+                        .hasMessageContaining("status " + status)
+                        .isInstanceOfSatisfying(HttpStatusException.class,
+                                refused -> assertThat(refused.status()).isEqualTo(status));
             }
         }
         assertThat(cached()).isEmpty();
@@ -207,6 +209,32 @@ class AmfiNavSourceTest {
         }
 
         assertThat(source(closed, DEADLINE).isOnline()).isFalse();
+    }
+
+    @Test
+    void theHistoryHostIsAskedSeparately() throws Exception {
+        URI closed;
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = urlOf(listener);
+        }
+
+        AmfiNavSource source = source(closed, DEADLINE);
+
+        assertThat(source.isHistoryOnline()).isTrue();
+        assertThat(source.isOnline()).isFalse();
+        assertThat(publisher.requests()).isEmpty();
+    }
+
+    @Test
+    void theHistoryForABackfillIsNotRedirected() throws Exception {
+        publisher.redirect("/history", "/elsewhere");
+        publisher.serve("/elsewhere", 200, new byte[] {1});
+
+        assertThatThrownBy(() -> source().fetchPastRange(LocalDate.parse("2025-01-01"), LocalDate.parse("2025-01-31")))
+                .isInstanceOfSatisfying(HttpStatusException.class,
+                        answer -> assertThat(answer.status()).isEqualTo(302));
+        assertThat(publisher.requests()).hasSize(1);
+        assertThat(cached()).isEmpty();
     }
 
     private static URI urlOf(ServerSocket listener) {

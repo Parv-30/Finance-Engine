@@ -93,6 +93,32 @@ class NavPropertiesTest {
         });
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "https://publisher.example/h, 119s",
+        "https://publisher.example/h, 0s",
+        "http://127.example.org/h, 1s",
+        "http://localhost.example.org/h, 1s",
+        "http://10.0.0.1/h, 1s"})
+    void aPublishersServerIsAskedNoOftenerThanEveryTwoMinutes(String url, String gap) {
+        application.withPropertyValues("finance.marketdata.nav.history-url=" + url,
+                "finance.marketdata.nav.backfill-gap=" + gap).run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining("backfill-gap");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://publisher.example/h, 2m",
+        "http://127.0.0.1:1/h, 1s",
+        "http://localhost:1/h, 1s",
+        "'http://[::1]:1/h', 1s"})
+    void aShorterGapIsOnlyForThisComputer(String url, String gap) {
+        application.withPropertyValues("finance.marketdata.nav.history-url=" + url,
+                "finance.marketdata.nav.backfill-gap=" + gap).run(context -> assertThat(context).hasNotFailed());
+    }
+
     @Test
     void aDownloadAndTheOnlineCheckEndWellInsideTheStepTimeout() {
         Duration onlineCheck = Duration.ofSeconds(5);

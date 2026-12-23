@@ -7,6 +7,7 @@ import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -41,8 +42,79 @@ class JobTables {
                     coalesce((select array_agg(scheme_code) from marketdata.followed_scheme), '{}'), 1, ?)
                 on conflict (kind) where status = 'RUNNING' do nothing
                 """)
-                .params(id, kind.name(), at.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC))
+                .params(id, kind.name(), timestamp(at))
                 .update() == 1;
+    }
+
+    /** As {@link #add} for a backfill that goes back to {@code targetFrom}. */
+    boolean addBackfill(UUID id, LocalDate targetFrom, Instant at) {
+        if (!add(id, NavJobKind.BACKFILL, at)) {
+            return false;
+        }
+        jdbc.sql("update marketdata.nav_job set target_from = ? where id = ?").params(targetFrom, id).update();
+        return true;
+    }
+
+    /** Keeps others from adding or changing jobs until the transaction ends. Readers are not blocked. */
+    void lockAll() {
+        jdbc.sql("lock table marketdata.nav_job in exclusive mode").update();
+    }
+
+    boolean anyUnfinished() {
+        return jdbc.sql("select exists (select 1 from marketdata.nav_job where status = 'RUNNING')")
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** The dates the stored files and the history cover. */
+    record Coverage(LocalDate filesFrom, LocalDate coveredThrough) {
+    }
+
+    /** Empty until a range of history has been loaded. */
+    Optional<Coverage> coverage() {
+        return jdbc.sql("select coalesce(files_from, full_from), covered_through "
+                        + "from marketdata.nav_coverage where id = 1")
+                .query((row, number) -> new Coverage(row.getObject(1, LocalDate.class),
+                        row.getObject(2, LocalDate.class)))
+                .optional();
+    }
+
+    /**
+     * Records that a request is about to be made, unless one of any job was made less than
+     * {@code gap} ago, or the job is no longer at this run.
+     *
+     * @return false if the request may not be made
+     */
+    boolean claimRequest(JobStep at, Instant now, Duration gap) {
+        return jdbc.sql("""
+                update marketdata.nav_job set last_fetch_at = ?
+                where id = ? and status = 'RUNNING' and sequence = ?
+                    and not exists (select 1 from marketdata.nav_job where last_fetch_at > ?)
+                """)
+                .params(timestamp(now), at.jobId(), at.sequence(), timestamp(now.minus(gap)))
+                .update() == 1;
+    }
+
+    /** The gap then counts from the end of the request. */
+    void requestEnded(UUID id, Instant at) {
+        jdbc.sql("update marketdata.nav_job set last_fetch_at = ? where id = ?").params(timestamp(at), id).update();
+    }
+
+    Optional<Instant> lastRequest() {
+        return Optional.ofNullable(jdbc.sql("select max(last_fetch_at) from marketdata.nav_job")
+                .query((row, number) -> row.getObject(1, OffsetDateTime.class))
+                .list()
+                .getFirst())
+                .map(OffsetDateTime::toInstant);
+    }
+
+    /** The stored files now cover every date from {@code from}. history_from is left to a reload. */
+    void reached(UUID id, LocalDate from) {
+        jdbc.sql("update marketdata.nav_coverage set files_from = least(coalesce(files_from, full_from), ?) "
+                        + "where id = 1")
+                .param(from)
+                .update();
+        jdbc.sql("update marketdata.nav_job set cursor = ? where id = ?").params(from, id).update();
     }
 
     Optional<NavJob> job(UUID id) {
@@ -103,6 +175,10 @@ class JobTables {
                 """)
                 .param(id)
                 .update();
+    }
+
+    private static OffsetDateTime timestamp(Instant instant) {
+        return instant.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
     }
 
     private static NavJob toJob(ResultSet row, int number) throws SQLException {

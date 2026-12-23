@@ -204,14 +204,15 @@ final class NavTables {
                 """, key.schemeCode(), key.date(), oldNav, newNav, heldId, timestamp(at));
     }
 
-    void addFile(NavFile file, NavLayout source) {
+    /** A file that is already stored is left as it was. */
+    void addFile(NavFile file, NavLayout source, boolean followedOnly) {
         jdbc.update("""
-                insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at)
-                values (?, ?, ?, ?, ?, ?)
+                insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at, followed_only)
+                values (?, ?, ?, ?, ?, ?, ?)
                 on conflict (sha256) do nothing
                 """,
                 file.sha256(), source.name(), file.url(), file.path(), file.sizeBytes(),
-                file.fetchedAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
+                file.fetchedAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC), followedOnly);
     }
 
     /** A latest file may update a scheme; a history file only adds those that are missing. */

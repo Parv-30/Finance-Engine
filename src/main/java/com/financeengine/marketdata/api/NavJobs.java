@@ -1,5 +1,6 @@
 package com.financeengine.marketdata.api;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -10,10 +11,20 @@ public interface NavJobs {
 
     /**
      * @return the new job's ID
-     * @throws NavJobNotAllowedException if a job of this kind is unfinished, or the kind cannot be
-     *         started
+     * @throws NavJobNotAllowedException if a job is unfinished, or the kind cannot be started this
+     *         way, as a backfill cannot
      */
     UUID start(NavJobKind kind);
+
+    /**
+     * Starts loading past NAVs of the followed funds. It ends by starting a reload.
+     *
+     * @param targetFrom the date to go back to
+     * @return the new job's ID
+     * @throws NavJobNotAllowedException if a job is unfinished, backfill is switched off, or no NAV
+     *         history has been collected yet
+     */
+    UUID startBackfill(LocalDate targetFrom);
 
     /** Newest first, at most {@value #MAX_LISTED}. */
     List<NavJob> jobs();

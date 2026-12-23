@@ -45,6 +45,20 @@ public class NavLoader {
 
     /** @throws PermanentStepException if the whole file is rejected */
     public NavLoad prepare(NavFile file, ParsedNavFile parsed) {
+        return prepare(file, parsed, false);
+    }
+
+    /**
+     * As {@link #prepare}, storing the prices of followed funds only. A file new to the store is
+     * marked so that later loads of it do the same.
+     *
+     * @throws PermanentStepException if the whole file is rejected
+     */
+    public NavLoad prepareFollowedOnly(NavFile file, ParsedNavFile parsed) {
+        return prepare(file, parsed, true);
+    }
+
+    private NavLoad prepare(NavFile file, ParsedNavFile parsed, boolean followedOnly) {
         requireEnoughRows(parsed);
         Instant now = clock.instant();
         Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
@@ -52,7 +66,7 @@ public class NavLoader {
         long changes = tables.changeCount(keys);
         NavSorting sorting = sort(parsed, keys, LocalDate.ofInstant(now, zone));
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
-        keepWanted(file, sorting);
+        keepWanted(followedOnly || tables.isFollowedOnly(file.sha256()), sorting);
 
         LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
                 sorting.skippedZeros.size());
@@ -66,7 +80,7 @@ public class NavLoader {
             if (tables.changeCount(keys) != changes) {
                 throw new IllegalStateException("The owner corrected a price; load again");
             }
-            tables.addFile(file, parsed.layout());
+            tables.addFile(file, parsed.layout(), followedOnly);
             tables.addSchemes(schemes, parsed.layout());
             tables.addNavs(sorting.inserts.values(), file.sha256());
             tables.addHeld(held, file.sha256(), now);
@@ -77,8 +91,8 @@ public class NavLoader {
     }
 
     // Only what is stored is narrowed: the checks are of the whole file.
-    private void keepWanted(NavFile file, NavSorting sorting) {
-        if (tables.isFollowedOnly(file.sha256())) {
+    private void keepWanted(boolean followedOnly, NavSorting sorting) {
+        if (followedOnly) {
             Set<Integer> followed = tables.followedSchemes();
             sorting.inserts.values().removeIf(row -> !followed.contains(row.schemeCode()));
             sorting.accepted.removeIf(row -> !followed.contains(row.schemeCode()));

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -18,6 +19,9 @@ import org.springframework.validation.annotation.Validated;
  * @param scheduleEnabled false stops the automatic daily run; runs can still be started by hand
  * @param zone decides which date is today
  * @param maxRangeDays the most dates one history request covers, its first and last included
+ * @param backfillEnabled false stops a backfill being started, and a running one asking for more
+ * @param backfillGap the shortest time between two requests of a backfill; at least 2 minutes unless
+ *        the history is served by this computer
  */
 @Validated
 @ConfigurationProperties("finance.marketdata.nav")
@@ -50,7 +54,30 @@ public record NavProperties(
         int overlapDays,
         @DefaultValue("31")
         @Max(value = 31, message = "finance.marketdata.nav.max-range-days must be at most 31")
-        int maxRangeDays) {
+        int maxRangeDays,
+        @DefaultValue("true") boolean backfillEnabled,
+        @DefaultValue("2m")
+        @NotNull(message = "finance.marketdata.nav.backfill-gap is required")
+        Duration backfillGap) {
+
+    private static final Duration SHORTEST_PUBLISHER_GAP = Duration.ofMinutes(2);
+
+    @AssertTrue(message = "finance.marketdata.nav.backfill-gap must not be negative")
+    public boolean isBackfillGapNotNegative() {
+        return backfillGap == null || !backfillGap.isNegative();
+    }
+
+    @AssertTrue(message = "finance.marketdata.nav.backfill-gap must be at least 2m for another computer's history-url")
+    public boolean isBackfillGapLongEnoughForAPublisher() {
+        return historyUrl == null || backfillGap == null || isThisComputer(historyUrl.getHost())
+                || backfillGap.compareTo(SHORTEST_PUBLISHER_GAP) >= 0;
+    }
+
+    // By its text alone: a name is not looked up.
+    private static boolean isThisComputer(String host) {
+        return host != null && ("localhost".equalsIgnoreCase(host) || "[::1]".equals(host)
+                || host.matches("127(\\.[0-9]{1,3}){3}"));
+    }
 
     @AssertTrue(message = "finance.marketdata.nav.latest-url must be an http or https address")
     public boolean isLatestUrlAnAddress() {

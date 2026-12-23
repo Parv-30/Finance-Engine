@@ -11,6 +11,7 @@ import com.financeengine.support.DatabaseTest;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -49,7 +50,7 @@ class NavCatchUpIT {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         URI unused = URI.create("http://127.0.0.1:1/unused");
         var properties = new NavProperties(unused, unused, true, false, INDIA, Path.of("unused"), 1000, 1,
-                new BigDecimal("5"), 7, 31);
+                new BigDecimal("5"), 7, 31, true, Duration.ofMinutes(2));
         var loader = new NavLoader(jdbc, clock, INDIA, new NavChecks(1, new BigDecimal("5")));
         coverage = new NavCoverage(JdbcClient.create(jdbc));
         steps = new NavCollectionWorkflow(source, loader, coverage, clock, properties).definition().steps();

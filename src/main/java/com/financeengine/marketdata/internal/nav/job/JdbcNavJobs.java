@@ -7,9 +7,13 @@ import com.financeengine.marketdata.api.NavJobNotAllowedException;
 import com.financeengine.marketdata.api.NavJobNotFoundException;
 import com.financeengine.marketdata.api.NavJobStatus;
 import com.financeengine.marketdata.api.NavJobs;
+import com.financeengine.marketdata.internal.nav.workflow.NavProperties;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,26 +26,50 @@ class JdbcNavJobs implements NavJobs {
     private final WorkflowLauncher launcher;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    private final NavProperties properties;
 
-    JdbcNavJobs(JobTables tables, WorkflowLauncher launcher, PlatformTransactionManager transactions, Clock clock) {
+    JdbcNavJobs(JobTables tables, WorkflowLauncher launcher, PlatformTransactionManager transactions, Clock clock,
+            NavProperties properties) {
         this.tables = tables;
         this.launcher = launcher;
         this.transaction = new TransactionTemplate(transactions);
         this.clock = clock;
+        this.properties = properties;
     }
 
-    // One transaction, so that there is no job without its first run.
     @Override
     public UUID start(NavJobKind kind) {
         if (kind == NavJobKind.BACKFILL) {
-            throw new NavJobNotAllowedException("Backfill is not available");
+            throw new NavJobNotAllowedException("A backfill needs the date it goes back to");
         }
+        return start(NavReloadWorkflow.NAME, id -> tables.add(id, kind, clock.instant()));
+    }
+
+    @Override
+    public UUID startBackfill(LocalDate targetFrom) {
+        Objects.requireNonNull(targetFrom, "targetFrom");
+        if (!properties.backfillEnabled()) {
+            throw new NavJobNotAllowedException("Backfill is switched off");
+        }
+        return start(NavBackfillWorkflow.NAME, id -> {
+            if (tables.coverage().isEmpty()) {
+                throw new NavJobNotAllowedException(
+                        "No NAV history has been collected yet; run the daily collection first");
+            }
+            return tables.addBackfill(id, targetFrom, clock.instant());
+        });
+    }
+
+    // One transaction, so that there is no job without its first run. Only one job at a time: a
+    // backfill ends by starting a reload, and a reload beside it would not see all its files.
+    private UUID start(String workflow, Predicate<UUID> add) {
         var first = new JobStep(UUID.randomUUID(), 1);
         transaction.executeWithoutResult(status -> {
-            if (!tables.add(first.jobId(), kind, clock.instant())) {
-                throw new NavJobNotAllowedException("A job of this kind is unfinished");
+            tables.lockAll();
+            if (tables.anyUnfinished() || !add.test(first.jobId())) {
+                throw new NavJobNotAllowedException("A job is unfinished");
             }
-            launcher.start(NavReloadWorkflow.NAME, first.runKey(), JSON.writeValueAsString(first));
+            launcher.start(workflow, first.runKey(), JSON.writeValueAsString(first));
         });
         return first.jobId();
     }

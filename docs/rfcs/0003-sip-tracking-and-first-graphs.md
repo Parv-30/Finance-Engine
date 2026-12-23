@@ -22,9 +22,14 @@ portion" of the publisher's site, and that no permission has been obtained. On
 funds only, from the first SIP date, one request every 2 minutes (ADR 0021). This is
 an accepted risk, not a permission. No other source is added.
 
-**Unverified:** the history report's maximum range; whether the terms have changed
-since RFC 0002 (read again in task 2.15); the stamp duty rate and the unit rounding
-used below.
+**Terms read again (task 2.15), 2026-12-24**, at
+`https://www.amfiindia.com/terms-of-use`. The page is readable. It still prohibits to
+"store electronically any significant portion" of the site's content and allows personal,
+non-commercial use and display. It names no clause on bots or bulk download, never
+mentions NAV and shows no update date. No change from what RFC 0002 recorded.
+
+**Unverified:** the history report's maximum range; the stamp duty rate and the unit
+rounding used below.
 
 ## Goals
 - The owner records SIPs and transactions and sees, per fund and in total, amount
@@ -231,7 +236,8 @@ starts the next run (run key `job-<id>-<sequence>`). `V5` adds `nav_job(id, kind
 status, target_from, cursor, scheme_codes, sequence, created_at, last_fetch_at)`,
 `nav_file.followed_only` (a reload of such a file stores followed funds only) and
 `nav_coverage.files_from` (the stored files cover every date from here; initially
-`full_from`). At most one unfinished job of each kind. A failed run stops
+`full_from`). At most one unfinished job, of either kind: a backfill ends by starting a
+reload, and a reload beside it would not see all its files. A failed run stops
 the chain; retrying that run resumes it. A job can be cancelled.
 
 **Reload** (`marketdata.nav-reload`): each run loads one stored file again, oldest
@@ -247,13 +253,22 @@ further back. With no SIP the request gets 409. An earlier SIP added later needs
 another backfill.
 
 - **Only followed schemes are stored** (ADR 0019); the raw file is kept whole. Checks
-  and the held limit apply to the whole file.
-- A successful range sets `files_from`, and moves `history_from` for every followed
-  fund that was complete up to that range.
+  and the held limit apply to the whole file. The first load of a file marks it
+  `followed_only`.
+- Each range is 31 days ending the day before `files_from`, or starting at
+  `target_from` if that is later; the last may so reach into what is already covered.
+- A successful range sets `files_from`. It does not move `history_from`: only the
+  closing reload does, after zeros have been judged.
 - At least `backfill-gap` (default 2 minutes) between requests; the fetch step defers
   itself until then. The online check asks the history host.
+- A backfill request follows no redirect. A refusal (any 3xx or 4xx status, or 503)
+  cancels the job and fails the run at once; no retry asks again. Other failures are
+  retried with backoff first.
+- A `backfill-gap` under 2 minutes stops startup, unless the history address is on this
+  computer.
 - When the last range is loaded, the job starts a reload job, so zero NAVs are judged
   again (RFC 0002, "Zero NAVs").
+- A backfill needs a range of history already collected by the daily run.
 
 There is one request for each month since the first SIP. Five years would be about 60
 requests of an estimated 15 to 20 MB each, about 2 hours. The figures are
@@ -271,7 +286,7 @@ logged.
 | `GET /api/v1/marketdata/navs?scheme=&from=&to=` | NAV points |
 | `POST /api/v1/marketdata/navs/held/{id}/accept`, `.../reject` | 204; 404; 409 if not allowed |
 | `GET /api/v1/marketdata/navs/held?limit=` (exists) | gains `id`, `resolution`, `acceptable`; open rows first |
-| `POST /api/v1/marketdata/nav-jobs` `{"kind":"RELOAD"}` or `{"kind":"BACKFILL"}` | 202 `{"jobId"}`; 409 if one is running, backfill is off or there is no SIP |
+| `POST /api/v1/marketdata/nav-jobs` `{"kind":"RELOAD"}` or `{"kind":"BACKFILL"}` | 202 `{"jobId"}`; 409 if one is running, backfill is off, there is no SIP or no history yet |
 | `GET /api/v1/marketdata/nav-jobs`, `POST .../nav-jobs/{id}/cancel` | progress; 202 |
 | `GET /api/v1/events/dead?limit=50`, `POST /api/v1/events/dead/{eventId}/{consumer}/retry` | dead deliveries; 202; 404 |
 | `GET`, `POST /api/v1/portfolio/sips`; `PUT /api/v1/portfolio/sips/{id}` | SIPs; amount or end date changes apply from today |
@@ -354,7 +369,7 @@ file holds private data and is not encrypted.
 | Price corrected | `NAV`-sourced units recalculated; entered units kept |
 | Accept on an unreadable or zero row | 409, nothing changes |
 | Backfill run fails or laptop sleeps | chain stops or waits; retry resumes |
-| Publisher refuses bulk requests | job stops; switch backfill off; nothing stored is lost |
+| Publisher refuses bulk requests | job cancelled; switch backfill off; nothing stored is lost |
 | Disk full | fetch fails and retries |
 | Site not built | `/` gives 404; the API works |
 

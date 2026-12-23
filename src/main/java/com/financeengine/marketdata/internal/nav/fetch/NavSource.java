@@ -16,6 +16,13 @@ public interface NavSource {
     NavFile fetchHistory(LocalDate from, LocalDate to) throws IOException, InterruptedException;
 
     /**
+     * As {@link #fetchHistory}, sending one request only.
+     *
+     * @throws HttpStatusException if the answer is not the file, a redirect included
+     */
+    NavFile fetchPastRange(LocalDate from, LocalDate to) throws IOException, InterruptedException;
+
+    /**
      * Reads a stored file.
      *
      * @param layout {@code LATEST} or {@code HISTORY}, after the method that fetched the file
@@ -25,6 +32,9 @@ public interface NavSource {
      */
     ParsedNavFile read(NavLayout layout, String path) throws IOException;
 
-    /** Whether the source accepts a connection. Sends and downloads nothing. */
+    /** Whether the source of the latest NAVs accepts a connection. Sends and downloads nothing. */
     boolean isOnline();
+
+    /** The same for the source of the history, which may be another host. */
+    boolean isHistoryOnline();
 }

@@ -3,6 +3,7 @@ package com.financeengine.marketdata.internal.nav.job;
 import com.financeengine.engine.api.Event;
 import com.financeengine.engine.api.EventHandler;
 import com.financeengine.engine.api.WorkflowLauncher;
+import com.financeengine.marketdata.api.NavJobKind;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,7 +30,7 @@ class NavJobAdvancedHandler implements EventHandler {
 
     @Override
     public String eventType() {
-        return NavReloadWorkflow.ADVANCED;
+        return JobEvents.ADVANCED;
     }
 
     @Override
@@ -37,14 +38,19 @@ class NavJobAdvancedHandler implements EventHandler {
         return 1;
     }
 
+    private static String workflow(NavJobKind kind) {
+        return kind == NavJobKind.BACKFILL ? NavBackfillWorkflow.NAME : NavReloadWorkflow.NAME;
+    }
+
     // Joins the relay's transaction. The lock makes a cancel wait, or be seen.
     @Override
     public void handle(Event event) {
         JobStep next = JSON.readValue(event.payloadJson(), JobStep.class);
         transaction.executeWithoutResult(status -> {
-            if (tables.lock(next.jobId()).filter(job -> NavReloadWorkflow.isAt(job, next)).isPresent()) {
-                launcher.start(NavReloadWorkflow.NAME, next.runKey(), JSON.writeValueAsString(next));
-            }
+            tables.lock(next.jobId())
+                    .filter(job -> NavReloadWorkflow.isAt(job, next))
+                    .ifPresent(job -> launcher.start(workflow(job.kind()), next.runKey(),
+                            JSON.writeValueAsString(next)));
         });
     }
 }

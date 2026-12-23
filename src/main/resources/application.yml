@@ -65,6 +65,12 @@ finance:
       # The automatic daily download. The publisher's terms do not clearly allow it (RFC 0002);
       # false switches it off, and runs can still be started by hand.
       schedule-enabled: true
+      # Loading past NAVs of held funds, which the owner starts. No permission for it has been
+      # obtained (ADR 0021); false switches it off, also for a job already running.
+      backfill-enabled: true
+      # The shortest time between two of its requests. Below 2m the application does not start,
+      # unless history-url is on this computer.
+      backfill-gap: 2m
   portfolio:
     # Check these three against a statement. A wrong value changes units worked out from then on.
     stamp-duty-percent: 0.005

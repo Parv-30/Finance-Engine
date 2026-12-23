@@ -28,9 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
 class NavReloadWorkflow {
 
     static final String NAME = "marketdata.nav-reload";
-    static final String ADVANCED = "marketdata.nav-job-advanced";
-
-    private static final String FINISHED = "marketdata.nav-job-finished";
     private static final Duration STEP_TIMEOUT = Duration.ofMinutes(3);
     private static final RetryPolicy LOADING = new RetryPolicy(3, Duration.ofMinutes(1), 3, Duration.ofHours(2));
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -72,7 +69,8 @@ class NavReloadWorkflow {
             counts = prepared.counts();
             load = prepared.writes();
         }
-        events.add(last ? finished(at) : advanced(at));
+        events.add(last ? JobEvents.finished(at.jobId(), NavJobKind.RELOAD)
+                : JobEvents.advanced(new JobStep(at.jobId(), at.sequence() + 1)));
         return new StepResult(JSON.writeValueAsString(counts), events, writes(at, last, load));
     }
 
@@ -94,19 +92,5 @@ class NavReloadWorkflow {
 
     static boolean isAt(NavJob job, JobStep step) {
         return job.status() == NavJobStatus.RUNNING && job.sequence() == step.sequence();
-    }
-
-    private static NewEvent advanced(JobStep at) {
-        var next = new JobStep(at.jobId(), at.sequence() + 1);
-        return new NewEvent(ADVANCED, 1, at.jobId().toString(), JSON.writeValueAsString(next));
-    }
-
-    private static NewEvent finished(JobStep at) {
-        var payload = new Finished(at.jobId().toString(), NavJobKind.RELOAD);
-        return new NewEvent(FINISHED, 1, at.jobId().toString(), JSON.writeValueAsString(payload));
-    }
-
-    /** The payload of {@code marketdata.nav-job-finished}, version 1. */
-    private record Finished(String jobId, NavJobKind kind) {
     }
 }

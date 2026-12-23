@@ -1,6 +1,8 @@
 package com.financeengine.web.internal.marketdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -10,7 +12,11 @@ import com.financeengine.marketdata.api.NavJobNotAllowedException;
 import com.financeengine.marketdata.api.NavJobNotFoundException;
 import com.financeengine.marketdata.api.NavJobStatus;
 import com.financeengine.marketdata.api.NavJobs;
+import com.financeengine.portfolio.api.Portfolio;
+import com.financeengine.portfolio.api.Sip;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -30,11 +36,18 @@ class NavJobApiTest {
 
     private final List<String> calls = new ArrayList<>();
     private RuntimeException refusal;
+    private List<Sip> sips = List.of();
 
     private final NavJobs jobs = new NavJobs() {
         @Override
         public UUID start(NavJobKind kind) {
             record("start " + kind);
+            return ID;
+        }
+
+        @Override
+        public UUID startBackfill(LocalDate targetFrom) {
+            record("backfill " + targetFrom);
             return ID;
         }
 
@@ -64,6 +77,27 @@ class NavJobApiTest {
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getContentAsString()).isEqualTo("{\"jobId\":\"" + ID + "\"}");
         assertThat(calls).containsExactly("start RELOAD");
+    }
+
+    @Test
+    void aBackfillGoesBackToTheEarliestSipsStart() throws Exception {
+        sips = List.of(sip("2024-03-05"), sip("2023-11-10"), sip("2025-01-01"));
+
+        assertThat(send(start("{\"kind\":\"BACKFILL\"}")).getStatus()).isEqualTo(202);
+        assertThat(calls).containsExactly("backfill 2023-11-10");
+    }
+
+    @Test
+    void aBackfillWithoutASipIsRefused() throws Exception {
+        var response = send(start("{\"kind\":\"BACKFILL\"}"));
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("There is no SIP");
+        assertThat(calls).isEmpty();
+    }
+
+    private static Sip sip(String start) {
+        return new Sip(UUID.randomUUID(), 1, BigDecimal.TEN, 1, LocalDate.parse(start), null);
     }
 
     @ParameterizedTest
@@ -101,12 +135,18 @@ class NavJobApiTest {
         assertThat(send(post(JOBS + "/abc/cancel")).getStatus()).isEqualTo(400);
     }
 
+    private Portfolio portfolio() {
+        Portfolio portfolio = mock(Portfolio.class);
+        when(portfolio.sips()).thenReturn(sips);
+        return portfolio;
+    }
+
     private static MockHttpServletRequestBuilder start(String body) {
         return post(JOBS).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     private MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NavJobController(jobs))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NavJobController(jobs, portfolio()))
                 .setControllerAdvice(new NavExceptionHandler())
                 .build();
         return mvc.perform(request).andReturn().getResponse();

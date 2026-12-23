@@ -6,6 +6,7 @@ import com.financeengine.engine.api.WorkflowLauncher;
 import com.financeengine.marketdata.api.NavJobs;
 import com.financeengine.marketdata.internal.nav.fetch.NavSource;
 import com.financeengine.marketdata.internal.nav.store.NavLoader;
+import com.financeengine.marketdata.internal.nav.workflow.NavProperties;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,9 +23,15 @@ class NavJobConfiguration {
     }
 
     @Bean
+    WorkflowDefinition navBackfillWorkflow(NavSource source, NavLoader loader, JdbcClient jdbc, Clock clock,
+            NavProperties properties) {
+        return new NavBackfillWorkflow(source, loader, new JobTables(jdbc), clock, properties).definition();
+    }
+
+    @Bean
     NavJobs navJobs(JdbcClient jdbc, WorkflowLauncher launcher, PlatformTransactionManager transactions,
-            Clock clock) {
-        return new JdbcNavJobs(new JobTables(jdbc), launcher, transactions, clock);
+            Clock clock, NavProperties properties) {
+        return new JdbcNavJobs(new JobTables(jdbc), launcher, transactions, clock, properties);
     }
 
     @Bean

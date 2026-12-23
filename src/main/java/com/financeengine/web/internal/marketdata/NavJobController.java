@@ -1,6 +1,12 @@
 package com.financeengine.web.internal.marketdata;
 
+import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobNotAllowedException;
 import com.financeengine.marketdata.api.NavJobs;
+import com.financeengine.portfolio.api.Portfolio;
+import com.financeengine.portfolio.api.Sip;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -20,8 +26,11 @@ class NavJobController {
 
     private final NavJobs jobs;
 
-    NavJobController(NavJobs jobs) {
+    private final Portfolio portfolio;
+
+    NavJobController(NavJobs jobs, Portfolio portfolio) {
         this.jobs = jobs;
+        this.portfolio = portfolio;
     }
 
     @PostMapping
@@ -30,7 +39,18 @@ class NavJobController {
         if (request.kind() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "kind is required");
         }
-        return new StartedNavJobResponse(jobs.start(request.kind()));
+        UUID id = request.kind() == NavJobKind.BACKFILL
+                ? jobs.startBackfill(earliestSipStart())
+                : jobs.start(request.kind());
+        return new StartedNavJobResponse(id);
+    }
+
+    // A backfill goes back to the first SIP and no further; the request cannot choose.
+    private LocalDate earliestSipStart() {
+        return portfolio.sips().stream()
+                .map(Sip::startDate)
+                .min(Comparator.naturalOrder())
+                .orElseThrow(() -> new NavJobNotAllowedException("There is no SIP"));
     }
 
     @GetMapping

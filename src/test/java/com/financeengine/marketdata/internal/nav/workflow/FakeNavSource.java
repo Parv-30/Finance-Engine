@@ -36,6 +36,11 @@ final class FakeNavSource implements NavSource {
     }
 
     @Override
+    public NavFile fetchPastRange(LocalDate from, LocalDate to) throws IOException {
+        return fetchHistory(from, to);
+    }
+
+    @Override
     public ParsedNavFile read(NavLayout layout, String path) {
         Range range = ranges.getLast();
         List<NavRow> rows = range.from().datesUntil(range.to().plusDays(1))
@@ -47,6 +52,11 @@ final class FakeNavSource implements NavSource {
 
     @Override
     public boolean isOnline() {
+        return online;
+    }
+
+    @Override
+    public boolean isHistoryOnline() {
         return online;
     }
 
