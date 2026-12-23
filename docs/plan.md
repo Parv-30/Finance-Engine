@@ -499,7 +499,7 @@ From [RFC 0004](rfcs/0004-fund-history-and-top-funds.md), approved. Tasks, owned
 criteria are in the RFC.
 
 ### R1 Check the real files. Status: Done
-### R2 Category. Status: Not started
+### R2 Category. Status: Done
 ### R3 Direct Growth backfill. Status: Not started
 ### R4 Ranking calculations. Status: Done
 ### R5 Ranking service and API. Status: Not started
