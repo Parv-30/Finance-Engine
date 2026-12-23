@@ -266,7 +266,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
 - search by name, code and ISIN, with `%` and `_` treated as text; limits enforced;
   decimals are JSON strings; fund codes never in a path
 
-### 2.4 Completeness and allotment NAV. Status: Not started
+### 2.4 Completeness and allotment NAV. Status: Done
 Review: full. Depends: 2.3.
 Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
 `marketdata/internal/nav/workflow/**`, `db/migration/marketdata/V3__*.sql`.
