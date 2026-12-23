@@ -65,3 +65,13 @@ finance:
       # The automatic daily download. The publisher's terms do not clearly allow it (RFC 0002);
       # false switches it off, and runs can still be started by hand.
       schedule-enabled: true
+  portfolio:
+    # Check these three against a statement. A wrong value changes units worked out from then on.
+    stamp-duty-percent: 0.005
+    stamp-duty-from: 2020-07-01
+    unit-decimals: 3
+    # The longest gap between a trade date and the date of the price it is allotted at.
+    allotment-max-days: 10
+    zone: Asia/Kolkata
+    # No SIP start or trade date may be before this.
+    earliest-date: 1995-01-01

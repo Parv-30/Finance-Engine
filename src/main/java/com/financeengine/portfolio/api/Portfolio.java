@@ -1,0 +1,44 @@
+package com.financeengine.portfolio.api;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The owner's SIPs and transactions and the figures worked out from them.
+ *
+ * <p>A request with a value that is not acceptable throws {@link InvalidPortfolioEntryException},
+ * an unknown ID {@link PortfolioEntryNotFoundException}, and a change that the other entries do not
+ * allow {@link PortfolioConflictException}. A refused request changes nothing.
+ */
+public interface Portfolio {
+
+    /** Oldest first. */
+    List<Sip> sips();
+
+    /** Also creates and allots the installments that have already fallen due. */
+    Sip addSip(NewSip sip);
+
+    /**
+     * Sets the amount and the end date from today: earlier installments stay as they are.
+     *
+     * @param endDate null for no end
+     */
+    Sip updateSip(UUID id, BigDecimal amount, LocalDate endDate);
+
+    /** By trade date. */
+    List<Transaction> transactions();
+
+    Transaction addTransaction(NewTransaction transaction);
+
+    Transaction updateTransaction(UUID id, TransactionChange change);
+
+    /** Only for a transaction that does not come from a SIP; a SIP's is skipped instead. */
+    void deleteTransaction(UUID id);
+
+    PortfolioSummary summary();
+
+    /** Amount invested and value on each date for which every fund then held has a recent price. */
+    List<HistoryPoint> history();
+}
