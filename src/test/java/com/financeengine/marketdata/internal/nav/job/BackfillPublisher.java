@@ -33,6 +33,7 @@ final class BackfillPublisher implements AutoCloseable {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<Long> arrivals = new CopyOnWriteArrayList<>();
     private final Map<String, String> replaced = new ConcurrentHashMap<>();
+    private final Map<Integer, Kind> kinds = new ConcurrentHashMap<>();
     private final HttpServer server;
     private volatile int schemes = 3;
     private volatile int status = 200;
@@ -68,6 +69,11 @@ final class BackfillPublisher implements AutoCloseable {
         schemes = count;
     }
 
+    /** The heading above a scheme's rows and its plan and option; without one, direct growth and no heading. */
+    void describe(int scheme, String heading, String plan, String option) {
+        kinds.put(scheme, new Kind(heading, plan, option));
+    }
+
     void nav(int scheme, String date, String nav) {
         replaced.put(scheme + " " + date, nav);
     }
@@ -85,6 +91,7 @@ final class BackfillPublisher implements AutoCloseable {
         requests.clear();
         arrivals.clear();
         replaced.clear();
+        kinds.clear();
         schemes = 3;
         status = 200;
         stallAt = 0;
@@ -133,14 +140,22 @@ final class BackfillPublisher implements AutoCloseable {
         List<String> texts = new ArrayList<>(days.stream().map(DATE::format).toList());
         StringBuilder text = new StringBuilder(HEADER).append('\n');
         for (int scheme = 1; scheme <= schemes; scheme++) {
+            Kind kind = kinds.getOrDefault(scheme, new Kind(null, "Direct Plan", "Growth"));
+            if (kind.heading() != null) {
+                text.append('\n').append(kind.heading()).append('\n');
+            }
             for (int i = 0; i < days.size(); i++) {
                 String nav = replaced.getOrDefault(scheme + " " + days.get(i), "10." + (1000 + scheme % 9000));
                 text.append(scheme).append(";Made-up Mutual Fund Scheme ").append(scheme)
-                        .append(" - Direct Plan - Growth;Direct Plan;Growth;INF000TEST01;;")
+                        .append(" - Direct Plan - Growth;").append(kind.plan()).append(';').append(kind.option())
+                        .append(";INF000TEST01;;")
                         .append(nav).append(';').append(texts.get(i)).append('\n');
             }
         }
         return text.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private record Kind(String heading, String plan, String option) {
     }
 
     private void awaitClose() {

@@ -154,6 +154,12 @@ final class NavTables {
                 Boolean.class, fileSha256).contains(true);
     }
 
+    /** Whether Direct Growth funds are stored from the file as well as followed ones. */
+    boolean isDirectGrowthToo(String fileSha256) {
+        return jdbc.queryForList("select direct_growth_too from marketdata.nav_file where sha256 = ?",
+                Boolean.class, fileSha256).contains(true);
+    }
+
     Set<Integer> followedSchemes() {
         return new HashSet<>(jdbc.queryForList("select scheme_code from marketdata.followed_scheme", Integer.class));
     }
@@ -206,14 +212,15 @@ final class NavTables {
     }
 
     /** A file that is already stored is left as it was. */
-    void addFile(NavFile file, NavLayout source, boolean followedOnly) {
+    void addFile(NavFile file, NavLayout source, boolean followedOnly, boolean directGrowthToo) {
         jdbc.update("""
-                insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at, followed_only)
-                values (?, ?, ?, ?, ?, ?, ?)
+                insert into marketdata.nav_file
+                    (sha256, source, url, path, size_bytes, fetched_at, followed_only, direct_growth_too)
+                values (?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (sha256) do nothing
                 """,
                 file.sha256(), source.name(), file.url(), file.path(), file.sizeBytes(),
-                file.fetchedAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC), followedOnly);
+                file.fetchedAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC), followedOnly, directGrowthToo);
     }
 
     /**

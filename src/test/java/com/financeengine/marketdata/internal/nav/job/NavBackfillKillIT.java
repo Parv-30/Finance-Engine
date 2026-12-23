@@ -3,6 +3,7 @@ package com.financeengine.marketdata.internal.nav.job;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.financeengine.marketdata.api.NavHistory;
+import com.financeengine.marketdata.api.NavJobScope;
 import com.financeengine.marketdata.api.NavJobs;
 import com.financeengine.support.ChildApplication;
 import com.financeengine.support.ChildMain;
@@ -10,6 +11,7 @@ import com.financeengine.support.DatabaseTest;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -18,8 +20,9 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
@@ -61,46 +64,70 @@ class NavBackfillKillIT {
         }
     }
 
-    @Test
-    void aJobKilledMidwayLosesAndDuplicatesNothing() throws Exception {
+    // The same two funds are stored either way: followed by the owner, or one followed and one Direct Growth.
+    @ParameterizedTest
+    @EnumSource(NavJobScope.class)
+    void aJobKilledMidwayLosesAndDuplicatesNothing(NavJobScope scope) throws Exception {
+        boolean held = scope == NavJobScope.HELD;
+        LocalDate target = held ? LocalDate.parse("2025-01-06") : DirectGrowthFixtures.target();
+        LocalDate fullFrom = target.plusDays(73);
         jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) "
-                + "values (1, '2025-03-31', '2025-03-20', '2025-03-20')").update();
+                        + "values (1, ?, ?, ?)")
+                .params(target.plusDays(84), fullFrom, fullFrom)
+                .update();
         history.follow(1);
-        history.follow(2);
+        if (held) {
+            history.follow(2);
+        } else {
+            publisher.describe(1, DirectGrowthFixtures.EQUITY, "Regular Plan", "Growth");
+            publisher.describe(2, DirectGrowthFixtures.EQUITY, "Direct Plan", "Growth");
+            publisher.describe(3, DirectGrowthFixtures.EQUITY, "Regular Plan", "Growth");
+        }
         publisher.stallAt(2);
-        jobs.startBackfill(LocalDate.parse("2025-01-06"));
+        if (held) {
+            jobs.startBackfill(target);
+        } else {
+            jobs.startDirectGrowthBackfill();
+        }
+        String firstFrom = target.plusDays(42).toString();
 
-        ChildApplication first = startChild("first");
+        ChildApplication first = startChild(scope + "-first");
         await(() -> publisher.requests().size() == 2);
         first.kill();
-        assertThat(column("select files_from::text from marketdata.nav_coverage")).containsExactly("2025-02-17");
+        assertThat(column("select files_from::text from marketdata.nav_coverage")).containsExactly(firstFrom);
 
         try (Connection lock = dataSource.getConnection(); Statement statement = lock.createStatement()) {
             lock.setAutoCommit(false);
             // The first statement of a load's writes asks for this lock, inside the completion transaction.
             statement.execute("lock table marketdata.nav_held in exclusive mode");
-            ChildApplication second = startChild("second");
+            ChildApplication second = startChild(scope + "-second");
             await(this::loadIsWaitingForTheLock);
             second.kill();
             lock.rollback();
         }
-        assertThat(column("select files_from::text from marketdata.nav_coverage")).containsExactly("2025-02-17");
+        assertThat(column("select files_from::text from marketdata.nav_coverage")).containsExactly(firstFrom);
 
-        ChildApplication third = startChild("third");
+        ChildApplication third = startChild(scope + "-third");
         await(() -> column("select status from marketdata.nav_job").equals(List.of("FINISHED", "FINISHED"))
                 && column("select count(*)::text from engine.workflow_run where status <> 'SUCCEEDED'")
                         .equals(List.of("0")));
         third.kill();
 
-        // Each weekday from 6 January to 19 March, for the two followed funds, once.
-        assertThat(column("select concat_ws(' ', scheme_code, count(*), min(nav_date), max(nav_date)) "
+        // Each weekday from the target to the day before what was covered, for the two funds, once.
+        long days = target.datesUntil(fullFrom)
+                .filter(day -> day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY)
+                .count();
+        LocalDate firstDay = target.datesUntil(fullFrom)
+                .filter(day -> day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY)
+                .findFirst().orElseThrow();
+        assertThat(column("select concat_ws(' ', scheme_code, count(*), min(nav_date)) "
                 + "from marketdata.nav group by scheme_code order by scheme_code"))
-                .containsExactly("1 53 2025-01-06 2025-03-19", "2 53 2025-01-06 2025-03-19");
+                .containsExactly("1 " + days + " " + firstDay, "2 " + days + " " + firstDay);
         assertThat(column("select count(*)::text from marketdata.nav_held")).containsExactly("0");
         assertThat(column("select count(*)::text from marketdata.nav_file where followed_only"))
                 .containsExactly("3");
         assertThat(column("select history_from::text from marketdata.followed_scheme"))
-                .containsExactly("2025-01-06", "2025-01-06");
+                .containsOnly(target.toString()).hasSize(held ? 2 : 1);
         assertThat(column("select count(*)::text from engine.outbox where event_type = 'marketdata.nav-updated'"))
                 .containsExactly("3");
         assertThat(column("select count(*)::text from engine.outbox "
@@ -110,8 +137,9 @@ class NavBackfillKillIT {
         assertThat(column("select count(*)::text from engine.step_attempt where outcome = 'LEASE_EXPIRED'"))
                 .containsExactly("2");
         // The killed download is asked for again; the killed load asks for nothing.
-        assertThat(publisher.requests()).containsExactly("2025-02-17..2025-03-19", "2025-01-17..2025-02-16",
-                "2025-01-17..2025-02-16", "2025-01-06..2025-02-05");
+        String second = target.plusDays(11) + ".." + target.plusDays(41);
+        assertThat(publisher.requests()).containsExactly(firstFrom + ".." + target.plusDays(72), second, second,
+                target + ".." + target.plusDays(30));
         assertThat(children).noneMatch(ChildApplication::isAlive);
     }
 

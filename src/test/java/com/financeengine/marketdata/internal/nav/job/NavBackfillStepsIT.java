@@ -318,6 +318,93 @@ class NavBackfillStepsIT {
                 .containsExactlyInAnyOrder(NavJobKind.BACKFILL, NavJobKind.RELOAD);
     }
 
+    @Test
+    void aDirectGrowthBackfillGoesBackFiveYearsAndTwoWeeksWithNoFundFollowed() {
+        jdbc.sql("delete from marketdata.followed_scheme").update();
+
+        LocalDate before = DirectGrowthFixtures.target();
+        jobs.startDirectGrowthBackfill();
+
+        assertThat(jobs.jobs()).singleElement().satisfies(job -> {
+            assertThat(job.kind()).isEqualTo(NavJobKind.BACKFILL);
+            assertThat(job.targetFrom()).isBetween(before, DirectGrowthFixtures.target());
+        });
+        assertThat(column("select scope from marketdata.nav_job")).containsExactly("DIRECT_GROWTH");
+    }
+
+    @Test
+    void aDirectGrowthLoadStoresFollowedAndDirectGrowthRowsOnly() throws Exception {
+        PUBLISHER.schemes(6);
+        PUBLISHER.describe(1, DirectGrowthFixtures.EQUITY, "Regular Plan", "Growth");
+        PUBLISHER.describe(2, DirectGrowthFixtures.EQUITY, "Direct Plan", "Growth");
+        PUBLISHER.describe(3, DirectGrowthFixtures.EQUITY, "Regular Plan", "Growth");
+        PUBLISHER.describe(4, DirectGrowthFixtures.EQUITY, "Direct Plan", "IDCW");
+        PUBLISHER.describe(5, DirectGrowthFixtures.ETF, "Direct Plan", "Growth");
+        PUBLISHER.describe(6, DirectGrowthFixtures.EQUITY, "Direct Plan", "Cumulative");
+        UUID id = jobs.startDirectGrowthBackfill();
+
+        apply(load(id, 1, fetch(id, 1)));
+
+        assertThat(column("select distinct scheme_code from marketdata.nav order by 1"))
+                .containsExactly("1", "2", "6");
+        assertThat(column("select scheme_code from marketdata.nav_scheme order by 1"))
+                .containsExactly("1", "2", "6");
+        assertThat(column("select concat_ws(' ', followed_only, direct_growth_too) from marketdata.nav_file"))
+                .containsExactly("t t");
+    }
+
+    @Test
+    void startingADirectGrowthBackfillMarksTheFollowedOnlyFilesAndNoOthers() {
+        storedFile("held", true);
+        storedFile("daily", false);
+
+        jobs.startDirectGrowthBackfill();
+
+        assertThat(column("select sha256 from marketdata.nav_file where direct_growth_too"))
+                .containsExactly("held");
+    }
+
+    @Test
+    void aHeldBackfillMarksNothing() throws Exception {
+        storedFile("held", true);
+        PUBLISHER.describe(2, DirectGrowthFixtures.EQUITY, "Direct Plan", "Growth");
+        UUID id = jobs.startBackfill(TARGET);
+
+        apply(load(id, 1, fetch(id, 1)));
+
+        assertThat(column("select scope from marketdata.nav_job")).containsExactly("HELD");
+        assertThat(column("select distinct scheme_code from marketdata.nav")).containsExactly("1");
+        assertThat(column("select count(*) from marketdata.nav_file where direct_growth_too")).containsExactly("0");
+    }
+
+    @Test
+    void aDirectGrowthBackfillIsRefusedWhenOffWhileAJobRunsAndWithoutHistory() {
+        storedFile("held", true);
+        var off = new JdbcNavJobs(new JobTables(jdbc), launcher, transactions, clock,
+                withBackfill(false, properties.historyUrl()));
+        assertThatThrownBy(off::startDirectGrowthBackfill)
+                .isInstanceOf(NavJobNotAllowedException.class)
+                .hasMessageContaining("switched off");
+
+        UUID reload = jobs.start(NavJobKind.RELOAD);
+        assertThatThrownBy(jobs::startDirectGrowthBackfill).isInstanceOf(NavJobNotAllowedException.class);
+        jobs.cancel(reload);
+
+        jdbc.sql("delete from marketdata.nav_coverage").update();
+        assertThatThrownBy(jobs::startDirectGrowthBackfill)
+                .isInstanceOf(NavJobNotAllowedException.class)
+                .hasMessageContaining("daily collection");
+
+        assertThat(column("select count(*) from marketdata.nav_file where direct_growth_too")).containsExactly("0");
+    }
+
+    private void storedFile(String sha256, boolean followedOnly) {
+        jdbc.sql("insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at, followed_only) "
+                        + "values (?, 'HISTORY', 'url', 'x.gz', 1, '2025-02-01T00:00:00Z', ?)")
+                .params(sha256, followedOnly)
+                .update();
+    }
+
     private NavProperties withBackfill(boolean enabled, URI historyUrl) {
         return new NavProperties(properties.latestUrl(), historyUrl, true, false, ZoneId.of("Asia/Kolkata"),
                 properties.cacheDir(), properties.maxBytes(), 1, properties.maxHeldPercent(), 7, 31, enabled,

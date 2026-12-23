@@ -2,6 +2,7 @@ package com.financeengine.web.internal.marketdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,8 +22,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +52,12 @@ class NavJobApiTest {
         @Override
         public UUID startBackfill(LocalDate targetFrom) {
             record("backfill " + targetFrom);
+            return ID;
+        }
+
+        @Override
+        public UUID startDirectGrowthBackfill() {
+            record("direct growth");
             return ID;
         }
 
@@ -94,6 +104,49 @@ class NavJobApiTest {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("There is no SIP");
         assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void aDirectGrowthBackfillNeedsNoSipAndAsksThePortfolioNothing() throws Exception {
+        Portfolio untouched = mock(Portfolio.class);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new NavJobController(jobs, untouched))
+                .setControllerAdvice(new NavExceptionHandler())
+                .build();
+
+        var response = mvc.perform(start("{\"kind\":\"BACKFILL\",\"scope\":\"DIRECT_GROWTH\"}"))
+                .andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(calls).containsExactly("direct growth");
+        verifyNoInteractions(untouched);
+    }
+
+    @Test
+    void theHeldScopeIsTheDefault() throws Exception {
+        sips = List.of(sip("2024-03-05"));
+
+        assertThat(send(start("{\"kind\":\"BACKFILL\",\"scope\":\"HELD\"}")).getStatus()).isEqualTo(202);
+        assertThat(calls).containsExactly("backfill 2024-03-05");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"kind\":\"BACKFILL\",\"scope\":\"ALL\"}",
+            "{\"kind\":\"RELOAD\",\"scope\":\"DIRECT_GROWTH\"}"})
+    void anUnknownOrMisplacedScopeIsRefused(String body) throws Exception {
+        assertThat(send(start(body)).getStatus()).isEqualTo(400);
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnexpectedFailureIsLoggedByItsTypeAlone(CapturedOutput output) throws Exception {
+        refusal = new IllegalStateException("made-up private detail", new IllegalArgumentException("made-up cause"));
+
+        assertThat(send(start("{\"kind\":\"RELOAD\"}")).getStatus()).isEqualTo(500);
+
+        assertThat(output).contains("java.lang.IllegalStateException")
+                .doesNotContain("made-up private detail")
+                .doesNotContain("made-up cause");
     }
 
     private static Sip sip(String start) {

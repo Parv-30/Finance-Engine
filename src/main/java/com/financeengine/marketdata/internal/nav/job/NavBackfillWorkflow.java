@@ -10,10 +10,12 @@ import com.financeengine.engine.api.StepResult;
 import com.financeengine.engine.api.WorkflowDefinition;
 import com.financeengine.marketdata.api.NavJob;
 import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobScope;
 import com.financeengine.marketdata.api.NavJobStatus;
 import com.financeengine.marketdata.internal.nav.fetch.HttpStatusException;
 import com.financeengine.marketdata.internal.nav.fetch.NavSource;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
+import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
 import com.financeengine.marketdata.internal.nav.store.LoadCounts;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
 import com.financeengine.marketdata.internal.nav.store.NavLoad;
@@ -37,8 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Each run fetches and loads one range of history before what the stored files cover, until they
- * reach the job's target. Only followed funds are stored. The last run starts a reload, which
- * judges zeros with all prices present and only then extends the funds' history.
+ * reach the job's target. Only the funds in the job's scope are stored. The last run starts a reload,
+ * which judges zeros with all prices present and only then extends the funds' history.
  */
 class NavBackfillWorkflow {
 
@@ -174,7 +176,7 @@ class NavBackfillWorkflow {
         if (fetched.sha256() != null) {
             var file = new NavFile(fetched.sha256(), fetched.url(), fetched.path(), fetched.sizeBytes(),
                     fetched.fetchedAt());
-            NavLoad prepared = loader.prepareFollowedOnly(file, source.read(NavLayout.HISTORY, file.path()));
+            NavLoad prepared = prepare(at.jobId(), file);
             events.addAll(NavUpdated.events(NavLayout.HISTORY, file, prepared));
             counts = prepared.counts();
             load = () -> {
@@ -194,6 +196,13 @@ class NavBackfillWorkflow {
             then = () -> tables.advanceTo(at.jobId(), at.sequence() + 1);
         }
         return new StepResult(JSON.writeValueAsString(counts), events, writes(at, load, then));
+    }
+
+    private NavLoad prepare(UUID job, NavFile file) throws IOException {
+        ParsedNavFile parsed = source.read(NavLayout.HISTORY, file.path());
+        return tables.scope(job) == NavJobScope.DIRECT_GROWTH
+                ? loader.prepareFollowedAndDirectGrowth(file, parsed)
+                : loader.prepareFollowedOnly(file, parsed);
     }
 
     private Runnable writes(JobStep at, Runnable load, Runnable then) {

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Adds a SIP, or starts the backfill of past prices, on the application running on this computer.
+Adds a SIP, or starts a backfill of past prices, on the application running on this computer.
 
 .DESCRIPTION
 Asks for the login password each time. It is not stored or printed, and is asked for only if what
@@ -11,11 +11,16 @@ listens on the port answers as the application does. No amount is printed.
 
 .EXAMPLE
 .\scripts\portfolio.ps1 backfill
+
+.EXAMPLE
+.\scripts\portfolio.ps1 download-funds
+
+Five years of prices for every Direct Growth fund; no SIP is needed.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('add-sip', 'backfill')]
+    [ValidateSet('add-sip', 'backfill', 'download-funds')]
     [string] $Action,
 
     # For add-sip.
@@ -114,10 +119,10 @@ function Add-Sip {
     Write-Output "Added SIP $($added.id)"
 }
 
-function Start-Backfill {
+function Start-Backfill([string] $Body) {
     Add-CsrfToken
     try {
-        $job = Invoke-Application 'Post' '/api/v1/marketdata/nav-jobs' '{"kind":"BACKFILL"}'
+        $job = Invoke-Application 'Post' '/api/v1/marketdata/nav-jobs' $Body
     } catch [System.Net.WebException] {
         if ($_.Exception.Response -and [int] $_.Exception.Response.StatusCode -eq 404) {
             throw 'This application cannot backfill yet.'
@@ -168,7 +173,8 @@ function Get-ProblemDetail($Failure) {
 try {
     switch ($Action) {
         'add-sip' { Add-Sip }
-        'backfill' { Start-Backfill }
+        'backfill' { Start-Backfill '{"kind":"BACKFILL"}' }
+        'download-funds' { Start-Backfill '{"kind":"BACKFILL","scope":"DIRECT_GROWTH"}' }
     }
 } catch {
     Write-Output (Get-FailureText $_)

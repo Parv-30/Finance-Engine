@@ -7,6 +7,7 @@ import com.financeengine.engine.api.StepDefinition;
 import com.financeengine.engine.api.StepResult;
 import com.financeengine.engine.api.WorkflowDefinition;
 import com.financeengine.marketdata.api.NavHistory;
+import com.financeengine.marketdata.api.NavJobKind;
 import com.financeengine.marketdata.api.NavJobs;
 import com.financeengine.support.DatabaseTest;
 import java.lang.management.ManagementFactory;
@@ -96,6 +97,63 @@ class NavBackfillLoadIT {
         assertThat(taken).isLessThan(steps.get(1).timeout());
         assertThat(jdbc.sql("select count(distinct scheme_code) from marketdata.nav").query(Integer.class).single())
                 .isEqualTo(20);
+    }
+
+    /** 3,000 Direct Growth funds among 14,000, then the closing reload's load of the same file. */
+    @Test
+    void aFullDirectGrowthRangeLoadsAndReloadsWithinTheStepTimeout() throws Exception {
+        int directGrowth = 3_000;
+        PUBLISHER.reset();
+        PUBLISHER.schemes(SCHEMES);
+        for (int scheme = 1; scheme <= SCHEMES; scheme++) {
+            PUBLISHER.describe(scheme, DirectGrowthFixtures.EQUITY,
+                    scheme <= directGrowth ? "Direct Plan" : "Regular Plan", "Growth");
+        }
+        LocalDate covered = DirectGrowthFixtures.target().plusDays(73);
+        jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) "
+                        + "values (1, ?, ?, ?)")
+                .params(covered, covered, covered)
+                .update();
+        UUID id = jobs.startDirectGrowthBackfill();
+        List<StepDefinition> backfill = steps("marketdata.nav-backfill");
+        StepResult fetched = backfill.get(0).handler().execute(context(input(id)));
+
+        measure("DIRECT GROWTH LOAD", backfill.get(1), fetched.outputJson());
+        long stored = count("select count(*) from marketdata.nav");
+        jobs.cancel(id);
+        UUID reload = jobs.start(NavJobKind.RELOAD);
+        measure("DIRECT GROWTH RELOAD", steps("marketdata.nav-reload").get(0), input(reload));
+
+        assertThat(count("select count(distinct scheme_code) from marketdata.nav")).isEqualTo(directGrowth);
+        assertThat(count("select count(*) from marketdata.nav")).isEqualTo(stored);
+    }
+
+    private void measure(String label, StepDefinition step, String input) throws Exception {
+        System.gc();
+        heapPools().forEach(MemoryPoolMXBean::resetPeakUsage);
+        long before = heapPools().stream().mapToLong(pool -> pool.getUsage().getUsed()).sum();
+        long started = System.nanoTime();
+        StepResult result = step.handler().execute(context(input));
+        Duration prepared = Duration.ofNanos(System.nanoTime() - started);
+        transaction.executeWithoutResult(status -> result.writes().run());
+        Duration taken = Duration.ofNanos(System.nanoTime() - started);
+        long peak = heapPools().stream().mapToLong(pool -> pool.getPeakUsage().getUsed()).sum();
+        System.out.printf("%s: prepare %d ms, total %d ms, heap before %d MB, peak %d MB, max heap %d MB%n",
+                label, prepared.toMillis(), taken.toMillis(), before >> 20, peak >> 20,
+                Runtime.getRuntime().maxMemory() >> 20);
+        assertThat(taken).isLessThan(step.timeout());
+    }
+
+    private List<StepDefinition> steps(String workflow) {
+        return workflows.stream().filter(flow -> flow.name().equals(workflow)).findFirst().orElseThrow().steps();
+    }
+
+    private long count(String query) {
+        return jdbc.sql(query).query(Long.class).single();
+    }
+
+    private static String input(UUID job) {
+        return "{\"jobId\":\"" + job + "\",\"sequence\":1}";
     }
 
     private static List<MemoryPoolMXBean> heapPools() {

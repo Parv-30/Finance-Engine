@@ -2,6 +2,7 @@ package com.financeengine.web.internal.marketdata;
 
 import com.financeengine.marketdata.api.NavJobKind;
 import com.financeengine.marketdata.api.NavJobNotAllowedException;
+import com.financeengine.marketdata.api.NavJobScope;
 import com.financeengine.marketdata.api.NavJobs;
 import com.financeengine.portfolio.api.Portfolio;
 import com.financeengine.portfolio.api.Sip;
@@ -39,13 +40,18 @@ class NavJobController {
         if (request.kind() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "kind is required");
         }
-        UUID id = request.kind() == NavJobKind.BACKFILL
-                ? jobs.startBackfill(earliestSipStart())
-                : jobs.start(request.kind());
+        boolean directGrowth = request.scope() == NavJobScope.DIRECT_GROWTH;
+        if (request.kind() != NavJobKind.BACKFILL) {
+            if (directGrowth) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "scope is only for a backfill");
+            }
+            return new StartedNavJobResponse(jobs.start(request.kind()));
+        }
+        UUID id = directGrowth ? jobs.startDirectGrowthBackfill() : jobs.startBackfill(earliestSipStart());
         return new StartedNavJobResponse(id);
     }
 
-    // A backfill goes back to the first SIP and no further; the request cannot choose.
+    // A backfill of held funds goes back to the first SIP and no further; the request cannot choose.
     private LocalDate earliestSipStart() {
         return portfolio.sips().stream()
                 .map(Sip::startDate)

@@ -111,11 +111,13 @@ class PortfolioScriptIT {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "202 | {\"jobId\":\"made-up-job\"} | 0 | Started backfill made-up-job",
-        "409 | {\"detail\":\"There is no SIP\"} | 1 | 409 There is no SIP",
-        "404 | {} | 1 | cannot backfill yet"
+        "backfill | 202 | {\"jobId\":\"made-up-job\"} | 0 | Started backfill made-up-job",
+        "backfill | 409 | {\"detail\":\"There is no SIP\"} | 1 | 409 There is no SIP",
+        "backfill | 404 | {} | 1 | cannot backfill yet",
+        "download-funds | 202 | {\"jobId\":\"made-up-job\"} | 0 | Started backfill made-up-job",
+        "download-funds | 409 | {\"detail\":\"A job is unfinished\"} | 1 | 409 A job is unfinished"
     })
-    void startsABackfillWithTheCsrfToken(int status, String body, int exitCode, String message)
+    void startsABackfillWithTheCsrfToken(String action, int status, String body, int exitCode, String message)
             throws Exception {
         List<String> posted = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -142,12 +144,13 @@ class PortfolioScriptIT {
         try {
             port = Integer.toString(server.getAddress().getPort());
 
-            Outcome outcome = script(DatabaseTest.APP_PASSWORD, "backfill");
+            Outcome outcome = script(DatabaseTest.APP_PASSWORD, action);
 
             assertThat(outcome.exitCode()).as(outcome.output()).isEqualTo(exitCode);
             assertThat(outcome.output()).contains(message);
-            assertThat(posted)
-                    .containsExactly("/api/v1/marketdata/nav-jobs made-up-token {\"kind\":\"BACKFILL\"}");
+            String scope = action.equals("download-funds") ? ",\"scope\":\"DIRECT_GROWTH\"" : "";
+            assertThat(posted).containsExactly(
+                    "/api/v1/marketdata/nav-jobs made-up-token {\"kind\":\"BACKFILL\"" + scope + "}");
         } finally {
             server.stop(0);
         }

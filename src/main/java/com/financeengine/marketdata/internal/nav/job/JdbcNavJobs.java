@@ -5,6 +5,7 @@ import com.financeengine.marketdata.api.NavJob;
 import com.financeengine.marketdata.api.NavJobKind;
 import com.financeengine.marketdata.api.NavJobNotAllowedException;
 import com.financeengine.marketdata.api.NavJobNotFoundException;
+import com.financeengine.marketdata.api.NavJobScope;
 import com.financeengine.marketdata.api.NavJobStatus;
 import com.financeengine.marketdata.api.NavJobs;
 import com.financeengine.marketdata.internal.nav.workflow.NavProperties;
@@ -48,6 +49,17 @@ class JdbcNavJobs implements NavJobs {
     @Override
     public UUID startBackfill(LocalDate targetFrom) {
         Objects.requireNonNull(targetFrom, "targetFrom");
+        return startBackfill(targetFrom, NavJobScope.HELD);
+    }
+
+    @Override
+    public UUID startDirectGrowthBackfill() {
+        LocalDate today = LocalDate.ofInstant(clock.instant(), properties.zone());
+        // Five years of returns need a price on or just before the day five years back.
+        return startBackfill(today.minusYears(5).minusDays(14), NavJobScope.DIRECT_GROWTH);
+    }
+
+    private UUID startBackfill(LocalDate targetFrom, NavJobScope scope) {
         if (!properties.backfillEnabled()) {
             throw new NavJobNotAllowedException("Backfill is switched off");
         }
@@ -56,7 +68,12 @@ class JdbcNavJobs implements NavJobs {
                 throw new NavJobNotAllowedException(
                         "No NAV history has been collected yet; run the daily collection first");
             }
-            return tables.addBackfill(id, targetFrom, clock.instant());
+            boolean added = tables.addBackfill(id, targetFrom, scope, clock.instant());
+            // So that the closing reload fills them without asking the publisher again.
+            if (added && scope == NavJobScope.DIRECT_GROWTH) {
+                tables.markFollowedOnlyFilesForDirectGrowth();
+            }
+            return added;
         });
     }
 

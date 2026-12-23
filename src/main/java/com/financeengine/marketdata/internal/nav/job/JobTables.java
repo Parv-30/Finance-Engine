@@ -2,6 +2,7 @@ package com.financeengine.marketdata.internal.nav.job;
 
 import com.financeengine.marketdata.api.NavJob;
 import com.financeengine.marketdata.api.NavJobKind;
+import com.financeengine.marketdata.api.NavJobScope;
 import com.financeengine.marketdata.api.NavJobStatus;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
@@ -47,12 +48,25 @@ class JobTables {
     }
 
     /** As {@link #add} for a backfill that goes back to {@code targetFrom}. */
-    boolean addBackfill(UUID id, LocalDate targetFrom, Instant at) {
+    boolean addBackfill(UUID id, LocalDate targetFrom, NavJobScope scope, Instant at) {
         if (!add(id, NavJobKind.BACKFILL, at)) {
             return false;
         }
-        jdbc.sql("update marketdata.nav_job set target_from = ? where id = ?").params(targetFrom, id).update();
+        jdbc.sql("update marketdata.nav_job set target_from = ?, scope = ? where id = ?")
+                .params(targetFrom, scope.name(), id)
+                .update();
         return true;
+    }
+
+    NavJobScope scope(UUID id) {
+        return NavJobScope.valueOf(jdbc.sql("select scope from marketdata.nav_job where id = ?")
+                .param(id)
+                .query(String.class)
+                .single());
+    }
+
+    void markFollowedOnlyFilesForDirectGrowth() {
+        jdbc.sql("update marketdata.nav_file set direct_growth_too = true where followed_only").update();
     }
 
     /** Keeps others from adding or changing jobs until the transaction ends. Readers are not blocked. */

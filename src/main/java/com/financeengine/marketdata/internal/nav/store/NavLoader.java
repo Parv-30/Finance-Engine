@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -45,7 +46,7 @@ public class NavLoader {
 
     /** @throws PermanentStepException if the whole file is rejected */
     public NavLoad prepare(NavFile file, ParsedNavFile parsed) {
-        return prepare(file, parsed, false);
+        return prepare(file, parsed, false, false);
     }
 
     /**
@@ -55,10 +56,19 @@ public class NavLoader {
      * @throws PermanentStepException if the whole file is rejected
      */
     public NavLoad prepareFollowedOnly(NavFile file, ParsedNavFile parsed) {
-        return prepare(file, parsed, true);
+        return prepare(file, parsed, true, false);
     }
 
-    private NavLoad prepare(NavFile file, ParsedNavFile parsed, boolean followedOnly) {
+    /**
+     * As {@link #prepareFollowedOnly}, storing the prices of {@link DirectGrowth} funds as well.
+     *
+     * @throws PermanentStepException if the whole file is rejected
+     */
+    public NavLoad prepareFollowedAndDirectGrowth(NavFile file, ParsedNavFile parsed) {
+        return prepare(file, parsed, true, true);
+    }
+
+    private NavLoad prepare(NavFile file, ParsedNavFile parsed, boolean followedOnly, boolean directGrowthToo) {
         requireEnoughRows(parsed);
         Instant now = clock.instant();
         Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
@@ -66,7 +76,8 @@ public class NavLoader {
         long changes = tables.changeCount(keys);
         NavSorting sorting = sort(parsed, keys, LocalDate.ofInstant(now, zone));
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
-        keepWanted(followedOnly || tables.isFollowedOnly(file.sha256()), sorting);
+        keepWanted(followedOnly || tables.isFollowedOnly(file.sha256()),
+                directGrowthToo || tables.isDirectGrowthToo(file.sha256()), sorting);
 
         LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
                 sorting.skippedZeros.size());
@@ -80,7 +91,7 @@ public class NavLoader {
             if (tables.changeCount(keys) != changes) {
                 throw new IllegalStateException("The owner corrected a price; load again");
             }
-            tables.addFile(file, parsed.layout(), followedOnly);
+            tables.addFile(file, parsed.layout(), followedOnly, directGrowthToo);
             tables.addSchemes(schemes, parsed.layout());
             tables.addNavs(sorting.inserts.values(), file.sha256());
             tables.addHeld(held, file.sha256(), now);
@@ -91,11 +102,13 @@ public class NavLoader {
     }
 
     // Only what is stored is narrowed: the checks are of the whole file.
-    private void keepWanted(boolean followedOnly, NavSorting sorting) {
+    private void keepWanted(boolean followedOnly, boolean directGrowthToo, NavSorting sorting) {
         if (followedOnly) {
             Set<Integer> followed = tables.followedSchemes();
-            sorting.inserts.values().removeIf(row -> !followed.contains(row.schemeCode()));
-            sorting.accepted.removeIf(row -> !followed.contains(row.schemeCode()));
+            Predicate<NavRow> unwanted = row -> !followed.contains(row.schemeCode())
+                    && !(directGrowthToo && DirectGrowth.matches(row.category(), row.plan(), row.option()));
+            sorting.inserts.values().removeIf(unwanted);
+            sorting.accepted.removeIf(unwanted);
         }
     }
 

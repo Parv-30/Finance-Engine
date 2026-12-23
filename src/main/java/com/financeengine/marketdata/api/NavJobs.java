@@ -26,6 +26,15 @@ public interface NavJobs {
      */
     UUID startBackfill(LocalDate targetFrom);
 
+    /**
+     * Starts loading five years and 14 days of past NAVs of the followed and Direct Growth funds, the
+     * files an earlier backfill stored included. It ends by starting a reload.
+     *
+     * @return the new job's ID
+     * @throws NavJobNotAllowedException as {@link #startBackfill} does
+     */
+    UUID startDirectGrowthBackfill();
+
     /** Newest first, at most {@value #MAX_LISTED}. */
     List<NavJob> jobs();
 
