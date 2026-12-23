@@ -8,8 +8,8 @@ import java.util.Optional;
  *
  * @param fromDate earliest NAV date to be inserted; empty if nothing is
  * @param toDate latest NAV date to be inserted; empty if nothing is
- * @param writes must run inside one transaction; throws if stored data has changed in a way that
- *         makes the counts wrong, so that the load can be prepared again
+ * @param writes must run inside one transaction; throws if a key it is about to insert has since
+ *         been stored or blocked, so that the load can be prepared again
  */
 public record NavLoad(LoadCounts counts, Optional<LocalDate> fromDate, Optional<LocalDate> toDate,
         Runnable writes) {

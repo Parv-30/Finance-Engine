@@ -20,8 +20,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,8 +108,8 @@ class NavLoaderIT {
 
         NavLoad second = load("aa", NavLayout.HISTORY, file);
 
-        assertThat(first.counts()).isEqualTo(new LoadCounts(3, 4, 1));
-        assertThat(second.counts()).isEqualTo(new LoadCounts(0, 4, 1));
+        assertThat(first.counts()).isEqualTo(new LoadCounts(2, 5, 1));
+        assertThat(second.counts()).isEqualTo(new LoadCounts(0, 5, 1));
         assertThat(second.fromDate()).isEmpty();
         assertThat(second.toDate()).isEmpty();
         assertThat(everything()).isEqualTo(before);
@@ -128,12 +132,205 @@ class NavLoaderIT {
     }
 
     @Test
-    void theFirstOfTwoConflictingRowsInOneFileIsStoredAndTheOtherHeld() {
+    void holdsBothOfTwoDifferentPricesAndStoresNeither() {
+        NavLoad load = load("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 2, 0));
+        assertThat(load.fromDate()).isEmpty();
+        assertThat(navs()).isEmpty();
+        assertThat(schemes()).isEmpty();
+        assertThat(conflicts()).containsExactly("900001 2026-12-21 5", "900001 2026-12-21 6");
+    }
+
+    @Test
+    void holdsEveryRowOfABlockedKeyRepeatsAndZerosIncluded() {
+        NavLoad load = load("aa", NavLayout.HISTORY, history("900001;0;21-Dec-2026", "900001;5;21-Dec-2026",
+                "900001;5.0;21-Dec-2026", "900001;6;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 4, 0));
+        assertThat(navs()).isEmpty();
+        assertThat(conflicts()).containsExactlyInAnyOrder(
+                "900001 2026-12-21 0","900001 2026-12-21 5", "900001 2026-12-21 5.0", "900001 2026-12-21 6");
+    }
+
+    @Test
+    void aLaterSinglePriceForABlockedKeyIsHeld() {
+        load("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+
+        NavLoad load = load("bb", NavLayout.HISTORY, history("900001;7;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 1, 0));
+        assertThat(navs()).isEmpty();
+        assertThat(conflicts()).hasSize(3);
+    }
+
+    @Test
+    void aZeroAloneForABlockedKeyIsHeldAsAConflict() {
+        load("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+
+        NavLoad load = load("bb", NavLayout.HISTORY, history("900001;0;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 1, 0));
+        assertThat(conflicts()).hasSize(3);
+    }
+
+    @Test
+    void loadingEitherFileOfAConflictAgainAddsNoHeldRow() {
+        String conflicting = history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026");
+        String single = history("900001;7;21-Dec-2026");
+        load("aa", NavLayout.HISTORY, conflicting);
+        load("bb", NavLayout.HISTORY, single);
+        List<String> held = held();
+
+        assertThat(load("aa", NavLayout.HISTORY, conflicting).counts()).isEqualTo(new LoadCounts(0, 2, 0));
+        assertThat(load("bb", NavLayout.HISTORY, single).counts()).isEqualTo(new LoadCounts(0, 1, 0));
+        assertThat(held()).isEqualTo(held).hasSize(3);
+    }
+
+    @Test
+    void aBlockIsRecordedForEachDateEvenWhenLongLinesAreCutAlike() {
+        String name = "n".repeat(600);
+        load("aa", NavLayout.HISTORY, HISTORY_HEADER + "\n"
+                + "900001;" + name + ";;;;;5;21-Dec-2026\n" + "900001;" + name + ";;;;;6;21-Dec-2026\n"
+                + "900001;" + name + ";;;;;5;22-Dec-2026\n" + "900001;" + name + ";;;;;6;22-Dec-2026\n");
+
+        NavLoad load = load("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;5;22-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 2, 0));
+        assertThat(navs()).isEmpty();
+        assertThat(jdbc.queryForObject("select max(length(raw_line)) from marketdata.nav_held", Integer.class))
+                .isEqualTo(500);
+    }
+
+    @Test
+    void writesPreparedBeforeAConflictWasRecordedDoNotStoreTheBlockedPrice() {
+        NavLoad stale = prepare("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026"));
+        load("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+        List<String> before = everything();
+
+        assertThatThrownBy(() -> apply(stale)).isInstanceOf(IllegalStateException.class);
+        assertThat(everything()).isEqualTo(before);
+        assertThat(load("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026")).counts())
+                .isEqualTo(new LoadCounts(0, 1, 0));
+    }
+
+    @Test
+    void writesWaitForAnUncommittedConflictAndThenDoNotStoreTheBlockedPrice() {
+        NavLoad conflicting = prepare("aa", NavLayout.HISTORY,
+                history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026"));
+        NavLoad single = prepare("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026"));
+        List<CompletableFuture<Void>> other = new ArrayList<>();
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            conflicting.writes().run();
+            other.add(CompletableFuture.runAsync(() -> apply(single)));
+            awaitBlockedOrDone(other.getFirst());
+        });
+
+        assertThatThrownBy(() -> other.getFirst().join()).hasCauseInstanceOf(IllegalStateException.class);
+        assertThat(navs()).isEmpty();
+    }
+
+    @Test
+    void theOrderOfLinesMakesNoDifferenceToWhatIsStoredOrHeld() {
+        List<String> lines = new ArrayList<>(List.of(
+                "900001;5;21-Dec-2026", "900001;6;21-Dec-2026", "900001;0;21-Dec-2026",
+                "900001;0;22-Dec-2026", "900002;10.5;21-Dec-2026", "900002;10.5000;21-Dec-2026",
+                "900003;0;21-Dec-2026", "900003;7;21-Dec-2026", "900004;0;21-Dec-2026"));
+        List<String> expected = outcome(lines);
+
+        assertThat(expected).containsExactly(
+                "900002 2026-12-21 10.5",
+                "900003 2026-12-21 7",
+                "900001 2026-12-21 0 conflicting prices for this scheme and date",
+                "900001 2026-12-21 5 conflicting prices for this scheme and date",
+                "900001 2026-12-21 6 conflicting prices for this scheme and date",
+                "900003 2026-12-21 0 differs from the stored NAV",
+                "900001 2026-12-22 0 zero NAV after a real price");
+        Collections.reverse(lines);
+        assertThat(outcome(lines)).isEqualTo(expected);
+        for (int seed = 0; seed < 5; seed++) {
+            Collections.shuffle(lines, new java.util.Random(seed));
+            assertThat(outcome(lines)).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void identicalRepeatsAreStoredOnce() {
         NavLoad load = load("aa", NavLayout.HISTORY,
-                history("900001;5;21-Dec-2026", "900001;5.0;21-Dec-2026", "900001;6;21-Dec-2026"));
+                history("900001;10.5;21-Dec-2026", "900001;10.5000;21-Dec-2026", "900001;10.5;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(1, 0, 0));
+        assertThat(navs()).containsExactly("900001 2026-12-21 10.5 aa 2");
+        assertThat(held()).isEmpty();
+    }
+
+    @Test
+    void aStoredPriceIsKeptAndOnlyDifferingRowsAreHeld() {
+        load("aa", NavLayout.HISTORY, history("900001;5;21-Dec-2026"));
+
+        NavLoad load = load("bb", NavLayout.HISTORY,
+                history("900001;6;21-Dec-2026", "900001;5.0;21-Dec-2026", "900001;7;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 2, 0));
+        assertThat(navs()).containsExactly("900001 2026-12-21 5 aa 2");
+        assertThat(rows("select distinct reason from marketdata.nav_held"))
+                .containsExactly("differs from the stored NAV");
+        assertThat(conflicts()).isEmpty();
+    }
+
+    @Test
+    void conflictingRowsCountTowardsTheHeldLimit() {
+        loader = new NavLoader(jdbc, CLOCK, INDIA, new NavChecks(1, new BigDecimal("5")));
+        List<String> rows = goodRows(19);
+        rows.add("900000;5;21-Dec-2026");
+        rows.add("900000;6;21-Dec-2026");
+
+        assertThatThrownBy(() -> load("aa", NavLayout.HISTORY, history(rows)))
+                .isInstanceOf(PermanentStepException.class)
+                .hasMessageContaining("held");
+        assertThat(everything()).isEmpty();
+    }
+
+    @Test
+    void aConflictingPriceStillCountsAgainstALaterZeroInTheSameFile() {
+        NavLoad load = load("aa", NavLayout.HISTORY,
+                history("900001;5;21-Dec-2026", "900001;6;21-Dec-2026", "900001;0;22-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 3, 0));
+        assertThat(rows("select reason from marketdata.nav_held where scheme_code is null"))
+                .containsExactly("zero NAV after a real price");
+    }
+
+    @Test
+    void holdsAZeroAfterTheEarlierOfTheStoredAndTheFilesFirstPrice() {
+        load("aa", NavLayout.HISTORY, history("900001;5;22-Dec-2026", "900002;5;20-Dec-2026"));
+
+        // For 900001 the file has the earlier price, for 900002 the database.
+        NavLoad load = load("bb", NavLayout.HISTORY, history(
+                "900001;5;20-Dec-2026", "900001;0;21-Dec-2026",
+                "900002;5;22-Dec-2026", "900002;0;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(2, 2, 0));
+    }
+
+    @Test
+    void loadingTheSameLatestFileTwiceChangesNothing() {
+        String file = latestRows("900001;-;-;Fund;;;1;21-Dec-2026", "900002;-;-;Fund;;;2;21-Dec-2026",
+                "900002;-;-;Fund;;;3;21-Dec-2026", "900003;-;-;Fund;;;junk;21-Dec-2026");
+        assertThat(load("aa", NavLayout.LATEST, file).counts()).isEqualTo(new LoadCounts(1, 3, 0));
+        List<String> before = everything();
+
+        assertThat(load("aa", NavLayout.LATEST, file).counts()).isEqualTo(new LoadCounts(0, 3, 0));
+        assertThat(everything()).isEqualTo(before);
+    }
+
+    @Test
+    void holdsARowDatedInTheYearZeroAndLoadsTheRest() {
+        NavLoad load = load("aa", NavLayout.HISTORY, history("900001;5;01-Jan-0000", "900002;5;21-Dec-2026"));
 
         assertThat(load.counts()).isEqualTo(new LoadCounts(1, 1, 0));
-        assertThat(navs()).containsExactly("900001 2026-12-21 5 aa 2");
+        assertThat(rows("select reason from marketdata.nav_held")).containsExactly("date does not parse");
     }
 
     @Test
@@ -340,6 +537,44 @@ class NavLoaderIT {
 
         assertThatThrownBy(() -> apply(load)).isInstanceOf(IllegalStateException.class);
         assertThat(everything()).isEqualTo(before);
+    }
+
+    /** Loads the lines into empty tables: stored prices, then held rows as scheme, date, NAV and reason. */
+    private List<String> outcome(List<String> lines) {
+        jdbc.execute("truncate marketdata.nav, marketdata.nav_held, marketdata.nav_scheme, marketdata.nav_file");
+        load("aa", NavLayout.HISTORY, history(lines));
+        List<String> outcome = new ArrayList<>(rows("""
+                select concat_ws(' ', scheme_code, nav_date, trim_scale(nav))
+                from marketdata.nav order by scheme_code, nav_date
+                """));
+        outcome.addAll(rows("""
+                select concat_ws(' ', split_part(raw_line, ';', 1),
+                        to_date(split_part(raw_line, ';', 8), 'DD-Mon-YYYY'), split_part(raw_line, ';', 7), reason)
+                from marketdata.nav_held order by reason, raw_line
+                """));
+        return outcome;
+    }
+
+    /** Returns once another transaction waits for the held table, or has finished without waiting. */
+    private void awaitBlockedOrDone(CompletableFuture<Void> other) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!other.isDone() && jdbc.queryForObject("""
+                select count(*) from pg_locks
+                where not granted and relation = 'marketdata.nav_held'::regclass
+                """, Integer.class) == 0) {
+            assertThat(System.nanoTime()).isLessThan(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+    }
+
+    /** Scheme, date and NAV of each held row that records a conflict. */
+    private List<String> conflicts() {
+        return rows("""
+                select concat_ws(' ', scheme_code, nav_date, split_part(raw_line, ';', 7))
+                from marketdata.nav_held
+                where reason = 'conflicting prices for this scheme and date'
+                order by scheme_code, nav_date, raw_line
+                """);
     }
 
     private NavLoad load(String sha256, NavLayout layout, String text) {

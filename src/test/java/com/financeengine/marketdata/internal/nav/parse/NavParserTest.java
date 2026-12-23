@@ -99,6 +99,7 @@ class NavParserTest {
         "900001;Fund;;;;;1;31-Feb-2026              | BAD_DATE",
         "900001;Fund;;;;;1;2026-12-21               | BAD_DATE",
         "900001;Fund;;;;;1;21-Foo-2026              | BAD_DATE",
+        "900001;Fund;;;;;1;01-Jan-0000              | BAD_DATE",
     })
     void holdsARowItCannotRead(String line, HoldReason reason) throws IOException {
         ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + line + "\n");

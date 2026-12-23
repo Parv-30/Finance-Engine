@@ -12,6 +12,7 @@ public enum HoldReason {
     BAD_DATE("date does not parse"),
     FUTURE_DATE("date is after today"),
     DIFFERS_FROM_STORED("differs from the stored NAV"),
+    CONFLICTING_PRICES("conflicting prices for this scheme and date"),
     ZERO_AFTER_PRICE("zero NAV after a real price");
 
     private final String text;

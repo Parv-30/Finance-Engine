@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,30 +47,41 @@ public class NavLoader {
         requireEnoughRows(parsed);
         Instant now = clock.instant();
         NavSorting sorting = sort(parsed, LocalDate.ofInstant(now, zone));
-        requireFewHeld(sorting.held.size(), parsed.dataRows());
+        requireFewHeld(sorting.heldCount(), parsed.dataRows());
 
-        LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.held.size(), sorting.skippedZero);
+        LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(), sorting.skippedZero);
         List<LocalDate> dates = sorting.inserts.keySet().stream().map(NavKey::date).sorted().toList();
         Collection<NavRow> schemes = newestPerScheme(sorting.accepted);
         List<HeldLine> held = sorting.held.stream().sorted(HELD_ORDER).toList();
+        List<NavRow> conflicting = sorting.conflicting.stream().sorted(Comparator.comparing(NavRow::rawLine)).toList();
         Runnable writes = () -> {
+            tables.lockHeld();
+            requireUnblocked(sorting.inserts.keySet());
             tables.addFile(file, parsed.layout());
             tables.addSchemes(schemes, parsed.layout());
             tables.addNavs(sorting.inserts.values(), file.sha256());
             tables.addHeld(held, file.sha256(), now);
+            tables.addConflicts(conflicting, file.sha256(), now);
         };
         return new NavLoad(counts, dates.stream().findFirst(),
                 dates.reversed().stream().findFirst(), writes);
     }
 
     private NavSorting sort(ParsedNavFile parsed, LocalDate today) {
-        Map<NavKey, BigDecimal> stored =
-                tables.storedNavs(parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet()));
+        Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
+        Map<NavKey, BigDecimal> stored = tables.storedNavs(keys);
+        Set<NavKey> recordedConflicts = tables.recordedConflicts(keys);
         Map<Integer, LocalDate> firstPrices = tables.firstPriceDates(parsed.rows().stream()
                 .filter(row -> row.nav().signum() == 0)
                 .map(NavRow::schemeCode)
                 .collect(Collectors.toSet()));
-        return NavSorting.of(parsed, today, stored, firstPrices);
+        return NavSorting.of(parsed, today, stored, recordedConflicts, firstPrices);
+    }
+
+    private void requireUnblocked(Collection<NavKey> keys) {
+        if (!tables.recordedConflicts(keys).isEmpty()) {
+            throw new IllegalStateException("Another load recorded a conflicting price; load again");
+        }
     }
 
     private void requireEnoughRows(ParsedNavFile parsed) {

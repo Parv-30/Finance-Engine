@@ -1,11 +1,14 @@
 package com.financeengine.marketdata.internal.nav.store;
 
 import com.financeengine.marketdata.internal.nav.parse.HeldLine;
+import com.financeengine.marketdata.internal.nav.parse.HoldReason;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.parse.NavRow;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -13,9 +16,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
+import org.springframework.jdbc.core.RowCallbackHandler;
 
 /** The SQL of the NAV tables. */
 final class NavTables {
@@ -45,21 +51,31 @@ final class NavTables {
     }
 
     Map<NavKey, BigDecimal> storedNavs(Collection<NavKey> keys) {
-        String[] codes = keys.stream().map(key -> Integer.toString(key.schemeCode())).toArray(String[]::new);
-        String[] dates = keys.stream().map(key -> key.date().toString()).toArray(String[]::new);
         Map<NavKey, BigDecimal> navs = new HashMap<>();
-        jdbc.query("""
+        queryByKey("""
                 select scheme_code, nav_date, nav from marketdata.nav
                 join unnest(?::integer[], ?::date[]) as wanted (scheme_code, nav_date) using (scheme_code, nav_date)
-                """,
-                statement -> {
-                    setTexts(statement, 1, codes);
-                    setTexts(statement, 2, dates);
-                },
-                row -> {
-                    navs.put(new NavKey(row.getInt(1), row.getObject(2, LocalDate.class)), row.getBigDecimal(3));
-                });
+                """, keys, row -> {
+            navs.put(key(row), row.getBigDecimal(3));
+        });
         return navs;
+    }
+
+    /** Those of the keys for which a held row records conflicting prices. */
+    Set<NavKey> recordedConflicts(Collection<NavKey> keys) {
+        Set<NavKey> conflicts = new HashSet<>();
+        queryByKey("""
+                select scheme_code, nav_date from marketdata.nav_held
+                join unnest(?::integer[], ?::date[]) as wanted (scheme_code, nav_date) using (scheme_code, nav_date)
+                """, keys, row -> {
+            conflicts.add(key(row));
+        });
+        return conflicts;
+    }
+
+    /** Keeps other writers of held rows out until the transaction ends. Readers are not blocked. */
+    void lockHeld() {
+        jdbc.execute("lock table marketdata.nav_held in exclusive mode");
     }
 
     /** The earliest date with a stored NAV above zero, for those of the schemes that have one. */
@@ -121,18 +137,48 @@ final class NavTables {
     }
 
     void addHeld(Collection<HeldLine> lines, String fileSha256, Instant heldAt) {
+        insertHeld(lines.stream()
+                .map(line -> new Held(line.lineNumber(), cut(line.rawLine()), line.reason(), null))
+                .toList(), fileSha256, heldAt);
+    }
+
+    /** Holds rows of blocked keys, which is what records each key's conflict. */
+    void addConflicts(Collection<NavRow> rows, String fileSha256, Instant heldAt) {
+        insertHeld(rows.stream()
+                .map(row -> new Held(row.lineNumber(), cutKeepingKey(row), HoldReason.CONFLICTING_PRICES,
+                        NavKey.of(row)))
+                .toList(), fileSha256, heldAt);
+    }
+
+    private void insertHeld(Collection<Held> rows, String fileSha256, Instant heldAt) {
         var time = heldAt.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
         batch("""
-                insert into marketdata.nav_held (file_sha256, line_number, raw_line, reason, held_at)
-                values (?, ?, ?, ?, ?)
+                insert into marketdata.nav_held
+                    (file_sha256, line_number, raw_line, reason, held_at, scheme_code, nav_date)
+                values (?, ?, ?, ?, ?, ?, ?)
                 on conflict (reason, raw_line) do nothing
-                """, lines, (statement, line) -> {
+                """, rows, (statement, row) -> {
             statement.setString(1, fileSha256);
-            statement.setInt(2, line.lineNumber());
-            statement.setString(3, cut(line.rawLine()));
-            statement.setString(4, line.reason().text());
+            statement.setInt(2, row.lineNumber());
+            statement.setString(3, row.text());
+            statement.setString(4, row.reason().text());
             statement.setObject(5, time);
+            statement.setObject(6, row.key() == null ? null : row.key().schemeCode(), Types.INTEGER);
+            statement.setObject(7, row.key() == null ? null : row.key().date(), Types.DATE);
         });
+    }
+
+    private void queryByKey(String sql, Collection<NavKey> keys, RowCallbackHandler onRow) {
+        String[] codes = keys.stream().map(key -> Integer.toString(key.schemeCode())).toArray(String[]::new);
+        String[] dates = keys.stream().map(key -> key.date().toString()).toArray(String[]::new);
+        jdbc.query(sql, statement -> {
+            setTexts(statement, 1, codes);
+            setTexts(statement, 2, dates);
+        }, onRow);
+    }
+
+    private static NavKey key(ResultSet row) throws SQLException {
+        return new NavKey(row.getInt(1), row.getObject(2, LocalDate.class));
     }
 
     private <T> int[][] batch(String sql, Collection<T> rows, ParameterizedPreparedStatementSetter<T> setter) {
@@ -145,5 +191,19 @@ final class NavTables {
 
     private static String cut(String line) {
         return line.length() <= MAX_HELD_LINE ? line : line.substring(0, MAX_HELD_LINE);
+    }
+
+    // Lines that differ only past the cut would be kept once, losing the record of the second key.
+    private static String cutKeepingKey(NavRow row) {
+        String line = row.rawLine();
+        if (line.length() <= MAX_HELD_LINE) {
+            return line;
+        }
+        String key = " [" + row.schemeCode() + " " + row.date() + "]";
+        return line.substring(0, MAX_HELD_LINE - key.length()) + key;
+    }
+
+    /** A row of nav_held; only a conflict has a key. */
+    private record Held(int lineNumber, String text, HoldReason reason, NavKey key) {
     }
 }

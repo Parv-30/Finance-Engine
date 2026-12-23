@@ -7,9 +7,12 @@ import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -17,7 +20,12 @@ import java.util.TreeMap;
  *
  * <p>A real price is a NAV above zero. A zero NAV is never stored: it is held if its scheme has a
  * real price for that date or an earlier one, and skipped otherwise. Prices count whether stored or
- * anywhere in the same file, so the order of rows makes no difference.
+ * anywhere in the same file.
+ *
+ * <p>A key with no stored NAV is blocked if the file gives it two different real prices, or if a
+ * conflict is already recorded for it. All its rows are held and nothing is stored for it.
+ *
+ * <p>The order of rows makes no difference to which prices are stored and which rows are held.
  */
 final class NavSorting {
 
@@ -26,6 +34,8 @@ final class NavSorting {
     /** Rows that agree with what will be stored; only these may describe their scheme. */
     final List<NavRow> accepted = new ArrayList<>();
     final List<HeldLine> held = new ArrayList<>();
+    /** Rows of blocked keys, held so that the conflict is recorded against the key. */
+    final List<NavRow> conflicting = new ArrayList<>();
     int skippedZero;
 
     private final Map<NavKey, BigDecimal> stored;
@@ -34,37 +44,62 @@ final class NavSorting {
         this.stored = stored;
     }
 
+    int heldCount() {
+        return held.size() + conflicting.size();
+    }
+
     /**
      * @param stored the stored NAVs for the file's keys
+     * @param recordedConflicts the file's keys that already have a recorded conflict
      * @param firstStoredPrice the earliest stored real price date of each scheme with a zero row
      */
     static NavSorting of(ParsedNavFile file, LocalDate today, Map<NavKey, BigDecimal> stored,
-            Map<Integer, LocalDate> firstStoredPrice) {
+            Set<NavKey> recordedConflicts, Map<Integer, LocalDate> firstStoredPrice) {
         NavSorting sorting = new NavSorting(stored);
         sorting.held.addAll(file.unreadable());
-        List<NavRow> zeros = new ArrayList<>();
-        // The first of the file's real prices for a key is the one that counts.
+        List<NavRow> dated = new ArrayList<>();
         for (NavRow row : file.rows()) {
             if (row.date().isAfter(today)) {
                 sorting.hold(row, HoldReason.FUTURE_DATE);
+            } else {
+                dated.add(row);
+            }
+        }
+        List<NavRow> prices = dated.stream().filter(row -> row.nav().signum() > 0).toList();
+        Set<NavKey> blocked = blocked(prices, stored.keySet(), recordedConflicts);
+        List<NavRow> zeros = new ArrayList<>();
+        for (NavRow row : dated) {
+            if (blocked.contains(NavKey.of(row))) {
+                sorting.conflicting.add(row);
             } else if (row.nav().signum() == 0) {
                 zeros.add(row);
             } else {
                 sorting.addPrice(row);
             }
         }
-        sorting.addZeros(zeros, firstStoredPrice);
+        sorting.addZeros(zeros, prices, firstStoredPrice);
         return sorting;
     }
 
+    private static Set<NavKey> blocked(List<NavRow> prices, Set<NavKey> storedKeys, Set<NavKey> recordedConflicts) {
+        Set<NavKey> blocked = new HashSet<>(recordedConflicts);
+        Map<NavKey, BigDecimal> first = new HashMap<>();
+        for (NavRow row : prices) {
+            BigDecimal other = first.putIfAbsent(NavKey.of(row), row.nav());
+            if (other != null && other.compareTo(row.nav()) != 0) {
+                blocked.add(NavKey.of(row));
+            }
+        }
+        blocked.removeAll(storedKeys);
+        return blocked;
+    }
+
+    // A key that is not stored and not blocked has one price, however often the file repeats it.
     private void addPrice(NavRow row) {
         NavKey key = NavKey.of(row);
         BigDecimal known = stored.get(key);
-        if (known == null && inserts.containsKey(key)) {
-            known = inserts.get(key).nav();
-        }
         if (known == null) {
-            inserts.put(key, row);
+            inserts.putIfAbsent(key, row);
             accepted.add(row);
         } else if (known.compareTo(row.nav()) == 0) {
             accepted.add(row);
@@ -74,9 +109,9 @@ final class NavSorting {
     }
 
     // Called once every price in the file is known.
-    private void addZeros(List<NavRow> zeros, Map<Integer, LocalDate> firstStoredPrice) {
+    private void addZeros(List<NavRow> zeros, List<NavRow> prices, Map<Integer, LocalDate> firstStoredPrice) {
         Map<Integer, LocalDate> firstPrice = new TreeMap<>(firstStoredPrice);
-        inserts.keySet().forEach(key -> firstPrice.merge(key.schemeCode(), key.date(),
+        prices.forEach(price -> firstPrice.merge(price.schemeCode(), price.date(),
                 (one, other) -> one.isBefore(other) ? one : other));
         for (NavRow row : zeros) {
             LocalDate first = firstPrice.get(row.schemeCode());

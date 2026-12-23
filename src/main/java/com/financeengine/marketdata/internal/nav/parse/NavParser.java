@@ -102,7 +102,9 @@ public final class NavParser {
             return null;
         }
         try {
-            return LocalDate.parse(text, DATE);
+            LocalDate date = LocalDate.parse(text, DATE);
+            // The database has no year 0.
+            return date.getYear() == 0 ? null : date;
         } catch (DateTimeParseException e) {
             return null;
         }
