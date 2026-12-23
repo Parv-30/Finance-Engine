@@ -10,6 +10,19 @@ spring:
     url: jdbc:postgresql://localhost:5432/finance_engine
     username: finance
     password: ${DB_PASSWORD:}
+    # Flyway takes its connections from this pool too, so these also apply to migrations.
+    hikari:
+      maximum-pool-size: 5
+      # Milliseconds.
+      connection-timeout: 5000
+      data-source-properties:
+        # The driver reads these two in seconds.
+        connectTimeout: 5
+        socketTimeout: 30
+        options: >-
+          -c statement_timeout=20s
+          -c lock_timeout=10s
+          -c idle_in_transaction_session_timeout=30s
 
 server:
   # The application is for local use only and has no TLS.

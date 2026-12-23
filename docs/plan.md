@@ -39,7 +39,7 @@ Owns: test `architecture/SchemaScan*`, `src/test/java/com/archfixture/schemascan
   `setval` with a quoted name, and in a `::regclass` cast
 - one fixture per case; own-schema forms and ordinary comments are not reported
 
-### 1.3 Trace context and database timeouts. Status: Not started
+### 1.3 Trace context and database timeouts. Status: Done
 Owns: main `platform/trace/**`, test `platform/trace/**`, test `platform/db/**`,
 `src/main/resources/application.yml`.
 

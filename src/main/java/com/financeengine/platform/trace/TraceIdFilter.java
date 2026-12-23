@@ -5,7 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -56,7 +55,7 @@ class TraceIdFilter extends OncePerRequestFilter {
         if (request.getAttribute(ATTRIBUTE) instanceof String traceId) {
             return traceId;
         }
-        String traceId = UUID.randomUUID().toString().replace("-", "");
+        String traceId = TraceContext.newId();
         request.setAttribute(ATTRIBUTE, traceId);
         return traceId;
     }
