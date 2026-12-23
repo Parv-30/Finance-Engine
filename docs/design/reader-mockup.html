@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Engine: report reader, design draft</title>
+<style>
+:root{--serif:"Source Serif 4",Georgia,"Times New Roman",serif}
+:root,:root[data-theme=light]{--head-bg:#2a2723;--bg:#f8f5ee;--soft:#f0ece2;--hover:#f3f0e8;--line:#e6e1d5;--grid:#eae5da;--border:#ccc5b6;--rule:#2a2723;--dash:#a39b8d;--ink:#2e2a24;--muted:#6a6357;--text2:#4a453d;--strip:#f0e9d6;--striptext:#54451c;--gold:#a8884c;--up:#1d6b47;--down:#9b3b2e;--link:#654e20;--primary:#2f2b25;--onprimary:#f8f5ee;color-scheme:light}
+:root[data-theme=dark]{--head-bg:#141311;--bg:#1c1b19;--soft:#252320;--hover:#21201d;--line:#343129;--grid:#2d2b26;--border:#4a453d;--rule:#6b6257;--dash:#7d746a;--ink:#e4ded3;--muted:#a39c91;--text2:#c4bdb1;--strip:#2b2416;--striptext:#e4d2a6;--gold:#c9a96a;--up:#7cc49c;--down:#e29a8c;--link:#d9bd84;--primary:#c9a96a;--onprimary:#1c160c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--link);text-underline-offset:3px;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+header{background:var(--head-bg);color:#f1ede4}
+.wrap{max-width:1040px;margin:0 auto;padding:0 32px}
+nav{display:flex;gap:28px;align-items:center;min-height:64px;flex-wrap:wrap;white-space:nowrap}
+nav b{font:400 22px var(--serif);margin-right:auto}
+nav button{background:none;border:0;border-bottom:2px solid transparent;color:#bfb8ac;font:inherit;cursor:pointer;padding:6px 0}
+nav button[aria-current]{color:#f1ede4;border-color:var(--gold)}
+nav button:disabled{opacity:.45;cursor:default}
+nav #theme{border:1px solid #4a453d;color:#f1ede4;padding:5px 12px;font-size:13px}
+.note{background:var(--soft);color:var(--muted);font-size:12px;text-align:center;padding:6px 12px}
+.strip{background:var(--strip);color:var(--striptext);font-size:13px}
+.strip .wrap{display:flex;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+main.wrap{padding:36px 32px 64px}
+h1{font:400 32px var(--serif);margin:0 0 4px}
+h2{font:400 21px var(--serif);margin:34px 0 6px}
+.lab{font-size:13px;color:var(--muted)}
+.big{font:400 56px/1.15 var(--serif)}
+.big small{font:400 16px "Segoe UI",system-ui,sans-serif;color:var(--muted)}
+.stats{display:flex;gap:48px;flex-wrap:wrap;margin-top:12px}
+.stats b{display:block;font:400 22px var(--serif)}
+.up{color:var(--up)}.down{color:var(--down)}
+.row{display:grid;gap:14px;align-items:center;width:100%;text-align:right;padding:14px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit}
+.row>*:first-child{text-align:left}
+button.row{cursor:pointer}button.row:hover{background:var(--hover)}
+.head{font-size:12px;color:var(--muted);border-bottom:1px solid var(--rule);padding:8px 0}
+.c3{grid-template-columns:minmax(0,1fr) 190px 150px}
+.more{background:var(--soft);padding:14px 20px;font-size:13px;color:var(--text2)}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--border);border-radius:10px;padding:0 9px;white-space:nowrap;color:var(--text2)}
+.tag.warn{background:var(--strip);color:var(--striptext);border-color:transparent}
+.tag.unk{border-style:dashed;color:var(--muted)}
+.q{border:1px solid var(--dash);border-radius:50%;width:17px;height:17px;font-size:11px;line-height:14px;background:none;cursor:pointer;padding:0;color:var(--muted)}
+.help{font-size:13px;background:var(--soft);color:var(--text2);padding:10px 14px;margin:8px 0;max-width:600px}
+.card{border:1px solid var(--line);padding:18px 24px;margin-top:18px}
+.warnbox{border-left:3px solid var(--gold);background:var(--strip);color:var(--striptext);padding:12px 18px;margin-top:20px;font-size:14px}
+.warnbox ul{margin:4px 0 0;padding-left:18px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:16px 0;font:400 20px var(--serif)}
+summary span{font:13px "Segoe UI",system-ui,sans-serif;color:var(--muted);margin-left:10px}
+details>div{padding:0 0 22px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:22px}
+.part b{display:block;font:400 26px var(--serif)}
+.bar{height:4px;background:var(--grid)}.bar i{display:block;height:4px;background:var(--gold)}
+.bar.unk{background:repeating-linear-gradient(90deg,var(--dash) 0 5px,transparent 5px 10px)}
+figure{margin:0}figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font-size:12px}
+svg text.v{fill:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:400;color:var(--muted);border-bottom-color:var(--rule)}
+td button{font:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+input,select,textarea{font:inherit;padding:8px 12px;border:1px solid var(--border);background:var(--bg);color:var(--ink);max-width:100%}
+label{display:block;font-size:13px;color:var(--muted)}
+label input:not([type=checkbox]):not([type=radio]),label select,label textarea{display:block;width:100%;margin-top:2px;color:var(--ink)}
+.check{display:block;color:var(--ink);font-size:14px;padding:3px 0}
+.act{font:inherit;border:1px solid var(--primary);background:none;color:var(--ink);padding:8px 18px;cursor:pointer}
+.act.fill{background:var(--primary);color:var(--onprimary)}
+.act:disabled{opacity:.4;cursor:default}
+.seg button{font:inherit;font-size:13px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;padding:2px 6px}
+.seg button[aria-pressed=true]{color:var(--ink);border-color:var(--gold)}
+[hidden]{display:none!important}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:18px}
+.page{border:1px solid var(--border);background:var(--soft);padding:12px}
+.page svg{background:#fff;border:1px solid var(--line)}.page svg text{fill:#222}
+.line{font:14px/1.6 Consolas,monospace;background:var(--strip);color:var(--striptext);padding:12px 14px;overflow-wrap:anywhere}
+.checks{list-style:none;padding:0;margin:8px 0}.checks li{display:grid;grid-template-columns:80px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.sent{white-space:pre-wrap;font:13px/1.6 Consolas,monospace;border:1px solid var(--border);background:var(--soft);padding:14px 16px;max-height:260px;overflow:auto}
+blockquote{margin:8px 0;padding:2px 0 2px 14px;border-left:3px solid var(--line);font-family:var(--serif);color:var(--text2)}
+.draft{border:1px dashed var(--dash);padding:8px 12px;font-size:13px;color:var(--muted);margin-bottom:22px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.draft select{padding:3px 8px}.draft label{display:flex;gap:6px;align-items:center}.draft label select{width:auto;display:inline-block}
+.sw{display:inline-block;width:40px;height:20px;border-radius:10px;border:1px solid var(--border);vertical-align:middle;position:relative;margin-right:8px}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dash)}
+.sw.on{border-color:var(--gold)}.sw.on:after{left:22px;background:var(--gold)}
+@media(max-width:800px){.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.wrap,main.wrap{padding-left:16px;padding-right:16px}nav{gap:16px;white-space:normal}.c3{grid-template-columns:minmax(0,1fr) 110px}.c3>:nth-child(3){display:none}.big{font-size:42px}.stats{gap:24px}}
+</style>
+</head>
+<body>
+<header><nav class="wrap">
+<b>Finance Engine</b>
+<button disabled title="Not part of this draft">Overview</button>
+<button disabled title="Not part of this draft">Funds</button>
+<button disabled title="Not part of this draft">Investments</button>
+<button data-go="reports">Companies</button>
+<button disabled title="Not part of this draft">Shortlist</button>
+<button data-go="review">Review (<span id="count">3</span>)</button>
+<button id="theme" type="button">Dark mode</button>
+</nav></header>
+<div class="note">Design draft. Every company, name, date, figure and page here is made up. Nothing is saved or sent. Not investment advice.</div>
+
+<!-- 1. SAVED REPORTS -->
+<section id="reports"><main class="wrap">
+<p class="lab">Companies &rsaquo; Demo Foods Ltd</p>
+<h1>Saved reports</h1>
+<p class="lab">The engine can read the figures out of a report you saved. It runs on this computer and sends nothing anywhere. <button class="q" data-help="hRead" aria-label="How does reading work">?</button></p>
+<div class="help" id="hRead" hidden>It reads each page twice in two different ways and checks that the sums add up. If anything is in doubt, the figures wait for you. It works on reports with real text, not on scanned pictures of pages.</div>
+<div class="draft">Draft only: <label>show the result of &ldquo;Read figures&rdquo; as <select id="outcome"><option value="held">waiting for you</option><option value="auto">accepted by the checks</option><option value="compare">compared only</option><option value="scan">nothing could be read</option><option value="busy">another reading is running</option></select></label></div>
+
+<div class="row head c3"><span>Report</span><span>Last reading</span><span></span></div>
+<div class="row c3"><span>Annual report, year to Mar 2026<br><span class="lab">demo-foods-2026.pdf &middot; 214 pages &middot; <a>Download</a></span></span><span><span class="tag unk">Not read yet</span></span><span><button class="act fill" data-toggle="readForm">Read figures</button></span></div>
+<div id="readForm" class="card" hidden>
+<div class="grid2">
+<label>Year ending<input type="date" value="2026-03-31"></label>
+<label>Which figures<select><option>Whole group (the company and the companies it owns)</option><option>The company alone</option></select></label>
+<label>Pages (optional)<input placeholder="Leave empty to let the engine find them, or e.g. 88-91"></label>
+</div>
+<p><button class="act fill" id="start">Start reading</button></p>
+<div id="readState" aria-live="polite"></div>
+</div>
+<div class="row c3"><span>Annual report, year to Mar 2025<br><span class="lab">demo-foods-2025.pdf &middot; 198 pages &middot; <a>Download</a></span></span><span><span class="tag">Accepted by you</span></span><span><a data-go="reading">See reading</a></span></div>
+<div class="row c3"><span>Results filing, year to Mar 2024<br><span class="lab">demo-foods-results-2024.pdf &middot; scanned &middot; <a>Download</a></span></span><span><span class="tag unk">Nothing read</span></span><span class="lab">Type it into a sheet</span></div>
+<p class="lab">Only one report is read at a time.</p>
+<h2>What the report may mean</h2>
+<p class="lab">Separate from reading figures, and optional.</p>
+<p><button class="act" data-go="analysis">Explanation and risk notes &rarr;</button></p>
+</main></section>
+
+<!-- 2. ONE READING -->
+<section id="reading" hidden><main class="wrap">
+<p><a data-go="review">&larr; Waiting for you</a></p>
+<h1>Demo Foods Ltd <span class="tag warn" id="rTag">Waiting for you</span></h1>
+<p class="lab">Year to 31 Mar 2026 &middot; whole group &middot; read from demo-foods-2026.pdf, pages 88&ndash;91 &middot; reader version 3</p>
+<div class="warnbox" id="rWhy"></div>
+
+<h2>The five checks</h2>
+<p class="lab">The engine accepts a result on its own only when all five pass.</p>
+<ul class="checks" id="checks"></ul>
+
+<h2>What was read</h2>
+<p class="lab">&#8377; crore unless said. Click a page number to see the printed line.</p>
+<div class="scroll"><table id="figs"></table></div>
+
+<details><summary>Lines on these pages that were not used <span>3</span></summary><div>
+<p class="lab">The engine did not recognise these. If one is a figure it should read, it can be added to its word list in a later version.</p>
+<div class="line">Page 88 &nbsp; Exceptional items &nbsp; &mdash; &nbsp; &mdash;</div>
+<div class="line" style="margin-top:4px">Page 89 &nbsp; Capital work-in-progress &nbsp; 18.20 &nbsp; 12.40</div>
+<div class="line" style="margin-top:4px">Page 89 &nbsp; Right-of-use assets &nbsp; 22.10 &nbsp; 24.00</div>
+</div></details>
+
+<div class="card held" id="decide">
+<b>Your decision</b>
+<p class="lab">Open the pages for the marked figures first. If a number is wrong or missing, do not accept: download it as a sheet, correct it and bring it back in.</p>
+<label>Your note (needed to accept)<textarea rows="2" id="why" placeholder="What did you check in the report?"></textarea></label>
+<p><button class="act" id="acc" disabled>Accept with note</button> <button class="act" data-ask="rej1">Reject</button> <button class="act">Download as sheet</button></p>
+<div class="more" id="rej1" hidden>Reject this reading? Your earlier figures stay as they are. <button class="act" data-done="Rejected. Your earlier figures are unchanged.">Yes, reject</button></div>
+</div>
+</main></section>
+
+<!-- 3. PAGE IMAGE -->
+<section id="page" hidden><main class="wrap">
+<p><a data-go="reading">&larr; Back to the reading</a></p>
+<h1 id="pName"></h1>
+<p class="lab" id="pSub"></p>
+<div class="split">
+<figure class="page"><figcaption id="pCap"></figcaption><svg id="pImg" viewBox="0 0 440 520" role="img" aria-label="Picture of the report page"></svg></figure>
+<div>
+<div class="lab">The line the engine read</div>
+<div class="line" id="pLine"></div>
+<div class="scroll"><table style="margin-top:14px" id="pVals"></table></div>
+<p id="pNote"></p>
+<p><button class="act" id="prev">&larr; Previous figure</button> <button class="act" id="next">Next figure &rarr;</button></p>
+<p class="lab">This is a picture of the page, drawn by the application. The report itself is only downloaded, never opened inside the site. <a>Download the report</a></p>
+</div></div>
+</main></section>
+
+<!-- 4. REVIEW -->
+<section id="review" hidden><main class="wrap">
+<h1>Waiting for you</h1>
+<p class="lab">Results the engine would not use without your decision. Your good figures stay as they are meanwhile.</p>
+<p class="lab"><a data-go="accuracy">How accurate is the report reader? &rarr;</a></p>
+<div class="row head c3"><span>Company</span><span>Why it waits</span><span></span></div>
+<button class="row c3" data-go="reading"><span>Demo Foods Ltd<br><span class="lab">Year to Mar 2026 &middot; whole group</span></span><span><span class="tag warn">Two readings differ</span></span><span>Look &rsaquo;</span></button>
+<button class="row c3" data-go="reading"><span>Example Paints Ltd<br><span class="lab">Year to Mar 2026 &middot; first report for this company</span></span><span><span class="tag warn">Nothing to compare with</span></span><span>Look &rsaquo;</span></button>
+<button class="row c3" data-go="reading"><span>Mock Motors Ltd<br><span class="lab">Year to Mar 2026 &middot; whole group</span></span><span><span class="tag unk">A figure is missing</span></span><span>Look &rsaquo;</span></button>
+<p class="lab">In this draft all three open the Demo Foods example. A result can move out of this list by itself when a later report confirms it.</p>
+
+<h2>Accepted by the checks</h2>
+<p class="lab">These are in use without your decision. You can still reject any of them.</p>
+<div class="card held">
+<b>Sample Tools Ltd</b> <span class="tag">Accepted by checks</span>
+<p class="lab">Year to 31 Mar 2026 &middot; accepted 24 Dec 2026 &middot; reader version 3</p>
+<details><summary style="font-size:15px">Why it was accepted</summary><div class="lab">All five checks passed. Last year&rsquo;s column matched the figures already stored; 14 numbers are inside a sum that adds up, and 3 also appear in the results filing.</div></details>
+<p><a data-go="page">See the pages</a> &nbsp; <button class="act" data-ask="rej2">Reject</button></p>
+<div class="more" id="rej2" hidden>Reject these figures? Scores stop using them and go back to the year before. <button class="act" data-done="Rejected. Scores no longer use these figures.">Yes, reject</button></div>
+</div>
+</main></section>
+
+<!-- 5. ACCURACY -->
+<section id="accuracy" hidden><main class="wrap">
+<p><a data-go="review">&larr; Waiting for you</a></p>
+<h1>How accurate is the report reader?</h1>
+<p class="lab">The engine compares what it read from the PDF with the company&rsquo;s own data file (XBRL, the computer-readable copy it files with the stock exchange). The data file is not allowed to help while being used as the answer key.</p>
+<div class="draft">Draft only: <label>show <select id="accState"><option value="off">measured, switch off</option><option value="on">switch on</option><option value="bad">a wrong figure was accepted</option><option value="new">rules changed, not measured yet</option></select></label></div>
+<p><label style="max-width:200px">Reader version<select id="ver"><option>Version 3 (current)</option><option>Version 2</option></select></label></p>
+<div id="accBody"></div>
+</main></section>
+
+<!-- 6. ANALYSIS -->
+<section id="analysis" hidden><main class="wrap">
+<p><a data-go="reports">&larr; Demo Foods Ltd</a></p>
+<h1>Explanation and risk notes</h1>
+<p class="lab">Optional help written by AI. It never reads or changes figures, never scores, and gives no advice. You see exactly what will be sent before anything leaves this computer.</p>
+<div class="draft">Draft only: <label>show <select id="aiState"><option value="on">ready</option><option value="off">switched off</option><option value="paused">paused after failures</option><option value="used">today&rsquo;s limit used up</option><option value="changed">text changed before sending</option><option value="old">figures changed since writing</option></select></label></div>
+<div id="aiBar"></div>
+
+<h2>The score in plain words</h2>
+<div class="split">
+<div>
+<div id="expl" class="card" style="margin-top:0"></div>
+<p><button class="act fill ai" data-preview="pe">Explain the score</button></p>
+</div>
+<div class="scroll"><table><tr><th>The engine&rsquo;s own figures</th><th>Mar 2025</th><th>Mar 2026</th></tr>
+<tr><td>Sales, &#8377; crore</td><td>798.6</td><td>886.4</td></tr><tr><td>Profit after tax, &#8377; crore</td><td>59.8</td><td>63.2</td></tr>
+<tr><td>Debt for every &#8377;1 of the owners&rsquo; money</td><td>0.61</td><td>0.57</td></tr><tr><td>Score out of 100</td><td>54.00</td><td>55.20</td></tr></table>
+<p class="lab">Check the words against these numbers. The engine can check that no new number was made up, but not that words such as &ldquo;rose&rdquo; or &ldquo;fell&rdquo; are right.</p></div>
+</div>
+<div class="card" id="pe" hidden></div>
+
+<h2>Risk notes from the report</h2>
+<p class="lab">Choose the pages about risks, the auditor&rsquo;s report, or possible future payments (the report calls these contingent liabilities).</p>
+<div class="grid2">
+<label>Report<select><option>Annual report, year to Mar 2026</option><option>Annual report, year to Mar 2025</option></select></label>
+<label>Pages<input value="54-57"></label>
+</div>
+<p><button class="act fill ai" data-preview="pn">Find risk notes</button></p>
+<div class="card" id="pn" hidden></div>
+<div id="notes"></div>
+<figure class="page" id="notePage" style="max-width:520px;margin-top:18px" hidden></figure>
+</main></section>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const root = document.documentElement, tb = $('#theme');
+let stored = null;
+try { stored = localStorage.getItem('fe-theme'); } catch (e) {}
+function theme(n) { root.dataset.theme = n; tb.textContent = n === 'dark' ? 'Light mode' : 'Dark mode'; }
+theme(stored || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+tb.onclick = () => { const n = root.dataset.theme === 'dark' ? 'light' : 'dark'; theme(n); try { localStorage.setItem('fe-theme', n); } catch (e) {} };
+const tag = (t, c='') => `<span class="tag ${c}">${t}</span>`;
+
+/* [plain name, this year, year before, page, printed line, state] */
+const F = [
+ ['Sales','886.40','798.60',88,'Revenue from operations  21  886.40  798.60','ok'],
+ ['Other income','9.10','8.20',88,'Other income  22  9.10  8.20','ok'],
+ ['All expenses','811.00','726.90',88,'Total expenses  811.00  726.90','ok'],
+ ['Profit before tax','84.50','79.90',88,'Profit before tax  84.50  79.90','ok'],
+ ['Tax','21.30','20.10',88,'Total tax expense  21.30  20.10','ok'],
+ ['Profit after tax','63.20','59.80',88,'Profit for the year  63.20  59.80','ok'],
+ ['Profit for each share, ₹','15.80','14.95',88,'Basic earnings per share (₹)  15.80  14.95','ok'],
+ ['Everything the company has','912.00','868.00',89,'Total assets  912.00  868.00','ok'],
+ ['Owners’ money','402.00','371.00',89,'Total equity  12  402.00  371.00','ok'],
+ ['Everything it owes','510.00','497.00',89,'Total liabilities  510.00  497.00','ok'],
+ ['Loans to repay after a year','168.00','172.00',89,'Borrowings  14  168.00  172.00','ok'],
+ ['Loans to repay within a year','60.00','56.00',89,'Borrowings  17  60.00  56.00','alone'],
+ ['Cash','74.00','66.00',89,'Cash and cash equivalents  9  74.00  66.00','differ'],
+ ['Cash from running the business',null,null,91,'','missing']
+];
+const STATE = {ok:tag('Confirmed'), alone:tag('Nothing else confirms it','warn'), differ:tag('Two readings differ','warn'), missing:tag('Not read','unk')};
+const NOTE = {ok:'Both readings agree, and a sum or another document backs it up.', alone:'Both readings agree, but no sum and no other document contains this number, so nothing else confirms it.', differ:'The first reading found 74.00 and the second found 47.00. Look at the page and decide.', missing:'The engine could not read this. It is left unknown, never zero. The score does not need it.'};
+let at = 12, auto = false;
+
+function reading() {
+  const rows = F.map(f => auto ? [f[0], f[1] || '210.00', f[2] || '188.00', f[3], f[4], 'ok'] : f);
+  $('#rTag').textContent = auto ? 'Accepted by checks' : 'Waiting for you';
+  $('#rTag').className = 'tag' + (auto ? '' : ' warn');
+  $('#rWhy').hidden = auto;
+  $('#rWhy').innerHTML = '<b>Why this waits for you</b><ul><li>The two readings give different numbers for Cash.</li><li>Nothing else confirms “Loans to repay within a year”.</li></ul>';
+  const checks = [
+    ['Every needed figure was read, the sums add up, and no line was found twice', true],
+    ['Both ways of reading the page gave the same numbers', auto],
+    ['The right year’s column was used, and last year’s column matches what is already stored', true],
+    ['Every number is inside a sum that adds up, or also appears in another document', auto],
+    ['No other document says something different', true]];
+  $('#checks').innerHTML = checks.map(c => `<li><span>${c[1] ? tag('Passed') : tag('Not met','warn')}</span><span>${c[0]}</span></li>`).join('');
+  $('#figs').innerHTML = '<tr><th>Figure</th><th>Year to Mar 2026</th><th>Year before</th><th>Page</th><th>State</th></tr>' + rows.map((f,i) =>
+    `<tr><td>${f[0]}</td><td>${f[1] || tag('Unknown','unk')}</td><td>${f[2] || tag('Unknown','unk')}</td><td><button data-fig="${i}">page ${f[3]}</button></td><td>${STATE[f[5]]}</td></tr>`).join('');
+  $('#decide').hidden = auto;
+}
+
+/* Stand-in for the PNG the server would return. */
+function page() {
+  const f = F[at], p = f[3];
+  const rows = F.filter(r => r[3] === p && r[4]).map(r => r[4].split('  '));
+  const title = p === 88 ? 'Consolidated Statement of Profit and Loss' : p === 89 ? 'Consolidated Balance Sheet' : 'Consolidated Cash Flow Statement';
+  let s = `<text x="220" y="36" text-anchor="middle" style="font:700 14px Georgia">Demo Foods Limited</text><text x="220" y="56" text-anchor="middle" style="font:13px Georgia">${title}</text><text x="420" y="82" text-anchor="end" style="font-size:11px">(₹ in crore)</text>
+  <path d="M20 90H420M20 114H420" stroke="#555"/><text x="20" y="106">Particulars</text><text x="222" y="106">Note</text><text x="345" y="106" text-anchor="end">31 Mar 2026</text><text x="420" y="106" text-anchor="end">31 Mar 2025</text>`;
+  rows.forEach((r,i) => { const y = 140 + i*30, note = r.length === 4 ? r[1] : '';
+    s += `<text x="20" y="${y}">${r[0]}</text><text x="232" y="${y}">${note}</text><text x="345" y="${y}" text-anchor="end">${r[r.length-2]}</text><text x="420" y="${y}" text-anchor="end">${r[r.length-1]}</text><path d="M20 ${y+9}H420" stroke="#ddd"/>`; });
+  if (!rows.length) s += '<text x="20" y="150">(a table the engine could not read)</text>';
+  s += `<text x="220" y="505" text-anchor="middle" style="font-size:11px">${p}</text>`;
+  $('#pImg').innerHTML = s;
+  $('#pName').textContent = f[0];
+  $('#pSub').textContent = `Demo Foods Ltd · figure ${at+1} of ${F.length}`;
+  $('#pCap').textContent = `demo-foods-2026.pdf, page ${p}`;
+  $('#pLine').textContent = f[4] || 'No line was matched.';
+  $('#pVals').innerHTML = `<tr><th></th><th>Year to Mar 2026</th><th>Year before</th></tr><tr><td>Read as, ₹ crore</td><td>${f[1]||'Unknown'}</td><td>${f[2]||'Unknown'}</td></tr>`;
+  $('#pNote').innerHTML = STATE[f[5]] + ' <span class="lab">' + NOTE[f[5]] + '</span>';
+  $('#prev').disabled = at === 0; $('#next').disabled = at === F.length-1;
+}
+$('#prev').onclick = () => { at--; page(); };
+$('#next').onclick = () => { at++; page(); };
+
+const OUT = {
+ held:'<p>' + tag('Waiting for you','warn') + ' Finished. 13 of 14 figures read; some need your eyes. <a data-go="reading">See what was read &rarr;</a></p>',
+ auto:'<p>' + tag('Accepted by checks') + ' Finished. All five checks passed. <a data-go="reading">See what was read &rarr;</a></p>',
+ compare:'<p>' + tag('Compared only') + ' You already have accepted figures for this year from a data file or a sheet, and they stay. The report matched 13 of 14; none differ.</p>',
+ scan:'<div class="warnbox"><b>Nothing was read.</b> Pages 88–91 are pictures, not text. Nothing was saved as figures. <a>Download empty sheet</a> and type them in.<br>Other reasons you may see here: no column heading names the year; the unit (crore or lakh) is missing or unclear; the report is locked, over 1,000 pages or over 80 MB.</div>',
+ busy:'<div class="warnbox">Another report is being read (Example Paints Ltd). Try again when it has finished.</div>'};
+$('#start').onclick = () => { const v = $('#outcome').value; auto = v === 'auto'; reading(); $('#readState').innerHTML = OUT[v]; };
+$('#outcome').onchange = () => $('#readState').innerHTML = '';
+
+/* name, correct, wrong, missing, real difference between the filings */
+const CO = [['Company A',39,0,1,0],['Company B',37,1,2,0],['Company C',40,0,0,0],['Company D',33,1,5,1],['Company E',36,0,3,1],['Bank F',32,1,7,0],['Bank G',31,1,7,1]];
+function accuracy() {
+  const s = $('#accState').value, old = $('#ver').selectedIndex === 1;
+  if (s === 'new' && !old) { $('#accBody').innerHTML = '<div class="warnbox"><b>Version 3 has not been measured.</b> The reading rules changed, so nothing is accepted automatically. Every result waits for you until this version is measured.</div>' + sw(false, 'Off'); return; }
+  const bad = s === 'bad', on = s === 'on' && !old;
+  let h = `<div class="lab">Wrong figures the checks accepted${old ? ' (version 2)' : ''}</div><div class="big ${bad||old?'down':''}">${bad ? 1 : old ? 2 : 0} <small>target: none</small></div>`;
+  if (bad) h += '<div class="warnbox"><b>A wrong figure got through.</b> Turn automatic acceptance off, then reject that result. Company D, Cash: read 47.00, the data file says 74.00. <a data-go="page">See the page</a></div>';
+  h += `<div class="stats"><div><div class="lab">Results accepted without you</div><b>4 of 12</b><span class="lab">33%</span></div><div><div class="lab">Figures accepted without you</div><b>96 of 280</b><span class="lab">34%</span></div><div><div class="lab">Figures read correctly</div><b>248 of 280</b><span class="lab">89%</span></div></div>
+  <p class="lab">${on ? '' : 'While the switch is off, “accepted” means “would have been accepted”. '}A clean count is not proof: no mistakes among 96 figures only suggests that fewer than about 3 in 100 are wrong, and figures from one report tend to go wrong together.</p>`;
+  h += sw(on, on ? 'On for version 3' : 'Off') + `<h2>By company</h2><p class="lab">Seven companies the rules were not written on. Three others were used to write the rules and are not counted.</p>
+  <div class="scroll"><table><tr><th>Company</th><th>Correct</th><th>Wrong</th><th>Missing</th><th>Filings really differ</th></tr>${CO.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>${c[3]}</td><td>${c[4]}</td></tr>`).join('')}<tr><td><b>All</b></td><td><b>248</b></td><td><b>4</b></td><td><b>25</b></td><td><b>3</b></td></tr></table></div>
+  <p class="lab">“Wrong” counts readings, including ones the checks held back. “Filings really differ” means the company restated or regrouped a number; these are not counted as wrong.</p>
+  <details><summary>By figure <span>the weakest first</span></summary><div class="scroll"><table><tr><th>Figure</th><th>Correct</th><th>Wrong</th><th>Missing</th></tr><tr><td>Loans not being paid back, %</td><td>0</td><td>0</td><td>2</td></tr><tr><td>Loans to repay within a year</td><td>7</td><td>2</td><td>1</td></tr><tr><td>Cash from running the business</td><td>8</td><td>1</td><td>1</td></tr><tr><td>Sales</td><td>10</td><td>0</td><td>0</td></tr></table><p class="lab">A few figures shown for the draft; the real page lists all.</p></div></details>`;
+  $('#accBody').innerHTML = h;
+}
+function sw(on, label) {
+  return `<div class="card"><b>Accept automatically</b><p><span class="sw ${on?'on':''}" role="img" aria-label="${label}"></span>${label}</p>
+  <p class="lab">This page only shows the switch. To change it, edit this line in the settings file and restart the application. Leave it empty to turn it off.</p>
+  <div class="line">finance.filings.auto-accept-reader-version=${on?'3':''}</div></div>`;
+}
+$('#accState').onchange = $('#ver').onchange = accuracy;
+
+const SENT = {
+ pe:`Company: Demo Foods Ltd
+Kind of business: General business
+Year to 31 Mar 2026 (year before in brackets), ₹ crore
+Sales 886.40 (798.60)
+Profit after tax 63.20 (59.80)
+Debt for every ₹1 of owners' money 0.57 (0.61)
+Years of today's profit in the share price 25.8
+Price for every ₹1 of owners' money 4.1
+Scores: profit strength 56, growth 52, safety 72, value for money 41, total 55.20
+Warnings: none`,
+ pn:`[page 54] Risk management. The company buys most of its edible oil from two suppliers. A disruption at either supplier could affect production for up to 6 weeks.
+[page 55] Raw material prices rose during the year and may not be passed on to customers in full.
+[page 57] Contingent liabilities: tax demands under dispute, ₹ 14.20 crore.`};
+function preview(id) {
+  const notes = id === 'pn';
+  const box = $('#' + id);
+  box.innerHTML = `<b>Check before sending</b><p class="lab">This exact text goes to NVIDIA, an outside company. It will see which company you are looking into. Your investments, shortlists and file names are never sent.</p>
+  <div class="sent">${SENT[id]}</div>
+  <p class="lab">${SENT[id].length.toLocaleString('en-IN')} of 60,000 characters${notes ? ' (shortened example)' : ''}.</p>
+  ${notes ? '<div class="warnbox">This company’s website terms: ' + tag('Forbid automated collection','warn') + ' Noted 5 Nov 2026: “no part may be copied”. You saved this report yourself and accepted the risk of sending text from it.</div>' : ''}
+  <p><button class="act fill" data-send="${id}">Send this text</button> <button class="act" data-toggle="${id}">Cancel</button></p><div aria-live="polite"></div>`;
+  box.hidden = false;
+}
+const NOTES = [['Depends on two suppliers','The company buys most of its edible oil from two suppliers.','Most of one key ingredient comes from two sellers, so trouble at either could disturb production.',54],
+ ['Tax in dispute','tax demands under dispute, ₹ 14.20 crore.','There are tax demands of ₹ 14.20 crore that the company is contesting.',57]];
+function showNotes() {
+  $('#notes').innerHTML = NOTES.map(n => `<div class="card"><b>${n[0]}</b> ${tag('Written by AI','unk')}<p>${n[2]}</p><blockquote>“${n[1]}”</blockquote><p class="lab">Words from the report, page ${n[3]}. <a data-note="${n[3]}">See the page</a></p></div>`).join('') + '<p class="lab">Written 20 Dec 2026. Up to 10 notes. The engine checked that each quote is on its page; a summary can still be slanted, so read the quote.</p>';
+}
+function ai() {
+  const s = $('#aiState').value;
+  const msg = {off:'AI help is switched off. Everything else works, and text written earlier is still shown.',
+    paused:'Paused after 5 failures in a row. Try again after 3:45 pm. Nothing else is affected.',
+    used:'Today’s limit of 100 requests is used up. Try again tomorrow.'}[s];
+  $('#aiBar').innerHTML = msg ? `<div class="warnbox">${msg}</div>` : '<p class="lab">Ready &middot; 3 of 100 requests used today</p>';
+  $$('.ai').forEach(b => b.disabled = !!msg);
+  $('#pe').hidden = $('#pn').hidden = true;
+  $('#expl').innerHTML = `${tag('Written by AI','unk')} ${s==='old' ? tag('Out of date: figures have changed','warn') : ''}<p>Demo Foods sold more than the year before and kept a slightly larger profit. It owes less for each rupee the owners have in it. The weakest part of the score is value for money, at 41: the share is on the costly side for what the company earns.</p><p class="lab">Written 20 Dec 2026. Not advice.</p>`;
+}
+$('#aiState').onchange = ai;
+
+function go(id) {
+  $$('section').forEach(s => s.hidden = s.id !== id);
+  $$('nav button[data-go]').forEach(b => b.dataset.go === (['review','reading','page','accuracy'].includes(id) ? 'review' : 'reports') ? b.setAttribute('aria-current','page') : b.removeAttribute('aria-current'));
+  if (id === 'page') page();
+  scrollTo(0,0);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.go) go(d.go);
+  else if (d.note) {
+    const n = NOTES.find(x => x[3] === +d.note), el = $('#notePage');
+    el.innerHTML = `<figcaption>demo-foods-2026.pdf, page ${n[3]} &middot; <a data-toggle="notePage">Close</a></figcaption><svg viewBox="0 0 440 150" role="img" aria-label="Picture of the report page"><text x="20" y="40" style="font:700 14px Georgia">Demo Foods Limited</text><text x="20" y="80">${n[1]}</text><text x="220" y="135" text-anchor="middle">${n[3]}</text></svg>`;
+    el.hidden = false; el.scrollIntoView();
+  }
+  else if (d.fig) { at = +d.fig; go('page'); }
+  else if (d.toggle || d.help || d.ask) { const el = document.getElementById(d.toggle || d.help || d.ask); el.hidden = !el.hidden; }
+  else if (d.preview) preview(d.preview);
+  else if (d.send) {
+    const out = t.parentElement.nextElementSibling;
+    if ($('#aiState').value === 'changed') out.innerHTML = '<div class="warnbox">The text changed after you looked at it, so nothing was sent. Open the preview again.</div>';
+    else if (d.send === 'pn') { $('#pn').hidden = true; showNotes(); }
+    else { $('#pe').hidden = true; $('#aiState').value = 'on'; ai(); }
+  }
+  else if (d.done) t.closest('.held').innerHTML = `<span class="lab">${d.done}</span>`;
+  else if (t.id === 'acc') $('#decide').innerHTML = '<span class="lab">Accepted with your note. It stays marked as accepted by you.</span>';
+});
+document.addEventListener('input', e => { if (e.target.id === 'why') $('#acc').disabled = !e.target.value.trim(); });
+reading(); accuracy(); ai(); showNotes(); go('reports');
+</script>
+</body>
+</html>

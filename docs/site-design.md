@@ -55,3 +55,9 @@ capital adequacy, assets, liabilities, consolidated, NBFC and demerger.
 
 Companies, Company, Review and Shortlist, laid out as in `docs/design/stocks-mockup.html`.
 Warnings and score show first on a company page; the rest opens on request.
+
+## Report reader pages (approved by the owner, 2026-12-24)
+
+Laid out as in `docs/design/reader-mockup.html`. Automatic acceptance is switched on in a
+settings file; the page only shows it. A reading that lacks a needed figure cannot be
+accepted: fill it in on the sheet. Lines quoted from a report keep its own words.
