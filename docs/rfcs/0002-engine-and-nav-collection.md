@@ -1,0 +1,426 @@
+# 0002: Workflow engine and fund NAV collection
+
+Status: approved
+
+## Context
+Phase 0 built the skeleton: module packages with boundary tests, six schemas, login,
+health and trace IDs. There is no engine code. RFC 0001 outlined the engine's
+contracts, states and tables. This RFC fills them in and adds the first workflow,
+which collects mutual fund NAVs.
+
+**Latest-NAV file**, checked on 2026-12-23 by downloading
+`https://www.amfiindia.com/spages/NAVAll.txt`, which redirects to
+`portal.amfiindia.com`:
+
+- about 1.5 MB of semicolon-separated text with 8 columns: `Scheme Code;ISIN Div
+  Payout/ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset
+  Value;Date`, dates as `dd-MMM-yyyy`, `-` for a missing ISIN
+- blank lines and heading lines (category, fund house) between data rows
+- 14,546 data rows, of which 8,870 were dated 22-Dec-2026; the rest are older, some
+  from 2018
+
+The file holds only the latest NAV per scheme, so it cannot supply a missed day.
+
+**Terms of use**, checked on 2026-12-23. `https://www.amfiindia.com/terms-of-use`
+permits access for personal and non-commercial use, but also says that site users
+shall not store electronically any significant portion of the site, and may not
+publish or redistribute content. It says nothing explicit about automated clients.
+`robots.txt` disallows only `/admin/`, `/login/` and `/search/`. Permission for an
+automated job that stores NAVs is therefore **not clear**. The automatic run stays
+off (`schedule-enabled`, default false) until the owner has written permission or
+picks another source, so the source is kept replaceable.
+
+**Unverified:** the history download, its format and limits; text encoding; whether
+NAV fields ever hold non-numbers.
+
+## Goals
+- A workflow collects NAVs by itself once a day, when the application is first
+  running and online that day
+- Killing the process mid-run loses nothing and stores nothing twice
+- No NAV day is lost when the laptop was off (depends on the history source)
+- The owner can list runs, see why one failed, start one and retry one
+- The carry-over items from phase 0 are closed
+
+## Non-goals
+- AI calls, AI repair, the website, alerts
+- Outbox relay and event consumers (phase 2)
+- Compensation, branching, circuit breakers, metrics server
+- Loading years of past NAVs (planned in phase 2); scheme categories and fund
+  houses; returns
+- Accepting held rows (phase 2; phase 1 only shows them)
+- Cron schedules
+- Docker, a new service, a second instance in production use
+
+## Design
+
+### Shape
+Everything runs in the one application (ADR 0010).
+
+```
+scheduler ──creates──> engine.workflow_run + first engine.step_run
+worker ──claims step──> handler (no database writes) ──> completion transaction:
+         step result + module writes + outbox + next step
+recovery ──expired lease──> step READY again, or DEAD
+```
+
+`engine` holds all of the machinery. `marketdata` publishes one workflow definition
+and owns the NAV tables. `web` exposes both through their `api` packages.
+
+### Engine contracts
+The types in RFC 0001 ("Engine registration", "Events") are adopted, except that
+`Schedule` changes (ADR 0015). It no longer holds a cron expression:
+
+```java
+/** At most one run per calendar day in this zone, started once the check passes. */
+public record Schedule(ZoneId zone, ReadinessCheck readiness) {}
+
+@FunctionalInterface
+public interface ReadinessCheck { boolean isReady(); }  // quick; false means try later
+
+/** The step could not run for an outside reason. It waits, and no attempt is used. */
+public class StepDeferredException extends RuntimeException {
+    public StepDeferredException(String reason, Duration delay);
+}
+```
+
+One interface and its records are added for reading and retrying runs:
+
+```java
+public interface EngineRuns {
+    List<WorkflowSummary> workflows();
+    List<RunSummary> runs(RunQuery query);      // newest first
+    Optional<RunDetail> run(UUID runId);
+    void retry(UUID runId);  // RunNotFoundException, RunNotFailedException
+}
+
+public record WorkflowSummary(String name, int version, Optional<ZoneId> dailyZone,
+        Optional<LocalDate> lastScheduledDate) {}
+public record RunQuery(Optional<String> workflow, Optional<RunStatus> status, int limit) {} // limit 1..200
+public record RunSummary(UUID id, String workflowName, int workflowVersion, String runKey,
+        RunStatus status, String traceId, Instant createdAt, Instant finishedAt) {}
+public record RunDetail(RunSummary run, List<StepView> steps) {}
+public record StepView(String name, int seq, StepStatus status, int attempt, Instant availableAt,
+        String lastError, String outputJson, List<AttemptView> attempts) {}
+public record AttemptView(int attempt, String workerId, Instant startedAt, Instant finishedAt,
+        String outcome, String error) {}
+```
+
+`WorkflowLauncher.start` throws `UnknownWorkflowException` for an unregistered name.
+
+### Engine tables
+`V1__engine.sql`. Times are `timestamptz`, JSON is kept as `text`, exactly as given.
+
+| Table | Columns | Keys |
+|---|---|---|
+| `workflow_run` | id uuid, workflow_name, workflow_version, run_key, status, input, trace_id, created_at, finished_at | pk id; unique (workflow_name, run_key) |
+| `step_run` | id uuid, run_id, step_name, seq, status, attempt, available_at, lease_owner, lease_token uuid, lease_expires_at, input, output, last_error, created_at, finished_at | pk id; unique (run_id, step_name); index (status, available_at) |
+| `step_attempt` | step_run_id, lease_token, attempt, worker_id, started_at, finished_at, outcome, error | pk lease_token |
+| `outbox` | id uuid, event_type, event_version, aggregate_id, payload, trace_id, occurred_at, available_at, attempts, published_at, dead_at | pk id |
+
+RFC 0001's `schedule` table is dropped: the unique run key records which days have
+run. `processed_event` is left to phase 2, with the relay that uses it. Run and step
+states are those of RFC 0001. Attempt outcomes: `SUCCEEDED`, `FAILED`, `TIMED_OUT`,
+`LEASE_EXPIRED`. Stored errors are cut to 2,000 characters. All times come from the
+injected `Clock`, not the database's `now()`.
+
+### Execution
+ADR 0008 applies. In detail:
+
+- **Claim.** One short transaction picks the oldest due `READY` step with
+  `FOR UPDATE SKIP LOCKED`, sets the lease, adds one to `attempt` and inserts the
+  attempt row.
+- **Run.** The handler runs on its own virtual thread, under the run's trace ID. The
+  worker waits up to the step timeout, then interrupts it and records `TIMED_OUT`. A
+  thread that ignores the interrupt is abandoned: it cannot write to the database.
+- **Heartbeat.** Extends the lease while the worker waits, and only while the token
+  still matches. It stops before completion.
+- **Complete.** In one transaction, first update the step where it is `RUNNING` with
+  the same token. No row means roll back and apply nothing. The update locks the row,
+  so recovery cannot take it while `writes`, the outbox insert and the next step run.
+- **Fail.** Same token check. `PermanentStepException` or no attempts left gives
+  `DEAD` and a `FAILED` run. Otherwise `READY` after
+  `min(initialBackoff * multiplier^(attempt-1), maxBackoff)`. An exception from
+  `writes` rolls back completion and is then recorded this way.
+- **Defer.** Same token check. `StepDeferredException` returns the step to `READY`
+  after its delay, gives the attempt back, removes the attempt row and keeps the
+  reason in `last_error`. The run stays `RUNNING`, however long this repeats.
+- **Recovery.** Every few seconds, `RUNNING` steps with an expired lease (again
+  `SKIP LOCKED`) go to `READY` or `DEAD`. A crash therefore uses up one attempt.
+- **Missing definition.** A step whose workflow version is not registered goes `DEAD`.
+- **Retry by the owner.** Only on a `FAILED` run: the dead step returns to `READY`
+  with `attempt` 0, the run to `RUNNING`.
+- **Shutdown.** Stop claiming, wait up to 25 seconds, interrupt the rest. Lease
+  expiry recovers them.
+
+### Scheduling
+There is no fixed time of day. A scheduled workflow runs once per calendar day, the
+first time that day that the application is running and online (ADR 0015).
+
+The scheduler ticks at startup and then every `scheduler.tick`. For each scheduled
+definition:
+
+1. `today` is the date of the injected `Clock` in the schedule's zone.
+2. If a run with `run_key` = `daily:<today>` exists, do nothing. The check is not
+   called.
+3. If `readiness.isReady()` is false, do nothing. No run, step or attempt is created,
+   so being offline is never a failure.
+4. Otherwise `WorkflowLauncher.start(name, "daily:<today>", "{}")`, which creates at
+   most one run for that key.
+
+This one rule covers startup, a connection that appears later, a date change while
+running and waking from sleep, each within one tick. Days on which the application
+never ran or was never online get no run; history catch-up covers their NAVs. A
+daily run that fails is not repeated that day; the owner can retry it. A manual run
+does not count as the day's run. Scheduled runs get a new trace ID; manual runs take
+the request's.
+
+**Online check.** `marketdata` supplies the `ReadinessCheck`: a TCP connection to
+the host and port of the source, with a 5 second timeout, sending and downloading
+nothing. It also reads as offline when that site is down.
+
+**Connection lost during a run.** When a download fails, the fetch step runs the same
+check. If it fails too, the step throws `StepDeferredException` with a 5 minute
+delay; otherwise the failure uses an attempt as usual. This applies to manual runs
+as well.
+
+### Settings
+Records annotated `@ConfigurationProperties` and `@Validated`; needs
+`spring-boot-starter-validation`. A bad value stops startup.
+
+| Property | Default | Rule |
+|---|---|---|
+| `finance.engine.scheduler.enabled` | true | |
+| `finance.engine.scheduler.tick` | 30s | positive |
+| `finance.engine.workers.enabled` | true | |
+| `finance.engine.workers.count` | 2 | 1 to 8 |
+| `finance.engine.workers.poll` | 1s | positive |
+| `finance.engine.lease.duration` | 30s | positive |
+| `finance.engine.lease.heartbeat` | 10s | at most half the duration |
+| `finance.engine.recovery-interval` | 10s | positive |
+
+Tests get `src/test/resources/config/application.yml`, which switches scheduler and
+workers off. It outranks the main file and test properties can still turn them on.
+Engine tests call one tick, one claim-and-run or one recovery pass directly.
+
+### Database timeouts
+On the datasource: pool size 5, connection wait 5s, `connectTimeout` 5s,
+`socketTimeout` 30s, `statement_timeout` 20s, `lock_timeout` 10s,
+`idle_in_transaction_session_timeout` 30s. Flyway uses the same settings.
+
+### Trace ID
+`TraceContext` gains `Optional<String> currentId()`, `String newId()` and
+`<T> T callWith(String traceId, Callable<T> block) throws Exception`.
+
+### NAV workflow
+`marketdata.nav-collection`, version 1, `aiRepairAllowed` true (public data only).
+
+| Step | Does | Output |
+|---|---|---|
+| `fetch-latest` | downloads the latest file and stores it (ADR 0013) | file sha256, path |
+| `load-latest` | parses, checks, stores NAVs and schemes | counts |
+| `fetch-history` | downloads the range worked out from coverage | file sha256, path, from, to |
+| `load-history` | parses, checks, stores, moves coverage forward | counts |
+
+The latest NAVs are stored first, so a history failure does not hold them back.
+With `history-enabled=false` the last two steps succeed and do nothing. Fetch steps
+allow 5 attempts, starting 5 minutes apart, factor 3, at most 2 hours; load steps 3
+attempts, starting 1 minute apart. Timeouts: 3 minutes per step.
+
+**Coverage and catch-up (ADR 0011).** `covered_through` is the last date for which a
+history range was loaded. The range is:
+
+```
+from = covered_through - 7 days   (first ever run: today - 7)
+to   = the earlier of today and from + 30 days
+```
+
+with "today" in Asia/Kolkata. A successful load sets `covered_through` to the later
+of its old value and `to`. After any gap, the next runs continue from where coverage
+stopped, about three weeks of backlog per run; the owner can start more runs. The
+7-day overlap picks up NAVs published late, which the latest file may overwrite
+before we see them.
+
+**History source (unverified).** Expected to be
+`https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=01-Dec-2026&todt=31-Dec-2026`
+with a different column layout. Task 1.11 confirms address, columns, date limit and
+size before any code depends on them, and this section is then updated. If no usable
+source exists, the owner decides what to do then; until then missed days stay
+missing and `covered_through` shows it.
+
+**Replaceable source.** Everything specific to the publisher (URLs, download,
+both layouts, online check) sits behind one interface in `marketdata`, which returns
+a stored file and then parsed NAV rows. Coverage, checks, storage and the workflow
+do not depend on it, so another source means a new implementation and new settings.
+
+**Download rules.** JDK `HttpClient`, following redirects but never from HTTPS to
+HTTP; 10s connect timeout; a deadline over the whole response; size cap 60 MB; only
+status 200. One request at a time, at most two per run. URLs are settings, and tests
+use a local server, never the real sites.
+
+**Checks.** The whole file is rejected (`PermanentStepException`) if the header line
+is not the expected one, if the latest file has fewer than 10,000 data rows, a
+history file none, or if more than 5 percent of data rows are held. A data row is a
+line with semicolons; blank and heading lines are skipped. A row is held if its field
+count is wrong, the scheme code is not an integer, the NAV is not a positive decimal,
+the date does not parse or is after today, or the stored NAV for that scheme and date
+differs. A held row never changes stored data (ADR 0012). Values are compared as
+numbers, so `10.5` equals `10.5000`. Both thresholds are settings.
+
+**Tables**, in `marketdata`:
+
+| Table | Columns | Keys |
+|---|---|---|
+| `nav_file` | sha256, source (`LATEST`, `HISTORY`), url, path, size_bytes, fetched_at | pk sha256 |
+| `nav_scheme` | scheme_code int, isin_growth, isin_reinvestment, name, plan, option_name, latest_nav_date | pk scheme_code |
+| `nav` | scheme_code, nav_date, nav `numeric`, file_sha256, line_number | pk (scheme_code, nav_date) |
+| `nav_held` | id, file_sha256, line_number, raw_line, reason, held_at | unique (reason, raw_line) |
+| `nav_coverage` | id (always 1), covered_through date | pk id |
+
+`nav` references `nav_scheme` and `nav_file`. Each NAV keeps its source file and
+line. Scheme details are replaced only by a row at least as new as
+`latest_nav_date`; history rows add missing schemes and never change existing ones.
+Loads write in key order, in batches of 5,000, in the completion transaction.
+
+**Event** `marketdata.nav-updated`, version 1, aggregate ID = file sha256, written
+by each load step that added rows:
+
+```json
+{"source": "LATEST", "fileSha256": "…", "fromDate": "2026-12-22",
+ "toDate": "2026-12-22", "inserted": 8870, "held": 0}
+```
+
+**Marketdata settings**, validated, under `finance.marketdata.nav`: `latest-url`,
+`history-url`, `history-enabled` (true), `schedule-enabled` (**false** until the
+owner has written permission or picks another source), `zone` (Asia/Kolkata),
+`cache-dir` (`data/nav`, ignored by Git), `max-bytes`, `min-rows`,
+`max-held-percent`, `overlap-days`, `max-range-days`.
+
+`marketdata.api` gains a read-only `NavStatus` interface with `summary()` and
+`held(int limit)`.
+
+### HTTP interface, version 1
+All need the login. Controllers are in `web` and use DTOs.
+
+| Request | Result |
+|---|---|
+| `GET /api/v1/workflows` | name, version, daily zone, last scheduled date |
+| `POST /api/v1/workflows/{name}/runs` | 202 `{"runId"}`; optional body `{"runKey"}` (`[A-Za-z0-9-]{1,64}`), so a repeat returns the same run; 404 unknown name |
+| `GET /api/v1/runs?workflow=&status=&limit=50` | run summaries |
+| `GET /api/v1/runs/{runId}` | run, steps, attempts, errors; 404 |
+| `POST /api/v1/runs/{runId}/retry` | 202; 404; 409 if not `FAILED` |
+| `GET /api/v1/marketdata/navs/summary` | `coveredThrough`, `latestNavDate`, `schemes`, `navRows`, `heldRows` |
+| `GET /api/v1/marketdata/navs/held?limit=50` | held rows with reason, file and line |
+
+The stored run key is `manual:<runKey>`, random when none is given. Errors are
+`application/problem+json`. Paths carry only workflow names and run IDs, because
+paths are logged; private values never go in a path (ADR 0014).
+
+Reading works in a browser. For the two `POST`s, `scripts/engine.ps1` asks for the
+password (it does not read `.env`), fetches the CSRF cookie with a `GET` and sends it
+back in the header.
+
+## Alternatives
+- **Separate worker process or service:** survives a web crash, but costs memory and
+  setup for one user.
+- **One step doing download and load:** fewer files, but a parse fault would repeat
+  the download and leave no saved input to replay.
+- **Raw files in the database:** one place to back up, but grows the database and
+  pushes large values through step data.
+- **History report as the only source:** one parser, but it is unverified.
+- **A third-party NAV API for gaps:** one request per scheme, thousands per gap, and
+  another party's terms. Kept as a fallback to decide on.
+- **A fixed time of day:** the laptop may be off then.
+- **Run every missed day:** does not help, since each would fetch the same file.
+- **Operating system task scheduler:** can start a program at logon, but is set up
+  outside the application and does not remember what has run.
+- **Watch network events:** platform-specific; a check on each tick is enough.
+- **Overwrite a NAV when the source changes it:** follows corrections automatically,
+  but a bad file could damage good data.
+
+## Trade-offs
+- At most `workers.count` steps run at once; enough for this load.
+- An abandoned thread can hold memory until it ends.
+- Gap-free history rests on a source not yet verified.
+- A genuine correction by the publisher waits in `nav_held`.
+- No check for implausible day-to-day jumps yet.
+- Outbox rows accumulate until phase 2.
+- The time of the daily download varies. NAVs published after it arrive with a later
+  day's history download.
+
+## Failure modes
+
+| Failure | Result |
+|---|---|
+| Process killed during a handler | lease expires, step runs again |
+| Process killed inside completion | transaction rolls back, step runs again |
+| Slow worker after losing its lease | token mismatch, nothing applied |
+| Database down | loops log, back off and resume |
+| Site down or slow | retries with backoff, then `DEAD`; the next run covers the gap |
+| Format changed or error page served | file rejected, run `FAILED`, stored data unchanged |
+| Cached file missing at load | step `DEAD`; start a new run |
+| Laptop off or asleep | today's run at next start or wake; history fills the days |
+| Offline | no run is created; it starts when the connection appears |
+| Connection lost mid-run | fetch step waits, using no attempts |
+| Scheduled and manual run overlap | inserts are idempotent; a deadlock is retried |
+| Disk full | fetch fails and retries |
+
+## Security
+- Every API path needs the login; `POST`s need the CSRF token.
+- Inputs are validated: bounded `limit` and `runKey`, parsed UUIDs and enums.
+- Downloaded text is untrusted: size-capped, parsed strictly, bound as SQL
+  parameters. File names come from the hash, never from the response.
+- No secrets or private data in step inputs, errors, events or logs.
+
+## Testing
+No test uses the real sites. Fixtures are made-up rows in the real layout.
+
+- Engine: claim by two workers, stale token, backoff and `DEAD`, timeout, heartbeat,
+  recovery, retry of a dead step, shutdown, deferral that leaves `attempt` unchanged
+- Daily scheduling, with a settable `Clock` and a fake `ReadinessCheck`, calling one
+  tick at a time:
+  - ready: one run; further ticks and a new scheduler instance (a restart) on the
+    same date add none
+  - not ready: no rows at all; ready later that day: one run
+  - the clock passes 00:00 India time (18:30 UTC): one new run
+  - several days not ready, then ready: one run, for today
+  - today's run failed: no second run
+- Online check against a local socket, open and closed; a fetch step with a failed
+  download defers when the fake says offline and uses an attempt when it says online
+- NAV: parsers and each check; loading twice; a changed value is held; coverage and
+  range arithmetic with a fixed `Clock`
+- **Kill tests.** A child JVM runs the application on the test classpath with
+  `finance.test.reset-schemas=false`, workers on and a short lease, and is destroyed
+  forcibly:
+  - engine: once while a test handler is running, once while its `writes` are inside
+    the completion transaction. The test workflow is registered only by a test main
+    class, not by component scanning
+  - NAV: once while the local server stalls a download, once while the load is
+    blocked by a table lock the parent holds
+  - after a restart: the run is `SUCCEEDED`, rows equal the fixture exactly, one
+    outbox event per load, and the interrupted step has two attempts
+
+## Rollout
+Tasks 1.1 to 1.15 in `docs/plan.md`, in order, each committed after review. New
+migrations only add tables. The schedule is switched on (in `.env`:
+`finance.marketdata.nav.schedule-enabled=true`) only once the owner has written
+permission or has picked another source whose terms allow it. Until then the
+scheduled workflow is shown by tests against local data. The phase criterion of a
+running schedule is met once a real scheduled run has succeeded.
+
+## Open questions
+Decided by the owner on 2026-12-23:
+
+- The NAV workflow runs on the first occasion each day that the application is
+  running and online, not at a fixed time.
+- Downloads are automated only if the source's terms allow it. They are not clearly
+  allowed today (see Context), so the automatic run stays off.
+- Loading past years of NAVs is planned in phase 2.
+- Phase 1 shows held values; accepting them comes in phase 2.
+- If the history download cannot be used, what to do is decided then.
+
+Still open:
+
+1. Written permission from the publisher, or another source?
+2. The terms' limit on storing content also bears on manual downloads and runs. Are
+   those acceptable while permission is unclear?
+3. Can the history download be used? Task 1.11 finds out.
