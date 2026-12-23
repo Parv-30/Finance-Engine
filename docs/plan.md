@@ -249,7 +249,7 @@ Owns: main `engine/api/**`, `engine/internal/events/**`, `engine/internal/config
 - events already in the outbox are delivered; the relay is off in tests by default
 - `WorkflowLauncher.start` called from a handler commits or rolls back with it
 
-### 2.2 Dead delivery API. Status: Not started
+### 2.2 Dead delivery API. Status: Done
 Review: light. Depends: 2.1.
 Owns: main `engine/api/**`, `engine/internal/query/**`, `web/internal/events/**`.
 
