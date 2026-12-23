@@ -214,6 +214,184 @@ permission has been obtained. The owner accepts this risk and has the schedule o
 
 - one scheduled run succeeds; a few NAVs match the publisher's site
 
+## Phase 2 tasks
+From [RFC 0003](rfcs/0003-sip-tracking-and-first-graphs.md), not yet approved. No task
+starts before approval. Paths and test rules are as for phase 1; a task that owns a
+main path owns the same test path. Every task that changes Java or SQL ends with
+`mvn verify` passing and its output shown.
+
+**Order and parallel work.**
+
+| Group | Tasks | May run together |
+|---|---|---|
+| Start | 2.1, 2.3, 2.7, 2.13 | all four |
+| Engine | 2.1, then 2.2 and 2.9 | 2.2 with 2.9 |
+| NAV data | 2.3, 2.4, 2.5, 2.6, 2.15 | never with each other (shared `marketdata` contracts and migrations) |
+| Portfolio | 2.7, 2.8, 2.11 | in this order; 2.8 needs 2.1 and 2.4 |
+| Site | 2.10, 2.12, 2.14 | never with each other (shared `web-ui`) |
+
+`application.yml`, `src/test/resources/config/application.yml`, `pom.xml`,
+`.gitignore` and test support have one task at a time. Run only one `mvn verify` or
+site build at once (test database lock, RAM). Migrations are numbered in task order.
+
+### 2.1 Event relay. Status: Not started
+Review: full. Depends: none.
+Owns: main `engine/api/**`, `engine/internal/events/**`, `engine/internal/config/**`,
+`db/migration/engine/V2__events.sql`, `application.yml`, test
+`config/application.yml`.
+
+- `event_delivery`, the `step_attempt` index, `EventPublisher` and the relay are as in
+  the RFC; duplicate consumer names stop startup
+- two consumers of one event, one failing: the other completes once; the failing one
+  backs off by a fixed `Clock` and ends `DEAD`, storing only the exception type
+- a handler's write is rolled back when it throws; two relay passes at once deliver
+  nothing twice; `publish` outside a transaction fails
+- events already in the outbox are delivered; the relay is off in tests by default
+- `WorkflowLauncher.start` called from a handler commits or rolls back with it
+
+### 2.2 Dead delivery API. Status: Not started
+Review: light. Depends: 2.1.
+Owns: main `engine/api/**`, `engine/internal/query/**`, `web/internal/events/**`.
+
+- the two dead-delivery requests behave as in the RFC, with 401, 403, 404 and limit
+  checks
+
+### 2.3 NAV read interface. Status: Not started
+Review: light. Depends: none.
+Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
+`web/internal/marketdata/**`.
+
+- `NavHistory` without `allotmentNav` and `follow`; the scheme search and NAV series
+  requests
+- search by name, code and ISIN, with `%` and `_` treated as text; limits enforced;
+  decimals are JSON strings; fund codes never in a path
+
+### 2.4 Completeness and allotment NAV. Status: Not started
+Review: full. Depends: 2.3.
+Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
+`marketdata/internal/nav/workflow/**`, `db/migration/marketdata/V3__*.sql`.
+
+- `follow`, `allotmentNav`, `full_from` and the history output's range start are as in
+  the RFC
+- tests: holiday, before `full_from`, NAV after `covered_through`, gap over the limit,
+  conflict in between, followed fund with its own `history_from`
+- `V3` against a database holding phase 1 rows keeps them and sets `full_from`
+
+### 2.5 Accept and reject held rows. Status: Not started
+Review: full. Depends: 2.1, 2.4.
+Owns: main `marketdata/api/**`, `marketdata/internal/nav/parse/**`,
+`.../nav/store/**`, `.../nav/query/**`, `web/internal/marketdata/**`,
+`db/migration/marketdata/V4__*.sql`.
+
+- accept and reject follow the RFC, with `nav_change` and `nav-corrected` in one
+  transaction; a failure leaves nothing
+- each hold reason has a test; repeats and unknown IDs give 409 and 404
+- reloading the old and new files after a correction holds nothing new
+- two decisions on one key at once store one price
+
+### 2.6 Jobs and reload. Status: Not started
+Review: full. Depends: 2.5.
+Owns: main `marketdata/api/**`, `marketdata/internal/nav/job/**`,
+`.../nav/store/**`, `.../nav/workflow/**`, `web/internal/marketdata/**`,
+`db/migration/marketdata/V5__*.sql`.
+
+- the job table, chain, reload, `history_from` update, the job events and requests are
+  as in the RFC
+- a reload of several files runs to the end; a zero skipped before is held; a newly
+  followed fund is filled; coverage does not move
+- a second unfinished job gets 409; cancel stops the chain; retrying a failed run
+  resumes it; a repeated event starts no second run
+
+### 2.7 Calculations. Status: Not started
+Review: full. Depends: none.
+Owns: main `portfolio/internal/calc/**`.
+
+- units, stamp duty, invested, value, gain and XIRR as in the RFC, `BigDecimal` only,
+  no database or Spring
+- the hand-worked example gives 22,464.00 and 8.00; the stamp duty case 79.996
+- negative return, sells, different NAV dates, month ends and each no-XIRR case
+
+### 2.8 Portfolio storage and allotment. Status: Not started
+Review: full. Depends: 2.1, 2.4, 2.7.
+Owns: main `portfolio/api/**`, `portfolio/internal/**` except `calc`,
+`db/migration/portfolio/**`, `application.yml`.
+
+- tables, SIP rows, allotment, recalculation, the three event handlers, summary and
+  history series are as in the RFC
+- tests cover repeated events, skipped rows, entered units kept, a correction, an
+  incomplete history and a sell above the units held
+- the example passes end to end from stored NAVs; no amount appears in logs, events or
+  delivery errors
+
+### 2.9 Relay kill test. Status: Not started
+Review: full. Depends: 2.1.
+Owns: test `engine/killtest/**`.
+
+- killed during a handler and before commit: after restart the effect exists once and
+  the delivery is `DONE`; passes five times; no child process left
+
+### 2.10 Site skeleton and Fund page. Status: Not started
+Review: full (security headers). Depends: 2.3; Node.js installed by the owner.
+Owns: `web-ui/**`, `.gitignore`, main `platform/security/**`.
+
+- `npm ci` and `npm run build` pass with output shown; versions locked; the build
+  output and `node_modules` are ignored by Git
+- at `http://127.0.0.1:8090/` the browser asks for the password; fund search and NAV
+  graph work; the content security policy is set and nothing loads from another host
+- a `POST` from the site passes CSRF; `mvn verify` passes without Node.js
+
+### 2.11 Portfolio API. Status: Not started
+Review: full (real data). Depends: 2.8.
+Owns: main `web/internal/portfolio/**`.
+
+- the portfolio requests behave as in the RFC, with validation, 401, 403, 404 and 409
+  tests; DTOs only; no amount in logs or problem details
+
+### 2.12 Portfolio pages. Status: Not started
+Review: light. Depends: 2.10, 2.11.
+Owns: `web-ui/**` for Home and Transactions.
+
+- totals, fund table, value against invested graph, pending rows, forms to add,
+  correct and skip; the site calculates no figure
+- the example entered through the forms (stamp duty 0) shows 22,464.00 and 8.00%,
+  checked by hand against a local database with made-up NAVs
+
+### 2.13 Backup script. Status: Not started
+Review: light. Depends: none.
+Owns: `scripts/backup.ps1`, `.gitignore` entry for `data/backup/` if not covered.
+
+- writes a dated dump, asks for the password, prints no secret; restoring into an
+  empty scratch database is shown once
+
+### 2.14 Held NAVs page. Status: Not started
+Review: light. Depends: 2.5, 2.12.
+Owns: `web-ui/**` for Held NAVs.
+
+- lists open rows; accept and reject work and show the refusal reason
+
+### 2.15 Backfill of past NAVs. Status: Blocked on the owner
+Review: full. Depends: 2.6 and the owner's decision on RFC 0003 question 1. Not part
+of the phase's acceptance.
+Owns: main `marketdata/internal/nav/job/**`, `.../nav/workflow/**`,
+`.../nav/fetch/**`, `.../nav/store/**`, `web/internal/marketdata/**`,
+`application.yml`.
+
+- before any code: the publisher's terms read again, with the date and wording
+  recorded in the RFC
+- off by default; against a local server only: ranges walk back to the target, one at
+  a time with the gap between them, only followed funds are stored, `files_from` and
+  `history_from` move as in the RFC, a reload follows
+- a kill mid-job loses and duplicates nothing; the online check asks the history host
+- one full 31-day range of made-up data loads within the step timeout, with memory and
+  time reported
+
+### 2.16 Owner acceptance. Status: Not started
+Depends: 2.9, 2.12, 2.13, 2.14.
+
+- backup taken, then one real fund entered; units compared with the statement and the
+  stamp duty and decimals settings confirmed
+- NAV and value graphs shown
+
 ## Phase 0 tasks
 Phase 0, from RFC 0001, approved. Do them in order:
 each depends on the one before, and `pom.xml` and `application.yml` have one owner
