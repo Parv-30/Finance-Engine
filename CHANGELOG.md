@@ -2,6 +2,37 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Phase 2: SIP tracking and first graphs
+
+#### Added
+
+- Event relay: outbox events reach each consumer with its own retries; dead
+  deliveries can be listed and retried
+- SIPs and transactions: monthly purchases, units from the NAV or as entered, held
+  units, invested, value, gain, XIRR and a value history
+- Accepting and rejecting held NAV rows, with every replaced price recorded
+- NAV reload and backfill jobs. **No permission for loading past NAVs has been
+  obtained**; `finance.marketdata.nav.backfill-enabled=false` switches it off
+- Fund search and NAV history requests, and the portfolio, job and dead-delivery API
+- Website: overview, fund price graph with a stale-price warning, investments and
+  held prices, in light and dark modes. Built with
+  `npm --prefix web-ui ci` and `npm --prefix web-ui run build`
+- `scripts/portfolio.ps1` to add a SIP or start a backfill (Windows PowerShell 5.1)
+- `scripts/backup.ps1` to dump the database to `data/backup/` (not encrypted)
+- Tests comparing XIRR with saved Excel answers, and a kill test of event delivery
+
+#### Changed
+
+- Outbox events are now delivered instead of accumulating
+- The held-rows list gives `id`, `resolution` and `acceptable`, undecided rows first
+- Responses carry `Content-Security-Policy: default-src 'self'`
+
+#### Not done
+
+- The first real backfill, and comparing computed units with an account statement:
+  no SIP has been entered yet
+- The owner's browser check of the portfolio and held-prices pages
+
 ### Phase 1: workflow engine and fund NAV collection
 
 #### Added

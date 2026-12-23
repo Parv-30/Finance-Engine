@@ -6,19 +6,20 @@ server listens on `127.0.0.1` only and has no TLS.
 ## Conventions
 
 - **Login:** HTTP Basic, user `owner`, password from `APP_PASSWORD`. No server
-  session. Every `/api` request without a valid login gets 401 (a `POST` without a
+  session. Every `/api` request without a valid login gets 401 (a change without a
   CSRF token is refused with 403).
-- **CSRF:** a `POST` must send back the value of the `XSRF-TOKEN` cookie in the
-  `X-XSRF-TOKEN` header. A `GET` with the login sets the cookie. Without the token
-  the answer is 403.
+- **CSRF:** a `POST`, `PUT` or `DELETE` must send back the value of the `XSRF-TOKEN`
+  cookie in the `X-XSRF-TOKEN` header. A `GET` with the login sets the cookie.
+  Without the token the answer is 403.
 - **Trace ID:** every response has `X-Trace-Id`, 32 hexadecimal characters. A value
   sent by the caller is ignored.
 - **Times** are ISO-8601 instants in UTC; **dates** are `yyyy-MM-dd`.
+- **Decimals** in portfolio bodies and NAV points are JSON strings.
 - **Errors** from these endpoints are `application/problem+json`. An unexpected
   error is a 500 with no exception message. Refusals by the login and CSRF checks
   happen earlier and do not have this format.
-- **Paths** are written to the log (without the query string), so they hold only
-  workflow names and run IDs.
+- **Paths** are written to the log (without the query string), so they hold no fund
+  code and no amount: only workflow names, consumer names and IDs.
 
 | Method and path | Purpose |
 |---|---|
@@ -27,22 +28,41 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/runs` | List runs |
 | `GET /api/v1/runs/{runId}` | One run with steps and attempts |
 | `POST /api/v1/runs/{runId}/retry` | Retry a failed run |
+| `GET /api/v1/events/dead` | Event deliveries that gave up |
+| `POST /api/v1/events/dead/{eventId}/{consumer}/retry` | Deliver one again |
+| `GET /api/v1/marketdata/schemes` | Search funds |
+| `GET /api/v1/marketdata/navs` | NAV history of a fund |
 | `GET /api/v1/marketdata/navs/summary` | What NAV data is stored |
 | `GET /api/v1/marketdata/navs/held` | Rows held for review |
+| `POST /api/v1/marketdata/navs/held/{id}/accept` | Store a held price |
+| `POST /api/v1/marketdata/navs/held/{id}/reject` | Reject a held row |
+| `GET /api/v1/marketdata/nav-jobs` | Reload and backfill jobs |
+| `POST /api/v1/marketdata/nav-jobs` | Start a job |
+| `POST /api/v1/marketdata/nav-jobs/{id}/cancel` | Cancel a job |
+| `GET`, `POST /api/v1/portfolio/sips` | List and add SIPs |
+| `PUT /api/v1/portfolio/sips/{id}` | Change a SIP |
+| `GET`, `POST /api/v1/portfolio/transactions` | List and add transactions |
+| `PUT`, `DELETE /api/v1/portfolio/transactions/{id}` | Change or delete one |
+| `GET /api/v1/portfolio/summary` | Figures per fund and in total |
+| `GET /api/v1/portfolio/history` | Invested and value by date |
+
+The website's files are served at `/` by the same application and also need the
+login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 ## Engine
 
 ### `GET /api/v1/workflows`
 
-Each workflow name once, with its latest version.
+Each workflow name once, with its latest version. There are three:
+`marketdata.nav-collection`, `marketdata.nav-backfill` and `marketdata.nav-reload`.
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
   "dailyZone": "Asia/Kolkata", "lastScheduledDate": "2026-12-23"}]
 ```
 
-`dailyZone` is null when the daily run is switched off. `lastScheduledDate` is null
-until a scheduled run exists.
+`dailyZone` is null for a workflow without a daily run, or when the daily run is
+switched off. `lastScheduledDate` is null until a scheduled run exists.
 
 ### `POST /api/v1/workflows/{name}/runs`
 
@@ -57,6 +77,9 @@ Answer: 202 with `{"runId": "..."}`. The stored key is `manual:<runKey>`, with a
 random one when none is given. Repeating a key returns the same run, whatever state
 it is in, and starts nothing new. A manual run does not count as the day's
 scheduled run.
+
+Backfill and reload are started with [NAV jobs](#nav-jobs), not here: starting them
+by name creates no job.
 
 | Status | When |
 |---|---|
@@ -102,8 +125,8 @@ The figures are an example only.
 - Step `status`: `READY` (also while waiting to retry), `RUNNING`, `SUCCEEDED` or
   `DEAD`.
 - Attempt `outcome`: `SUCCEEDED`, `FAILED`, `TIMED_OUT` or `LEASE_EXPIRED`; null
-  while running. A deferred attempt (the source was unreachable) is not listed; its
-  reason is in `lastError`.
+  while running. A deferred attempt (the source was unreachable, or a backfill is
+  waiting between requests) is not listed; its reason is in `lastError`.
 - `output` is a string holding the step's JSON; null until the step succeeds.
 
 | Step | Fields in `output` |
@@ -112,9 +135,12 @@ The figures are an example only.
 | `load-latest` | `inserted`, `held`, `skippedZero` |
 | `fetch-history` | as `fetch-latest`, plus `coversThrough`; `{}` when history is off |
 | `load-history` | `inserted`, `held`, `skippedZero` |
+| `fetch-range` (backfill) | `jobId`, `sequence`, the file's fields and `from` |
+| `load-range` (backfill), `reload-file` (reload) | `inserted`, `held`, `skippedZero` |
 
-The counts are per load, so a row repeated in a later file is counted again.
-Errors: 400 if `runId` is not a UUID, 404 if there is no such run.
+A job step whose job was cancelled returns `{}`. The counts are per load, so a row
+repeated in a later file is counted again. Errors: 400 if `runId` is not a UUID, 404
+if there is no such run.
 
 ### `POST /api/v1/runs/{runId}/retry`
 
@@ -127,7 +153,66 @@ attempts reset, and the run goes back to `RUNNING`. Earlier attempts are kept.
 | 404 | No such run |
 | 409 | The run is not `FAILED` |
 
+## Dead event deliveries
+
+### `GET /api/v1/events/dead`
+
+Deliveries that failed 5 times (the default), latest failure first. `limit` is 1 to
+200, default 50.
+
+```json
+[{"eventId": "...", "consumer": "portfolio.allot",
+  "eventType": "marketdata.nav-updated", "eventVersion": 1, "attempts": 5,
+  "lastError": "java.lang.IllegalStateException", "traceId": "4f0c...",
+  "occurredAt": "2026-12-23T04:10:09Z", "failedAt": "2026-12-23T04:17:00Z"}]
+```
+
+`lastError` is only the exception's class name. The event's payload is not returned.
+
+| Consumer | Event |
+|---|---|
+| `portfolio.allot` | `marketdata.nav-updated` |
+| `portfolio.reallot` | `marketdata.nav-corrected` |
+| `portfolio.allot-after-job` | `marketdata.nav-job-finished` |
+| `marketdata.nav-job` | `marketdata.nav-job-advanced` |
+
+### `POST /api/v1/events/dead/{eventId}/{consumer}/retry`
+
+No body. Answer: 202. The delivery becomes due again with its attempts reset.
+
+| Status | When |
+|---|---|
+| 400 | `eventId` is not a UUID, or `consumer` is not 1 to 100 letters, digits, `.`, `_` or `-` |
+| 404 | No dead delivery matches |
+
 ## Market data
+
+### `GET /api/v1/marketdata/schemes`
+
+| Parameter | Meaning |
+|---|---|
+| `q` | 2 to 100 characters: part of a name, or a whole scheme code or ISIN. Required |
+| `limit` | 1 to 50, default 20 |
+
+Exact code or ISIN matches come first, then by name. Nothing in `q` is a wildcard.
+
+```json
+[{"schemeCode": 100000, "name": "Example Fund", "plan": "Direct",
+  "option": "Growth", "isinGrowth": "INF000000000"}]
+```
+
+The values are made up. An invalid parameter gets 400.
+
+### `GET /api/v1/marketdata/navs`
+
+`scheme` (code), `from` and `to` (dates, inclusive) are all required.
+
+```json
+[{"date": "2026-12-22", "nav": "125.0000"}]
+```
+
+Oldest first. A fund with no stored price gives `[]`. 400 for a missing or
+unreadable parameter, or `from` after `to`.
 
 ### `GET /api/v1/marketdata/navs/summary`
 
@@ -142,16 +227,18 @@ report.
 
 ### `GET /api/v1/marketdata/navs/held`
 
-`limit` is 1 to 200, default 50 (400 otherwise). Newest first.
+`limit` is 1 to 200, default 50 (400 otherwise). Undecided rows come first, newest
+first within each group.
 
 ```json
-[{"reason": "differs from the stored NAV", "fileSha256": "...",
-  "lineNumber": 812, "rawLine": "...", "heldAt": "2026-12-23T04:10:09Z"}]
+[{"id": 41, "reason": "differs from the stored NAV", "fileSha256": "...",
+  "lineNumber": 812, "rawLine": "...", "heldAt": "2026-12-23T04:10:09Z",
+  "resolution": null, "acceptable": true}]
 ```
 
 `rawLine` is the line from the file, cut at 500 characters. The same line held for
-the same reason is kept once. There is no endpoint yet to accept or remove held
-rows.
+the same reason is kept once. `resolution` is null, `ACCEPTED` or `REJECTED`.
+`acceptable` says whether the row can still be accepted.
 
 | `reason` | Meaning |
 |---|---|
@@ -160,9 +247,176 @@ rows.
 | `NAV is not a decimal of zero or more` | |
 | `date does not parse` | |
 | `date is after today` | Today in Asia/Kolkata |
-| `differs from the stored NAV` | A stored NAV is never overwritten |
+| `differs from the stored NAV` | A load never overwrites a stored NAV |
 | `conflicting prices for this scheme and date` | A file gave two prices and none was stored |
 | `zero NAV after a real price` | The scheme had a price on an earlier date |
+
+### `POST .../navs/held/{id}/accept` and `.../reject`
+
+No body. Answer: 204.
+
+- **Accept** works for the reasons `differs from the stored NAV` and
+  `conflicting prices for this scheme and date`, with a price above zero. It stores
+  or replaces that price, records the old value, rejects other open conflict rows
+  for the same fund and date, and publishes `marketdata.nav-corrected`. A later load
+  of the replaced value is ignored. A rejected row may still be accepted.
+- **Reject** changes no price.
+
+| Status | When |
+|---|---|
+| 400 | `id` is not a whole number |
+| 404 | No such row |
+| 409 | The row cannot be accepted, or is already decided (the reason is in `detail`) |
+
+## NAV jobs
+
+A job is a chain of short runs. Only one job can be unfinished at a time.
+
+### `POST /api/v1/marketdata/nav-jobs`
+
+```json
+{"kind": "RELOAD"}
+```
+
+`kind` is `RELOAD` or `BACKFILL`. Answer: 202 with `{"jobId": "..."}`.
+
+- `RELOAD` loads every stored file again, oldest first, without moving coverage.
+- `BACKFILL` downloads past history back to the start date of the earliest SIP, in
+  ranges of at most 31 days, at least 2 minutes apart, stores only the funds held,
+  and then starts a reload. The request cannot choose the date.
+
+| Status | When |
+|---|---|
+| 400 | Unreadable body or no `kind` |
+| 409 | A job is unfinished; or, for a backfill, there is no SIP, backfill is switched off, or no NAV history has been collected yet |
+
+### `GET /api/v1/marketdata/nav-jobs`
+
+The newest 50 jobs.
+
+```json
+[{"jobId": "...", "kind": "BACKFILL", "status": "RUNNING", "sequence": 3,
+  "targetFrom": "2024-01-05", "cursor": "2026-10-01",
+  "createdAt": "2026-12-24T05:00:00Z"}]
+```
+
+`status` is `RUNNING`, `FINISHED` or `CANCELLED`. `sequence` is the number of the run
+the job is at. `targetFrom` and `cursor` (the start of the last range loaded) may be
+null. A job stays `RUNNING` when one of its runs fails: retry that run, or cancel
+the job.
+
+### `POST /api/v1/marketdata/nav-jobs/{id}/cancel`
+
+No body. Answer: 202. 404 if there is no such job, 409 if it is not running.
+
+## Portfolio
+
+Request bodies are strict: an unknown field, a wrong JSON type or an unreadable
+value gets 400. Amounts and units are **strings** holding a plain decimal number.
+Error details never repeat the value sent.
+
+| Value | Rule |
+|---|---|
+| Amount | Positive, below 1,000,000,000, at most 2 decimal places |
+| Units | Positive, below 1,000,000,000, at most 4 decimal places |
+| Dates | `yyyy-mm-dd`, not before 1995-01-01 (setting `earliest-date`) |
+| Trade date | Not in the future |
+| Fund | `schemeCode` must be a stored fund |
+
+### `GET`, `POST /api/v1/portfolio/sips`
+
+```json
+{"schemeCode": 100000, "amount": "1000.00", "dayOfMonth": 5,
+ "startDate": "2024-01-05", "endDate": null}
+```
+
+`endDate` is optional and not before `startDate`; `dayOfMonth` is 1 to 31 (a shorter
+month uses its last day). `POST` answers 201 with the SIP, which also has `id`. One
+purchase is created for each month that has fallen due. `GET` lists SIPs.
+
+### `PUT /api/v1/portfolio/sips/{id}`
+
+```json
+{"amount": "1500.00", "endDate": null}
+```
+
+Both fields are required, though `endDate` may be null. The change applies from
+today: purchases already due keep the old amount, and moving the end later does not
+bring back the months that had ended. Answer: 200 with the SIP. There is no
+`DELETE` for a SIP.
+
+### `GET`, `POST /api/v1/portfolio/transactions`
+
+```json
+{"schemeCode": 100000, "kind": "BUY", "tradeDate": "2024-02-01",
+ "amount": "5000", "units": "40.000"}
+```
+
+`kind` is `BUY` or `SELL`. `units` is optional for a buy and required for a sell;
+for a sell, `amount` is the money received. `POST` answers 201 with the row:
+
+```json
+{"id": "...", "sipId": null, "dueDate": null, "schemeCode": 100000,
+ "kind": "BUY", "tradeDate": "2024-02-01", "amount": "5000",
+ "status": "ALLOTTED", "units": "40.000", "unitsSource": "ENTERED",
+ "nav": null, "navDate": null}
+```
+
+`status` is `PENDING` (no certain price yet), `ALLOTTED` or `SKIPPED`.
+`unitsSource` is `ENTERED`, `NAV` or null; `nav` and `navDate` are set when it is
+`NAV`.
+
+### `PUT /api/v1/portfolio/transactions/{id}`
+
+Any of `tradeDate`, `amount`, `units` (strings) and `skipped` (true or false); a
+field left out or null is unchanged. Answer: 200 with the row. Entered units are
+never recalculated. Units worked out from a NAV are worked out again when the date
+or amount changes.
+
+### `DELETE /api/v1/portfolio/transactions/{id}`
+
+Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
+
+| Status (portfolio changes) | When |
+|---|---|
+| 400 | Invalid field or value, unknown fund, unreadable body, or an ID that is not a UUID |
+| 404 | No such SIP or transaction |
+| 409 | A sell would exceed the units held on its date; or deleting a SIP's row |
+
+### `GET /api/v1/portfolio/summary`
+
+```json
+{"funds": [{"schemeCode": 100000, "units": "180.000", "navDate": "2023-01-01",
+            "figures": {"invested": "20000.00", "withdrawn": "0.00",
+                        "value": "22464.00", "gain": "2464.00",
+                        "xirrPercent": "8.00", "shortPeriod": false,
+                        "pending": "0"}}],
+ "total": {"invested": "20000.00", "withdrawn": "0.00", "value": "22464.00",
+           "gain": "2464.00", "xirrPercent": "8.00", "shortPeriod": false,
+           "pending": "0"}}
+```
+
+The figures are the made-up hand-worked example; the number of decimals shown may
+differ.
+
+- `invested` and `withdrawn` count allotted rows; `pending` is the amount of rows
+  still without a price
+- `gain` is value plus withdrawn minus invested
+- `value`, `gain` and `xirrPercent` are null when units are held in a fund with no
+  stored price
+- `xirrPercent` is also null when there is no single rate to give (for example all
+  flows on one day, or more than one rate fits)
+- `shortPeriod` is true when the flows span less than 365 days
+
+### `GET /api/v1/portfolio/history`
+
+```json
+[{"date": "2023-01-01", "invested": "20000.00", "value": "22464.00"}]
+```
+
+One point per date on which a held fund has a NAV, each fund valued at its latest
+NAV not after that date. A date is left out when a held fund has no NAV within
+`allotment-max-days` (10) before it, so missing history gives a shorter graph.
 
 ## Actuator
 

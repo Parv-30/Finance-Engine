@@ -1,27 +1,34 @@
 # Architecture
 
-This describes the code as it stands at the end of phase 1. Anything marked
+This describes the code as it stands at the end of phase 2. Anything marked
 "planned" is not built.
 
 ## Overview
 
-One Spring Boot application (Java 21, Spring Boot 4.2.1, one Maven module) and one
-PostgreSQL 17 database. The scheduler and the workers run inside the application
-([ADR 0010](adr/0010-workers-inside-the-application.md)).
+One Spring Boot application (Java 21, Spring Boot 4.2.1, one Maven module), one
+PostgreSQL 17 database and a React site served as static files. The scheduler,
+workers and event relay run inside the application
+([ADR 0010](adr/0010-workers-inside-the-application.md),
+[ADR 0018](adr/0018-react-site-served-by-the-application.md)).
 
 ```mermaid
 flowchart LR
-  client["Browser, curl, engine.ps1"] -->|"HTTP on 127.0.0.1:8090"| web
+  client["React site, curl, scripts"] -->|"HTTP on 127.0.0.1:8090"| web
   subgraph app["Spring Boot application"]
-    web["web: trace ID, security, controllers"]
-    engine["engine: scheduler, workers, lease recovery, run queries"]
-    md["marketdata: NAV workflow, parsing, storage"]
+    web["web: trace ID, security, controllers, static files"]
+    engine["engine: scheduler, workers, lease recovery, event relay"]
+    md["marketdata: NAV workflows, parsing, storage, jobs"]
+    pf["portfolio: SIPs, transactions, allotment, figures"]
     web --> engine
     web --> md
-    engine -->|"calls step handlers"| md
+    web --> pf
+    engine -->|"step handlers, events"| md
+    engine -->|"events"| pf
+    pf -->|"NavHistory"| md
   end
   engine --> db[("PostgreSQL: finance_engine")]
   md --> db
+  pf --> db
   md -->|"HTTPS"| amfi["AMFI NAV files"]
   md --> files[("data/nav: raw files, gzip")]
 ```
@@ -30,23 +37,23 @@ flowchart LR
 
 | Module | Holds today | Planned | Schema |
 |---|---|---|---|
-| engine | Workflows, job queue, run history, outbox table, scheduler | Outbox relay, event consumers | `engine` |
-| marketdata | Mutual fund NAVs | Share prices, fund holdings | `marketdata` |
-| web | REST controllers | Site | none |
+| engine | Workflows, job queue, run history, outbox, event relay, scheduler | | `engine` |
+| marketdata | Mutual fund NAVs, held rows, reload and backfill jobs | Share prices | `marketdata` |
+| portfolio | SIPs, transactions, allotment, value and XIRR | | `portfolio` |
+| web | REST controllers; the application serves the built site | | none |
 | filings | nothing | Documents and extracted figures | `filings` |
 | research | nothing | Scores and shortlists | `research` |
-| portfolio | nothing | SIPs and holdings | `portfolio` |
 | ai | nothing | Model calls, rate limit, repair proposals | `ai` |
 
 Each module has an `api` package, the only part other modules may use, and an
-`internal` package. `web` has only `internal`. A module hands the engine a
-`WorkflowDefinition` bean, and the engine calls its handlers without depending on
-the module ([ADR 0005](adr/0005-modules-register-with-engine.md)).
+`internal` package. `web` has only `internal`. A module hands the engine
+`WorkflowDefinition` and `EventHandler` beans, and the engine calls them without
+depending on the module ([ADR 0005](adr/0005-modules-register-with-engine.md)).
 
 ### Allowed dependencies
 
 `A --> B` means code in A may use B's `api` package. These are the rules the tests
-enforce; today only `web` and `marketdata` use another module.
+enforce; today only `web`, `marketdata` and `portfolio` use another module.
 
 ```mermaid
 flowchart LR
@@ -77,8 +84,8 @@ flowchart LR
 |---|---|
 | `platform.time` | A UTC `Clock` bean |
 | `platform.db` | The list of module schemas, per-module Flyway runs, the `DB_PASSWORD` check |
-| `platform.security` | Login, access rules, CSRF, the `APP_PASSWORD` check |
-| `platform.trace` | Trace IDs for requests and runs |
+| `platform.security` | Login, access rules, CSRF, content security policy, the `APP_PASSWORD` check |
+| `platform.trace` | Trace IDs for requests, runs and events |
 
 ### How boundaries are checked
 
@@ -112,13 +119,16 @@ stop one module from reading another's schema.
 | `EngineRuns` | Lists workflows and runs, retries a failed run |
 | `Schedule`, `ReadinessCheck` | A daily run, started once the check passes |
 | `PermanentStepException`, `StepDeferredException` | Fail at once; or wait without using an attempt |
+| `EventPublisher` | Writes an event to the outbox inside the caller's transaction |
+| `EventHandler`, `Event` | A named consumer of one event type and version |
+| `DeadDeliveries` | Lists and retries deliveries that gave up |
 
 Steps run in order; there is no branching or compensation. The `aiRepairAllowed`
-flag on a definition and the `EventHandler` interface are declared, but nothing
-uses them yet.
+flag on a definition is declared but nothing uses it yet.
 
 A faulty set of definitions (no steps, duplicate names, two scheduled versions,
-invalid retry or timeout values) stops startup.
+invalid retry or timeout values) stops startup, as does a consumer name registered
+twice.
 
 ### Run and step states
 
@@ -182,10 +192,41 @@ flowchart TD
 `today` is the date in the schedule's time zone. Days on which the application never
 ran or was never online get no run.
 
-### Outbox
+### Event delivery
 
-Events are inserted into `engine.outbox` in the completion transaction. Nothing
-reads the table yet (planned for phase 2), so rows accumulate.
+Events are written to `engine.outbox` in the transaction that causes them. One relay
+thread delivers them ([ADR 0016](adr/0016-event-relay-with-delivery-per-consumer.md)).
+
+```mermaid
+sequenceDiagram
+  participant R as Relay
+  participant DB as PostgreSQL
+  participant H as Consumer
+  R->>DB: fan out: one PENDING delivery per consumer, mark the event published
+  R->>DB: lock one due delivery (SKIP LOCKED)
+  R->>H: handle, in the same transaction
+  H->>DB: the consumer's writes
+  R->>DB: mark DONE and commit
+  Note over R,DB: on an exception all of it rolls back, then an attempt is recorded
+```
+
+- A failed delivery waits 10 s, then 3 times longer each time, at most 1 hour; after
+  5 attempts it is `DEAD`, and other deliveries continue
+- Only the exception's class name is stored and logged
+- A consumer added after an event was fanned out does not receive it
+- A delivery for a consumer that is no longer registered stays waiting
+- Published events and finished deliveries are not deleted
+
+| Event, version 1 | Written by | Consumers |
+|---|---|---|
+| `marketdata.nav-updated` | A load that inserted rows | `portfolio.allot` |
+| `marketdata.nav-corrected` | Accepting a held row that changes a price | `portfolio.reallot` |
+| `marketdata.nav-job-advanced` | A backfill or reload run | `marketdata.nav-job` |
+| `marketdata.nav-job-finished` | The last run of a job | `portfolio.allot-after-job` |
+
+The portfolio consumers ignore the payload. Each one creates the SIP purchases that
+have fallen due and allots from what is stored, so a repeated or missed event is made
+up by the next.
 
 ## NAV collection
 
@@ -209,20 +250,18 @@ flowchart LR
 
 - **Source.** Everything specific to the publisher is behind the `NavSource`
   interface; `AmfiNavSource` is the only implementation.
-- **Download.** Redirects are followed but never from HTTPS to HTTP, only status 200
-  is accepted, the size is capped at 60 MB and the whole download has a 2 minute
-  deadline. The file is named by its SHA-256, compressed and moved into place
-  atomically ([ADR 0013](adr/0013-raw-downloads-kept-on-disk.md)).
-- **Offline.** The online check opens a TCP connection to the host of the latest
-  file and sends nothing. If a download fails and this check fails too, the step is
-  deferred for 5 minutes without using an attempt.
+- **Download.** Only status 200 is accepted, the size is capped at 60 MB and the
+  whole download has a 2 minute deadline. The daily run follows redirects, but never
+  from HTTPS to HTTP; a backfill follows none. The file is named by its SHA-256,
+  compressed and moved into place atomically
+  ([ADR 0013](adr/0013-raw-downloads-kept-on-disk.md)).
+- **Offline.** The online check opens a TCP connection to the source's host and
+  sends nothing. If a download fails and this check fails too, the step is deferred
+  for 5 minutes without using an attempt.
 - **Catch-up** ([ADR 0011](adr/0011-nav-catch-up-by-date-coverage.md)). The history
   range starts 7 days before `covered_through` (before today on the first run) and
   covers at most 31 days, never beyond today. A successful load moves
   `covered_through` forward. After a long gap, each run closes part of it.
-- **Events.** A load that inserted rows emits `marketdata.nav-updated`, version 1,
-  keyed by the file's SHA-256, with `source`, `fileSha256`, `fromDate`, `toDate`,
-  `inserted` and `held`.
 
 ### Checks
 
@@ -237,7 +276,9 @@ Otherwise each data row is sorted
 flowchart TD
   row["Data row"] --> readable{"Readable, and not dated in the future?"}
   readable -->|No| held["Held"]
-  readable -->|Yes| blocked{"Scheme and date blocked by conflicting prices?"}
+  readable -->|Yes| replaced{"A value the owner replaced?"}
+  replaced -->|Yes| ignored["Ignored"]
+  replaced -->|No| blocked{"Scheme and date blocked by conflicting prices?"}
   blocked -->|Yes| held
   blocked -->|No| zero{"NAV is zero?"}
   zero -->|Yes| priced{"Price on an earlier date, or for this date?"}
@@ -251,17 +292,105 @@ flowchart TD
 A key is blocked when nothing is stored for it and either a file gives it two
 different prices or a conflict was recorded before. Held reasons are listed in the
 [API reference](api.md#get-apiv1marketdatanavsheld). A zero can be skipped because
-the earlier price was not loaded yet; loading the file again would then hold it.
+the earlier price was not loaded yet; a reload then judges it again.
 
-### Tables
+### Held rows
+
+A load never overwrites a price. Only the owner's accept does
+([ADR 0017](adr/0017-owner-may-correct-a-stored-nav.md)): in one transaction it
+stores the price, adds a `nav_change` row with the old value, resolves the held rows
+and publishes `marketdata.nav-corrected`.
+
+## Reload and backfill jobs
+
+A job is a chain of runs: each run does one file or one range, and writes
+`marketdata.nav-job-advanced`, whose consumer starts the next (run key
+`job-<id>-<sequence>`). Only one job can be unfinished.
+
+```mermaid
+flowchart TD
+  start["Owner starts a backfill"] --> fetch["fetch-range: at most 31 days before what the files cover"]
+  fetch --> load["load-range: store followed funds only"]
+  load --> more{"Target date reached?"}
+  more -->|No| event["nav-job-advanced"] --> fetch
+  more -->|Yes| reload["Reload job: one stored file per run, oldest first"]
+  reload --> done["Extend the history of the funds; nav-job-finished"]
+  fetch -->|"refusal: 3xx, 4xx or 503"| cancelled["Job cancelled, run fails"]
+```
+
+- `marketdata.nav-backfill` has the steps `fetch-range` and `load-range`, with the
+  same retry settings as the daily fetch and load; `marketdata.nav-reload` has
+  `reload-file`
+- The target is the start date of the earliest SIP
+  ([ADR 0019](adr/0019-past-navs-for-followed-funds-only.md),
+  [ADR 0021](adr/0021-past-navs-downloaded-at-the-owners-risk.md)). A backfill needs
+  a range of history already loaded by the daily run
+- At least `backfill-gap` (2 minutes) passes between requests; the time is recorded
+  before each one, so a restart still waits. Below 2 minutes the application does not
+  start unless the history address is on this computer
+- The raw file is kept whole and marked, so that a reload of it also stores followed
+  funds only
+- With backfill switched off, a running backfill's next run fails; the job stays
+  unfinished until cancelled
+- A failed run stops the chain until that run is retried
+
+**History completeness.** Every fund is complete from `nav_coverage.full_from` to
+`covered_through`. A followed fund (one recorded in the portfolio) is complete from
+`followed_scheme.history_from` once a reload has set it.
+
+## Portfolio
+
+```mermaid
+flowchart LR
+  save["SIP or transaction saved"] --> refresh
+  events["NAV events"] --> refresh
+  refresh["Create due purchases, allot units"] --> rows[("portfolio.sip, portfolio.txn")]
+  refresh -->|"allotmentNav"| nav["marketdata.api NavHistory"]
+  read["summary, history"] --> rows
+  read --> nav
+```
+
+- A SIP creates one `BUY` for each month that has fallen due, on its day or the last
+  day of a shorter month. Existing rows are not recreated
+- **Units** from the statement are kept as entered. Otherwise
+  `units = (amount - stamp duty) / NAV`, rounded half up to 3 places
+  ([ADR 0020](adr/0020-stored-units-and-decimal-xirr.md))
+- **Which NAV:** the first stored NAV on or after the trade date, only if the fund's
+  history is complete from that date, the NAV is within coverage and at most 10 days
+  later, and no held row leaves a gap in between. Otherwise the row stays `PENDING`
+- Figures are worked out on each request, in `BigDecimal`. XIRR is solved by
+  bisection on a daily growth factor, and left empty when there is no single rate
+- The calculations are checked against a hand-worked example and against saved
+  Excel XIRR answers for made-up cash flows. They have not been checked against a
+  real account statement
+
+## Website
+
+React with TypeScript and the uPlot chart library, built by Vite from `web-ui/`
+into `src/main/resources/static/`. No Node.js process runs with the application.
+
+| Page | Data |
+|---|---|
+| Overview | `portfolio/summary`, `portfolio/history`, SIPs, transactions |
+| Funds | `marketdata/schemes`, `marketdata/navs` |
+| Investments | SIPs and transactions, with forms |
+| Review | `marketdata/navs/held`, accept and reject |
+
+The site formats figures and does not calculate them. It has no page for runs, jobs
+or dead deliveries.
+
+## Tables
 
 ```mermaid
 erDiagram
   workflow_run ||--|{ step_run : has
   step_run ||--o{ step_attempt : has
+  outbox ||--o{ event_delivery : "delivered as"
   nav_scheme ||--o{ nav : has
   nav_file ||--o{ nav : "source of"
   nav_file ||--o{ nav_held : "source of"
+  nav_held ||--o{ nav_change : "accepted as"
+  sip ||--o{ txn : creates
 ```
 
 | Table | Contents |
@@ -269,25 +398,34 @@ erDiagram
 | `engine.workflow_run` | Runs; unique workflow name and run key |
 | `engine.step_run` | Steps, also the job queue, with the lease |
 | `engine.step_attempt` | One row per attempt |
-| `engine.outbox` | Events not yet relayed |
+| `engine.outbox` | Events |
+| `engine.event_delivery` | One row per event and consumer |
 | `marketdata.nav_file` | Each loaded file: hash, address, path, size, time |
 | `marketdata.nav_scheme` | Scheme code, ISINs, name, plan, option |
 | `marketdata.nav` | NAV by scheme and date, with source file and line |
-| `marketdata.nav_held` | Held rows |
-| `marketdata.nav_coverage` | The date history is loaded through |
+| `marketdata.nav_held` | Held rows and the decision on each |
+| `marketdata.nav_change` | Prices the owner set, with the old value |
+| `marketdata.nav_coverage` | The dates history and stored files cover |
+| `marketdata.followed_scheme` | Funds in the portfolio and how far back each is complete |
+| `marketdata.nav_job` | Reload and backfill jobs |
+| `portfolio.sip` | SIPs |
+| `portfolio.txn` | Purchases and sales, with units and their source |
 
-NAVs are `numeric` in the database and `BigDecimal` in Java.
+NAVs, amounts and units are `numeric` in the database and `BigDecimal` in Java.
 
 ## Database
 
 At startup Flyway runs once for each of the six schemas, with scripts from
-`db/migration/<module>/` and a separate history table. Only `engine` (one script)
-and `marketdata` (two) have scripts. Data access uses Spring JDBC, not JPA
+`db/migration/<module>/` and a separate history table. `engine` has two scripts,
+`marketdata` five and `portfolio` one. Data access uses Spring JDBC, not JPA
 ([ADR 0006](adr/0006-jdbc-and-flyway-per-module.md)).
 
 Pool size 5; connection wait and connect timeout 5 s; socket timeout 30 s;
 `statement_timeout` 20 s; `lock_timeout` 10 s;
 `idle_in_transaction_session_timeout` 30 s. These also apply to migrations.
+
+`scripts/backup.ps1` writes an unencrypted `pg_dump` of the database to
+`data/backup/`.
 
 ### Test database protection
 
@@ -302,14 +440,17 @@ flowchart TD
 ```
 
 This protection is in test code; the `finance` role has access to both databases.
-In tests the scheduler and workers are off unless a test turns them on. The kill
-tests start the application in a child process, destroy it mid-run and check the
-result after a restart.
+In tests the scheduler, workers and relay are off unless a test turns them on. The
+kill tests start the application in a child process, destroy it mid-run and check
+the result after a restart. The site has its own tests (`npm test` in `web-ui/`);
+`mvn verify` does not build or test it.
 
-## HTTP interface
+## HTTP interface and security
 
 See the [API reference](api.md). The login is a single in-memory user with a BCrypt
-hash. Only the health endpoints are open.
+hash. Only the health endpoints are open. The content security policy is
+`default-src 'self'`. Portfolio values are kept out of paths, events and logs, and
+nothing is sent to an AI model (there are no AI calls).
 
 ## Settings
 
@@ -326,8 +467,13 @@ startup.
 | `finance.engine.lease.duration` | `30s` |
 | `finance.engine.lease.heartbeat` | `10s` (at most half the duration) |
 | `finance.engine.recovery-interval` | `10s` |
+| `finance.engine.relay.enabled` | `true` |
+| `finance.engine.relay.poll` | `1s` |
+| `finance.engine.relay.max-attempts` | `5` |
 | `finance.marketdata.nav.schedule-enabled` | `true` |
 | `finance.marketdata.nav.history-enabled` | `true` |
+| `finance.marketdata.nav.backfill-enabled` | `true` |
+| `finance.marketdata.nav.backfill-gap` | `2m` |
 | `finance.marketdata.nav.latest-url` | the AMFI latest-NAV file |
 | `finance.marketdata.nav.history-url` | the AMFI history report |
 | `finance.marketdata.nav.zone` | `Asia/Kolkata` |
@@ -337,24 +483,34 @@ startup.
 | `finance.marketdata.nav.max-held-percent` | `5` |
 | `finance.marketdata.nav.overlap-days` | `7` |
 | `finance.marketdata.nav.max-range-days` | `31` (at most 31, more than overlap plus 1) |
+| `finance.portfolio.stamp-duty-percent` | `0.005` (unconfirmed) |
+| `finance.portfolio.stamp-duty-from` | `2020-07-01` (unconfirmed) |
+| `finance.portfolio.unit-decimals` | `3` (unconfirmed) |
+| `finance.portfolio.allotment-max-days` | `10` |
+| `finance.portfolio.zone` | `Asia/Kolkata` |
+| `finance.portfolio.earliest-date` | `1995-01-01` |
 
 ## Logging and shutdown
 
 - Each request is logged with its method, path and status, never the query string or
   body
-- Log lines for a request or a step carry its trace ID. A manual run takes the
-  request's ID; a scheduled run gets a new one
+- Log lines for a request, a step or an event delivery carry its trace ID. A manual
+  run takes the request's ID; a scheduled run gets a new one
 - Logs are plain text by default. Boot's JSON format can be selected with
   `logging.structured.format.console=ecs`
 - Shutdown is graceful, with a limit of 30 seconds
 
 ## Known limitations
 
-- Held rows can be read but not accepted or removed
+- No real backfill has been run, and computed units have not been compared with a
+  statement
+- A SIP cannot be deleted, and its fund, day and start date cannot be changed
+- The history download's maximum range is not confirmed, and neither catch-up nor
+  backfill has been tried at the full 31 days against the publisher
 - There is no check for implausible day-to-day changes in a NAV
-- The history download's maximum range is not confirmed, and catch-up has not been
-  tried at the full 31 days against the publisher
+- Dividend payouts, fund switches, tax and statement import are not handled
 - More than a few workers can run short of database connections (pool size 5);
   keep the default count of 2
 - A download killed part way can leave a `download-*.part` file in the cache folder
+- Backups are manual and not encrypted
 - There are no circuit breakers or metrics beyond Actuator's defaults
