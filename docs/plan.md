@@ -12,7 +12,8 @@ and the owner's approval.
 | 4 | AI filing reader | Accuracy measured against XBRL; every figure links to its page | Not started |
 | 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Not started |
 
-Phase 2 also plans loading past years of NAVs and accepting held NAV rows.
+Phase 2 also plans loading past years of NAVs (then reloading the stored files, so
+that zero NAVs are judged again) and accepting held NAV rows.
 
 ## Current tasks
 Phase 1, from [RFC 0002](rfcs/0002-engine-and-nav-collection.md), approved. Do them
@@ -135,8 +136,19 @@ paths, `src/main/resources/db/migration/marketdata/**`.
 
 - both layouts parse, with CRLF and with LF line ends; every whole-file and row check
   has a test
-- zero NAVs are held; an ISIN field that is not ISIN-shaped is stored as missing
-- loading the same file twice changes nothing; a differing value is held and the
+- an ISIN field that is not ISIN-shaped is stored as missing
+- a zero NAV for a scheme with no real price dated earlier, stored or in the same
+  file, is skipped: no `nav` or `nav_held` row, and `skippedZero` counts it
+- a zero NAV for a scheme with an earlier-dated real price is held, whether that
+  price is already stored or appears before or after it in the same file; a zero for
+  a date with a stored real price is held and the price kept
+- a zero loaded before an earlier-dated price is skipped; loading the same file again
+  after that price is stored holds it
+- a real price dated later than the zero does not cause it to be held
+- skipped rows do not count towards the held-percentage limit
+- each load returns its `inserted`, `held` and `skippedZero` counts
+- loading the same file twice with no other load between changes nothing; a differing
+  value is held and the
   stored one is kept; money values are `BigDecimal`
 - every NAV has its file hash and line number
 
@@ -158,6 +170,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
 `src/main/resources/application.yml`.
 
 - the four-step workflow, coverage arithmetic and event are as in the RFC
+- the load steps' outputs carry the three load counts, visible in the run's detail
 - the schedule flag defaults to true (owner's accepted risk, RFC 0002); against a
   local server the day's run starts, and with the flag false none does
 - tests never reach the publisher: the scheduler stays off or the source points to a

@@ -223,7 +223,7 @@ On the datasource: pool size 5, connection wait 5s, `connectTimeout` 5s,
 | Step | Does | Output |
 |---|---|---|
 | `fetch-latest` | downloads the latest file and stores it (ADR 0013) | file sha256, path |
-| `load-latest` | parses, checks, stores NAVs and schemes | counts |
+| `load-latest` | parses, checks, stores NAVs and schemes | counts (see "Load counts") |
 | `fetch-history` | downloads the range worked out from coverage | file sha256, path, from, to |
 | `load-history` | parses, checks, stores, moves coverage forward | counts |
 
@@ -266,9 +266,8 @@ were not tried; the workflow never asks for a future date.
 
 **Parsing.** Both layouts accept CRLF and LF line ends. Each has its own exact header
 line. An ISIN field that does not have the shape of an ISIN (empty, `-` or other
-text) is stored as missing and does not hold the row. Zero NAVs are held by the
-positive-decimal rule below; expect about 100 held rows per business day from the
-history download.
+text) is stored as missing and does not hold the row. Zero NAVs have their own rule
+(see "Zero NAVs").
 
 **Replaceable source.** Everything specific to the publisher (URLs, download,
 both layouts, online check) sits behind one interface in `marketdata`, which returns
@@ -284,10 +283,33 @@ use a local server, never the real sites.
 is not the expected one, if the latest file has fewer than 10,000 data rows, a
 history file none, or if more than 5 percent of data rows are held. A data row is a
 line with semicolons; blank and heading lines are skipped. A row is held if its field
-count is wrong, the scheme code is not an integer, the NAV is not a positive decimal,
+count is wrong, the scheme code is not an integer, the NAV is not a decimal of zero
+or more (zero is covered under "Zero NAVs"),
 the date does not parse or is after today, or the stored NAV for that scheme and date
 differs. A held row never changes stored data (ADR 0012). Values are compared as
 numbers, so `10.5` equals `10.5000`. Both thresholds are settings.
+
+**Zero NAVs** (decided by the owner). This applies to a row that passes the other
+checks and whose NAV equals zero (`0`, `0.0000`). A *real price* is a NAV above zero.
+"Earlier" means an earlier **NAV date**, never earlier in a file or loaded earlier.
+
+| The scheme, for a zero row dated `d` | Result |
+|---|---|
+| has a real price dated before `d`, stored or anywhere in the same file | held for review |
+| has a stored real price for `d` itself (the stored NAV differs) | held for review |
+| otherwise | skipped and counted: no held row, nothing else changes |
+
+Skipped rows do not count towards the 5 percent limit. The order of rows within a
+file makes no difference. Across files, a zero can be skipped because the earlier
+price had not been loaded yet. It is not lost: the raw file is kept, and loading it
+again holds the row. The 7-day overlap and the daily latest file repeat this for
+recent rows by themselves; phase 2, which loads past NAVs, must reload the stored
+files afterwards.
+
+**Load counts.** Each load step's output is `{"inserted", "held", "skippedZero"}`.
+The handler works these out by reading stored data; `writes` applies the changes.
+The output is saved in `step_run.output` and shown by `GET /api/v1/runs/{runId}`.
+Counts are per load, so a row repeated by the overlap is counted again.
 
 **Tables**, in `marketdata`:
 
@@ -329,7 +351,7 @@ All need the login. Controllers are in `web` and use DTOs.
 | `GET /api/v1/workflows` | name, version, daily zone, last scheduled date |
 | `POST /api/v1/workflows/{name}/runs` | 202 `{"runId"}`; optional body `{"runKey"}` (`[A-Za-z0-9-]{1,64}`), so a repeat returns the same run; 404 unknown name |
 | `GET /api/v1/runs?workflow=&status=&limit=50` | run summaries |
-| `GET /api/v1/runs/{runId}` | run, steps, attempts, errors; 404 |
+| `GET /api/v1/runs/{runId}` | run, steps with their outputs, attempts, errors; 404 |
 | `POST /api/v1/runs/{runId}/retry` | 202; 404; 409 if not `FAILED` |
 | `GET /api/v1/marketdata/navs/summary` | `coveredThrough`, `latestNavDate`, `schemes`, `navRows`, `heldRows` |
 | `GET /api/v1/marketdata/navs/held?limit=50` | held rows with reason, file and line |
