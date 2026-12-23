@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: finance-engine
+
+server:
+  # The application is for local use only and has no TLS.
+  address: 127.0.0.1

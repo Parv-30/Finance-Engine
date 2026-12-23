@@ -23,7 +23,7 @@ fills `.env` with `DB_PASSWORD` and `APP_PASSWORD`.
 Java paths below are under `src/main/java/com/financeengine/` (main) or
 `src/test/java/com/financeengine/` (test).
 
-### 0.1 Maven build and entry point. Status: In progress
+### 0.1 Maven build and entry point. Status: Done
 Owns: `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/**`, `.gitattributes`,
 main `FinanceEngineApplication.java`, main `platform/time/**`,
 test `platform/time/**`, `src/main/resources/application.yml`.
