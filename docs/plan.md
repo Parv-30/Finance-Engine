@@ -152,7 +152,7 @@ paths, `src/main/resources/db/migration/marketdata/**`.
   stored one is kept; money values are `BigDecimal`
 - every NAV has its file hash and line number
 
-### 1.12b Hold conflicting prices. Status: Not started
+### 1.12b Hold conflicting prices. Status: Done
 To be done before 1.14. Owns: main `marketdata/internal/nav/store/**` and
 `.../nav/parse/**`, the same test paths, and
 `src/main/resources/db/migration/marketdata/**`. Rule: RFC 0002, "Conflicting
