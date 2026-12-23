@@ -420,7 +420,7 @@ Owns: new test files for `portfolio/internal/calc`.
 - a few hundred generated cases agree with Excel's XIRR within a stated tolerance;
   the reference values are saved, so the test runs without Excel
 
-### 2.18 Stale price warning. Status: Not started
+### 2.18 Stale price warning. Status: Done
 Review: light. Depends: 2.10.
 Owns: `web-ui/**` for the fund card.
 
