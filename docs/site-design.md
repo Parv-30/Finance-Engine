@@ -26,8 +26,10 @@ when nothing does.
 
 ## Look
 - Warm charcoal family in both modes, one champagne gold accent, thin rules, much
-  space. Light: ivory page (#fbf9f4), charcoal header and text. Dark: warm
-  near-black page (#131211), ivory text
+  space (final, owner's choice):
+  - Light, "ivory": page #f8f5ee, header #2a2723, text #2e2a24
+  - Dark, "charcoal": page #1c1b19, header #141311, text #e4ded3
+  - Neither mode uses pure black or pure white; the mock-up holds the full set
 - Serif for the large figures and headings, sans-serif elsewhere, tabular figures
 - Green and red only for gain and loss
 - Links use the gold-brown accent, never the browser's default blue
