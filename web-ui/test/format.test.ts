@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeFund, formatDate, formatNav, formatTick } from '../src/format.ts';
+import { describeFund, formatDate, formatNav, formatTick, staleNote } from '../src/format.ts';
 
 test('a price keeps every digit and gets Indian digit grouping', () => {
   assert.equal(formatNav('51.8113'), '₹ 51.8113');
@@ -29,4 +29,28 @@ test('a fund is described by what is known of it', () => {
   const fund = { schemeCode: 7, name: 'n', plan: 'Direct', option: null, isinGrowth: null };
 
   assert.equal(describeFund(fund), 'Direct \u00b7 Code 7');
+});
+
+// Local time, as the browser's calendar is what the reader sees.
+const on = (day: number, hour = 12) => new Date(2026, 11, day, hour);
+
+test('a price up to five days old is not stale, so a long weekend passes', () => {
+  // Priced on Thursday the 17th; Friday and Monday are holidays; read on Tuesday the 22nd.
+  for (const day of [17, 18, 20, 21, 22]) {
+    assert.equal(staleNote('2026-12-17', on(day)), null, `on the ${day}th`);
+  }
+});
+
+test('a price more than five days old is said to be stale, with its age', () => {
+  assert.equal(staleNote('2026-12-17', on(23)), 'Out of date: this price is 6 days old.');
+  assert.equal(staleNote('2025-12-23', on(23)), 'Out of date: this price is 365 days old.');
+});
+
+test('the age counts calendar days, whatever the time of day', () => {
+  assert.equal(staleNote('2026-12-17', on(22, 23)), null);
+  assert.equal(staleNote('2026-12-17', on(23, 0)), 'Out of date: this price is 6 days old.');
+});
+
+test('a price dated after today is not called stale', () => {
+  assert.equal(staleNote('2026-12-24', on(23)), null);
 });

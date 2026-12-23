@@ -2,6 +2,8 @@ import type { Scheme } from './api.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY = 86_400;
+// A weekend with a market holiday on each side leaves the latest price this old until the next one is published.
+const STALE_AFTER_DAYS = 5;
 
 /** Works on the text of the price, so that no digit of it is ever rounded. */
 export function formatNav(nav: string): string {
@@ -17,6 +19,13 @@ export function formatNav(nav: string): string {
 export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+/** A warning for a price that is older than weekends and holidays explain, or null. */
+export function staleNote(isoDate: string, now: Date): string | null {
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = (today - Date.parse(isoDate)) / (DAY * 1000);
+  return days > STALE_AFTER_DAYS ? `Out of date: this price is ${days} days old.` : null;
 }
 
 /** A label of the time axis, no finer than the step between labels. */

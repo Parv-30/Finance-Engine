@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { navSeries, type NavPoint, type Scheme } from './api.ts';
-import { describeFund, formatDate, formatNav } from './format.ts';
+import { describeFund, formatDate, formatNav, staleNote } from './format.ts';
 import { PriceChart } from './PriceChart.tsx';
 import { useLoad } from './useLoad.ts';
 
@@ -28,6 +28,7 @@ function Prices({ points, theme }: { points: NavPoint[]; theme: string }) {
   if (!latest) {
     return <p>No prices are stored for this fund yet.</p>;
   }
+  const stale = staleNote(latest.date, new Date());
   return (
     <>
       <div className="big">{formatNav(latest.nav)}</div>
@@ -36,6 +37,7 @@ function Prices({ points, theme }: { points: NavPoint[]; theme: string }) {
         <button type="button" className="q" aria-label="What is NAV" aria-expanded={help} onClick={() => setHelp(!help)}>
           ?
         </button>
+        {stale && <span className="stale">{stale}</span>}
       </p>
       {help && <p className="help">NAV (net asset value) is the price of one unit of the fund on that day.</p>}
       <PriceChart points={points} theme={theme} />
