@@ -41,6 +41,11 @@ final class ChosenFigures {
         return Optional.ofNullable(latest).map(AnnualFigures::periodEnd);
     }
 
+    /** Of Y. */
+    Optional<LocalDate> publishedOn() {
+        return Optional.ofNullable(latest).flatMap(AnnualFigures::publishedOn);
+    }
+
     BigDecimal y(FigureItem item) {
         return yearsBefore(0, item);
     }

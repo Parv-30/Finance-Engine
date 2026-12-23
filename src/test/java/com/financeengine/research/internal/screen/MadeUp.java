@@ -69,7 +69,7 @@ final class MadeUp {
         CompanyFacts.Facts facts() {
             List<CompanyFacts.StatementFigures> statements = new ArrayList<>();
             years.forEach((end, values) -> statements.add(new CompanyFacts.StatementFigures(
-                    ids.get(end), knownFrom.get(end), new AnnualFigures(end, values))));
+                    ids.get(end), knownFrom.get(end), new AnnualFigures(end, Optional.empty(), values))));
             Optional<MarketPrice> price = Optional.ofNullable(close).map(value -> new MarketPrice(
                     priceDate, new BigDecimal(value), from -> Optional.of(BigDecimal.ONE)));
             return new CompanyFacts.Facts(List.of(), statements, price, held, false);

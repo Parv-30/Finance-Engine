@@ -35,6 +35,8 @@ class CompanyScoringTest {
         String close;
         LocalDate priceDate = AS_OF;
         String factor = "1";
+        LocalDate publishedOn;
+        final Map<LocalDate, BigDecimal> actions = new java.util.TreeMap<>();
         boolean held;
         boolean missingAction;
         LocalDate asOf = AS_OF;
@@ -55,14 +57,36 @@ class CompanyScoringTest {
 
         List<AnnualFigures> figures() {
             List<AnnualFigures> list = new ArrayList<>();
-            years.forEach((end, values) -> list.add(new AnnualFigures(end, values)));
+            years.forEach((end, values) -> list.add(new AnnualFigures(end,
+                    Optional.ofNullable(publishedOn), values)));
             return list;
         }
 
         Optional<MarketPrice> price() {
             return Optional.ofNullable(close).map(value -> new MarketPrice(priceDate,
                     new BigDecimal(value),
-                    from -> Optional.ofNullable(factor).map(BigDecimal::new)));
+                    from -> Optional.ofNullable(factor)
+                            .map(value0 -> new BigDecimal(value0).multiply(actionsSince(from)))));
+        }
+
+        /** As {@link MarketPrice} asks: an action after the price date is taken back out. */
+        private BigDecimal actionsSince(LocalDate from) {
+            BigDecimal product = BigDecimal.ONE;
+            for (var action : actions.entrySet()) {
+                LocalDate exDate = action.getKey();
+                if (exDate.isAfter(from) && !exDate.isAfter(priceDate)) {
+                    product = product.multiply(action.getValue());
+                } else if (exDate.isAfter(priceDate) && !exDate.isAfter(from)) {
+                    product = product.divide(action.getValue());
+                }
+            }
+            return product;
+        }
+
+        /** One new share for each held. */
+        Case bonus(String exDate) {
+            actions.put(LocalDate.parse(exDate), new BigDecimal("0.5"));
+            return this;
         }
 
         ScoreResult score() {
@@ -185,7 +209,7 @@ class CompanyScoringTest {
     @Test
     void consolidatedIsUsedWheneverThereIsOneAndNeverMixedWithStandalone() {
         Case c = general();
-        var consolidated = List.of(new AnnualFigures(Y1, Map.of(REVENUE, BigDecimal.TEN)));
+        var consolidated = List.of(new AnnualFigures(Y1, Optional.empty(), Map.of(REVENUE, BigDecimal.TEN)));
 
         ScoreResult result = CompanyScoring.score(CARD, LIMITS, new ScoringInput(c.kind,
                 consolidated, c.figures(), c.price(), false, false, AS_OF));
@@ -410,21 +434,95 @@ class CompanyScoringTest {
     }
 
     @Test
-    void perShareValuesAreAdjustedFromThePeriodEndToThePriceDate() {
+    void earningsAreAdjustedFromPublicationAndShareCountsFromThePeriodEnd() {
         Case c = general();
         c.close = "172.80";
+        c.publishedOn = LocalDate.of(2026, 5, 20);
         List<LocalDate> asked = new ArrayList<>();
         var price = new MarketPrice(AS_OF, new BigDecimal(c.close), from -> {
             asked.add(from);
-            return Optional.of(new BigDecimal("0.5"));
+            return Optional.of(new BigDecimal(from.equals(Y) ? "0.5" : "1"));
         });
 
         ScoreResult result = CompanyScoring.score(CARD, LIMITS, new ScoringInput(c.kind,
                 List.of(), c.figures(), Optional.of(price), false, false, AS_OF));
 
-        assertThat(asked).containsOnly(Y);
+        assertThat(asked).contains(Y, c.publishedOn);
+        assertMetric(result, PRICE_TO_EARNINGS, "10", "93.75");
+        assertMetric(result, PRICE_TO_BOOK, "3.84", "45");
+    }
+
+    @Test
+    void aBonusBeforePublicationIsAlreadyInTheReportedEarnings() {
+        Case c = general().set(Y, EPS_BASIC, "8.64").bonus("2026-04-15");
+        c.publishedOn = LocalDate.of(2026, 5, 20);
+        c.close = "172.80";
+
+        ScoreResult result = c.score();
+
+        assertMetric(result, PRICE_TO_EARNINGS, "20", "62.5");
+        // the share count is still the one at the period end
+        assertMetric(result, PRICE_TO_BOOK, "3.84", "45");
+    }
+
+    @Test
+    void aBonusAfterPublicationAdjustsBoth() {
+        Case c = general().bonus("2026-06-01");
+        c.publishedOn = LocalDate.of(2026, 5, 20);
+        c.close = "172.80";
+
+        ScoreResult result = c.score();
+
         assertMetric(result, PRICE_TO_EARNINGS, "20", "62.5");
         assertMetric(result, PRICE_TO_BOOK, "3.84", "45");
+    }
+
+    @Test
+    void aBonusBetweenThePriceAndALaterPublicationIsTakenOutOfTheEarnings() {
+        Case c = general().set(Y, EPS_BASIC, "8.64").bonus("2026-07-02");
+        c.publishedOn = LocalDate.of(2026, 7, 5);
+        c.asOf = LocalDate.of(2026, 7, 6);
+
+        assertMetric(c.score(), PRICE_TO_EARNINGS, "20", "62.5");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-04-01", "2026-09-30"})
+    void withoutAPublicationDateABonusInTheSixMonthsAfterThePeriodEndHidesEarnings(
+            String exDate) {
+        Case c = general().bonus(exDate);
+        c.asOf = LocalDate.of(2026, 12, 1);
+        c.priceDate = c.asOf;
+        c.close = "172.80";
+
+        ScoreResult result = c.score();
+
+        assertUnknown(result, PRICE_TO_EARNINGS);
+        assertMetric(result, PRICE_TO_BOOK, "3.84", "45");
+    }
+
+    @Test
+    void withoutAPublicationDateABonusLaterThanSixMonthsAdjustsEarnings() {
+        Case c = general().bonus("2026-10-01");
+        c.asOf = LocalDate.of(2026, 12, 1);
+        c.priceDate = c.asOf;
+        c.close = "172.80";
+
+        assertMetric(c.score(), PRICE_TO_EARNINGS, "20", "62.5");
+    }
+
+    @Test
+    void aSeriesBreakBeforePublicationStillHidesEarnings() {
+        Case c = general();
+        c.publishedOn = LocalDate.of(2026, 5, 20);
+        var price = new MarketPrice(AS_OF, new BigDecimal(c.close),
+                from -> from.isBefore(c.publishedOn) ? Optional.empty()
+                        : Optional.of(BigDecimal.ONE));
+
+        ScoreResult result = CompanyScoring.score(CARD, LIMITS, new ScoringInput(c.kind,
+                List.of(), c.figures(), Optional.of(price), false, false, AS_OF));
+
+        assertUnknown(result, PRICE_TO_EARNINGS);
     }
 
     @Test

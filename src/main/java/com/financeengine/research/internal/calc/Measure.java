@@ -6,6 +6,7 @@ import static com.financeengine.research.internal.calc.FigureItem.*;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,8 @@ record Measure(BigDecimal value, BigDecimal fixedScore) {
     private static final int GROWTH_YEARS = 3;
     // drops the last-digit noise of the cube root, which would otherwise turn 72.375 into 72.37
     private static final int GROWTH_PLACES = 20;
+    // how long after a period end its report may still have come out, when the day is not known
+    private static final int PUBLICATION_MONTHS = 6;
     private static final Measure UNKNOWN = new Measure(null, null);
     private static final Measure BAD = new Measure(null, BigDecimal.ZERO);
     private static final Measure BEST = new Measure(null, BigDecimal.valueOf(100));
@@ -142,7 +145,7 @@ record Measure(BigDecimal value, BigDecimal fixedScore) {
 
     private static Measure priceToEarnings(ChosenFigures figures, ScoringInput input) {
         BigDecimal earnings = figures.y(EPS_BASIC);
-        BigDecimal factor = factor(figures, input);
+        BigDecimal factor = earningsFactor(figures, input);
         if (earnings == null || factor == null) {
             return UNKNOWN;
         }
@@ -153,7 +156,8 @@ record Measure(BigDecimal value, BigDecimal fixedScore) {
     private static Measure priceToBook(ChosenFigures figures, ScoringInput input) {
         BigDecimal equity = figures.y(EQUITY);
         BigDecimal shares = figures.y(SHARES_OUTSTANDING);
-        BigDecimal factor = factor(figures, input);
+        BigDecimal factor = figures.periodEnd()
+                .map(end -> factor(input, end)).orElse(null);
         if (equity == null || shares == null || shares.signum() <= 0 || factor == null) {
             return UNKNOWN;
         }
@@ -163,12 +167,32 @@ record Measure(BigDecimal value, BigDecimal fixedScore) {
                         equity.multiply(factor));
     }
 
+    /**
+     * A published report already restates earnings per share for a split or bonus made before it,
+     * so the adjustment starts at publication. When that day is not known and an action followed
+     * the period end closely, there is no telling which side of it the figure is on.
+     */
+    private static BigDecimal earningsFactor(ChosenFigures figures, ScoringInput input) {
+        LocalDate end = figures.periodEnd().orElse(null);
+        // a break since the period end leaves earnings unusable, whenever they were published
+        BigDecimal sinceEnd = end == null ? null : factor(input, end);
+        if (sinceEnd == null) {
+            return null;
+        }
+        Optional<LocalDate> published = figures.publishedOn();
+        if (published.isPresent()) {
+            return factor(input, published.get());
+        }
+        BigDecimal sinceWindow = factor(input, end.plusMonths(PUBLICATION_MONTHS));
+        boolean noAction = sinceWindow != null && sinceWindow.compareTo(sinceEnd) == 0;
+        return noAction ? sinceEnd : null;
+    }
+
     /** Null without a usable price on or before the date, or across a break in the series. */
-    private static BigDecimal factor(ChosenFigures figures, ScoringInput input) {
+    private static BigDecimal factor(ScoringInput input, LocalDate from) {
         return input.price()
                 .filter(price -> !price.date().isAfter(input.asOf()) && price.close().signum() > 0)
-                .flatMap(price -> figures.periodEnd()
-                        .flatMap(price.perShareFactorFrom()))
+                .flatMap(price -> price.perShareFactorFrom().apply(from))
                 .orElse(null);
     }
 }
