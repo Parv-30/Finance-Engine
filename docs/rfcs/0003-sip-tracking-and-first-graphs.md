@@ -115,6 +115,8 @@ Pure code in `portfolio.internal.calc`, `BigDecimal` only, `MathContext.DECIMAL1
   1e-15; `r = q^365 - 1`, shown as a percentage with 2 places.
 - No XIRR (null) when the flows do not change sign, all fall on one day, or `F` has
   the same sign at both ends. It is marked "short period" under 365 days.
+  It is also null when more than one rate fits within the searched range, as buys mixed
+  with sells can allow, rather than picking one.
 
 **Hand-worked example** (stamp duty set to 0). This is the acceptance case.
 
@@ -338,7 +340,7 @@ file holds private data and is not encrypted.
 - Past NAVs are downloaded without the publisher's permission, at the owner's risk.
 - A new fund has no old NAVs until a reload.
 - Computed units may differ slightly from the statement until entered.
-- The XIRR search finds one root; unusual buy and sell patterns can have more.
+- XIRR is left blank when more than one rate fits within the searched range.
 - The site is not built or tested by `mvn verify`.
 - A chain of runs stops on a failure and waits for the owner.
 

@@ -76,8 +76,10 @@ class XirrExcelTest {
                 "sign-changes-039", "sign-changes-040", "sign-changes-041", "sign-changes-045",
                 "sign-changes-049")
                 .forEach(id -> known.put(id, NONE));
-        // several rates, and a different one is picked
-        known.put("three-rates-001", "50.00");
+        // several rates within the searched range, so none is given although Excel picks one
+        Stream.of("three-rates-001", "three-rates-002", "sign-changes-004", "sign-changes-032")
+                .forEach(id -> known.put(id, NONE));
+        // one rate within the searched range; Excel finds another above it
         known.put("sign-changes-007", "69.20");
         return known;
     }
