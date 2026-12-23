@@ -382,7 +382,7 @@ Owns: `web-ui/**` for Held NAVs.
 
 - lists open rows; accept and reject work and show the refusal reason
 
-### 2.15 Backfill of past NAVs. Status: Not started
+### 2.15 Backfill of past NAVs. Status: Done
 Review: full. Depends: 2.6, 2.8. The owner has accepted the publisher-terms risk
 (ADR 0021); no permission has been obtained.
 Owns: main `marketdata/internal/nav/job/**`, `.../nav/workflow/**`,
