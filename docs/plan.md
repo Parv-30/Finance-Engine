@@ -503,5 +503,5 @@ criteria are in the RFC.
 ### R3 Direct Growth backfill. Status: Not started
 ### R4 Ranking calculations. Status: Done
 ### R5 Ranking service and API. Status: Not started
-### R6 Top funds page. Status: Not started
+### R6 Top funds page. Status: Built; owner to see it with real funds
 ### R7 First real run (owner). Status: Not started
