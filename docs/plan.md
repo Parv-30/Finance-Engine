@@ -277,7 +277,7 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/query/**`,
   conflict in between, followed fund with its own `history_from`
 - `V3` against a database holding phase 1 rows keeps them and sets `full_from`
 
-### 2.5 Accept and reject held rows. Status: Not started
+### 2.5 Accept and reject held rows. Status: Done
 Review: full. Depends: 2.1, 2.4.
 Owns: main `marketdata/api/**`, `marketdata/internal/nav/parse/**`,
 `.../nav/store/**`, `.../nav/query/**`, `web/internal/marketdata/**`,
