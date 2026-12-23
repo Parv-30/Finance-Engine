@@ -519,9 +519,9 @@ in the RFC.
 ### 3.7 Prices and actions. Status: Not started
 ### 3.8 Scoring. Status: Done
 ### 3.9 Screen and shortlists. Status: Rules and shortlists done; real figures and prices not connected
-### 3.10 API. Status: Not started
+### 3.10 API. Status: Company requests done; the rest follows 3.4 to 3.7
 ### 3.11 Page design with owner. Status: Done
-### 3.12 Pages. Status: Not started
+### 3.12 Pages. Status: Companies page done; other pages follow the data tasks
 ### 3.13 Load and accept (owner). Status: Not started
 
 ## Phase 4 tasks
