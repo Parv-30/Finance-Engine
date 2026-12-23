@@ -1,0 +1,98 @@
+package com.financeengine.marketdata.internal.nav.store;
+
+import com.financeengine.engine.api.PermanentStepException;
+import com.financeengine.marketdata.internal.nav.parse.HeldLine;
+import com.financeengine.marketdata.internal.nav.parse.NavLayout;
+import com.financeengine.marketdata.internal.nav.parse.NavRow;
+import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Stores a parsed NAV file in two parts, to fit a workflow step: {@link #prepare} only reads, and
+ * the writes it returns run in the step's completion transaction.
+ */
+public class NavLoader {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final Comparator<HeldLine> HELD_ORDER =
+            Comparator.<HeldLine, String>comparing(line -> line.reason().text()).thenComparing(HeldLine::rawLine);
+
+    private final NavTables tables;
+    private final Clock clock;
+    private final ZoneId zone;
+    private final NavChecks checks;
+
+    /** @param zone decides which date is today */
+    public NavLoader(JdbcTemplate jdbc, Clock clock, ZoneId zone, NavChecks checks) {
+        this.tables = new NavTables(jdbc);
+        this.clock = clock;
+        this.zone = zone;
+        this.checks = checks;
+    }
+
+    /** @throws PermanentStepException if the whole file is rejected */
+    public NavLoad prepare(NavFile file, ParsedNavFile parsed) {
+        requireEnoughRows(parsed);
+        Instant now = clock.instant();
+        NavSorting sorting = sort(parsed, LocalDate.ofInstant(now, zone));
+        requireFewHeld(sorting.held.size(), parsed.dataRows());
+
+        LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.held.size(), sorting.skippedZero);
+        List<LocalDate> dates = sorting.inserts.keySet().stream().map(NavKey::date).sorted().toList();
+        Collection<NavRow> schemes = newestPerScheme(sorting.accepted);
+        List<HeldLine> held = sorting.held.stream().sorted(HELD_ORDER).toList();
+        Runnable writes = () -> {
+            tables.addFile(file, parsed.layout());
+            tables.addSchemes(schemes, parsed.layout());
+            tables.addNavs(sorting.inserts.values(), file.sha256());
+            tables.addHeld(held, file.sha256(), now);
+        };
+        return new NavLoad(counts, dates.stream().findFirst(),
+                dates.reversed().stream().findFirst(), writes);
+    }
+
+    private NavSorting sort(ParsedNavFile parsed, LocalDate today) {
+        Map<NavKey, BigDecimal> stored =
+                tables.storedNavs(parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet()));
+        Map<Integer, LocalDate> firstPrices = tables.firstPriceDates(parsed.rows().stream()
+                .filter(row -> row.nav().signum() == 0)
+                .map(NavRow::schemeCode)
+                .collect(Collectors.toSet()));
+        return NavSorting.of(parsed, today, stored, firstPrices);
+    }
+
+    private void requireEnoughRows(ParsedNavFile parsed) {
+        int needed = parsed.layout() == NavLayout.LATEST ? Math.max(checks.minLatestRows(), 1) : 1;
+        if (parsed.dataRows() < needed) {
+            throw new PermanentStepException("The " + parsed.layout() + " NAV file has " + parsed.dataRows()
+                    + " data rows and needs " + needed);
+        }
+    }
+
+    private void requireFewHeld(int held, int dataRows) {
+        BigDecimal allowed = checks.maxHeldPercent().multiply(BigDecimal.valueOf(dataRows));
+        if (BigDecimal.valueOf(held).multiply(HUNDRED).compareTo(allowed) > 0) {
+            throw new PermanentStepException(held + " of " + dataRows + " data rows would be held, over "
+                    + checks.maxHeldPercent() + " percent");
+        }
+    }
+
+    /** One row for each scheme, in key order: its latest, and the earlier line of two as late. */
+    private static Collection<NavRow> newestPerScheme(List<NavRow> rows) {
+        Map<Integer, NavRow> newest = new TreeMap<>();
+        rows.forEach(row -> newest.merge(row.schemeCode(), row,
+                (kept, next) -> next.date().isAfter(kept.date()) ? next : kept));
+        return newest.values();
+    }
+}

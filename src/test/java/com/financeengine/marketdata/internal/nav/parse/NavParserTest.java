@@ -1,0 +1,146 @@
+package com.financeengine.marketdata.internal.nav.parse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.financeengine.engine.api.PermanentStepException;
+import java.io.IOException;
+import java.io.StringReader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class NavParserTest {
+
+    private static final String LATEST_HEADER = "Scheme Code;ISIN Div Payout/ ISIN Growth;"
+            + "ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date";
+    private static final String HISTORY_HEADER = "Scheme Code;Scheme Name;Plan;Option;"
+            + "ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Net Asset Value;Date";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n"})
+    void parsesTheLatestLayout(String lineEnd) throws IOException {
+        ParsedNavFile file = parse(NavLayout.LATEST, fixture("latest-nav-sample.txt", lineEnd));
+
+        assertThat(file.layout()).isEqualTo(NavLayout.LATEST);
+        assertThat(file.unreadable()).isEmpty();
+        assertThat(file.rows())
+                .extracting(NavRow::lineNumber, NavRow::schemeCode, NavRow::isinGrowth, NavRow::isinReinvestment,
+                        NavRow::name, NavRow::plan, NavRow::option, NavRow::nav, NavRow::date)
+                .containsExactly(
+                        tuple(7, 900001, "INF000TEST01", null, "Sample Equity Fund", "Direct Plan", "Growth",
+                                new BigDecimal("12.3400"), LocalDate.of(2026, 12, 22)),
+                        tuple(8, 900002, "INF000TEST02", "INF000TEST03", "Sample Equity Fund", "Regular Plan",
+                                "IDCW", new BigDecimal("10.5000"), LocalDate.of(2026, 12, 22)),
+                        tuple(14, 900003, null, null, "Example Debt Fund", null, null,
+                                new BigDecimal("1002.12345678"), LocalDate.of(2018, 7, 2)),
+                        tuple(15, 900004, "INF000TEST04", null, "Example Liquid Fund", "Direct Plan", "Growth",
+                                new BigDecimal("0.0000"), LocalDate.of(2026, 12, 22)));
+        assertThat(file.rows().getFirst().rawLine())
+                .isEqualTo("900001;INF000TEST01;-;Sample Equity Fund;Direct Plan;Growth;12.3400;22-Dec-2026");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n"})
+    void parsesTheHistoryLayout(String lineEnd) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, fixture("history-nav-sample.txt", lineEnd));
+
+        assertThat(file.unreadable()).isEmpty();
+        assertThat(file.rows())
+                .extracting(NavRow::schemeCode, NavRow::isinGrowth, NavRow::isinReinvestment, NavRow::name,
+                        NavRow::nav, NavRow::date)
+                .containsExactly(
+                        tuple(900001, "INF000TEST01", null, "Sample Equity Fund",
+                                new BigDecimal("12.21"), LocalDate.of(2026, 12, 21)),
+                        tuple(900001, "INF000TEST01", null, "Sample Equity Fund",
+                                new BigDecimal("12.34"), LocalDate.of(2026, 12, 22)),
+                        tuple(900002, "INF000TEST02", "INF000TEST03", "Sample Equity Fund",
+                                new BigDecimal("10.45"), LocalDate.of(2026, 12, 21)),
+                        tuple(900002, "INF000TEST02", "INF000TEST03", "Sample Equity Fund",
+                                new BigDecimal("10.5"), LocalDate.of(2026, 12, 22)),
+                        tuple(900004, "INF000TEST04", null, "Example Liquid Fund",
+                                new BigDecimal("0"), LocalDate.of(2026, 12, 21)),
+                        tuple(900005, null, null, "Example Closed Fund",
+                                new BigDecimal("1000"), LocalDate.of(2026, 12, 21)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "-", "N.A.", "INF000TEST0", "INF000TEST012", "inf000test01", "INF000TEST0X"})
+    void storesAnIsinThatIsNotIsinShapedAsMissing(String isin) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY,
+                HISTORY_HEADER + "\n900001;Fund;;;" + isin + ";" + isin + ";1;21-Dec-2026\n");
+
+        assertThat(file.unreadable()).isEmpty();
+        assertThat(file.rows()).extracting(NavRow::isinGrowth, NavRow::isinReinvestment)
+                .containsExactly(tuple(null, null));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "900001;Fund;;;;;1                          | WRONG_FIELD_COUNT",
+        "900001;Fund;;;;;1;21-Dec-2026;extra        | WRONG_FIELD_COUNT",
+        "abc;Fund;;;;;1;21-Dec-2026                 | BAD_SCHEME_CODE",
+        "-5;Fund;;;;;1;21-Dec-2026                  | BAD_SCHEME_CODE",
+        "99999999999;Fund;;;;;1;21-Dec-2026         | BAD_SCHEME_CODE",
+        "900001;Fund;;;;;N.A.;21-Dec-2026           | BAD_NAV",
+        "900001;Fund;;;;;;21-Dec-2026               | BAD_NAV",
+        "900001;Fund;;;;;-1.5;21-Dec-2026           | BAD_NAV",
+        "900001;Fund;;;;;1e5;21-Dec-2026            | BAD_NAV",
+        "900001;Fund;;;;;1,000.5;21-Dec-2026        | BAD_NAV",
+        "900001;Fund;;;;;123456789012345678901;21-Dec-2026 | BAD_NAV",
+        "900001;Fund;;;;;1;31-Feb-2026              | BAD_DATE",
+        "900001;Fund;;;;;1;2026-12-21               | BAD_DATE",
+        "900001;Fund;;;;;1;21-Foo-2026              | BAD_DATE",
+    })
+    void holdsARowItCannotRead(String line, HoldReason reason) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + line + "\n");
+
+        assertThat(file.rows()).isEmpty();
+        assertThat(file.unreadable()).containsExactly(new HeldLine(2, line, reason));
+    }
+
+    @ParameterizedTest
+    @EnumSource(NavLayout.class)
+    void rejectsAFileWithoutItsOwnHeaderLine(NavLayout layout) {
+        String otherHeader = layout == NavLayout.LATEST ? HISTORY_HEADER : LATEST_HEADER;
+
+        for (String text : new String[] {"", otherHeader + "\n", "<html>error</html>\n"}) {
+            assertThatThrownBy(() -> parse(layout, text))
+                    .isInstanceOf(PermanentStepException.class)
+                    .hasMessageContaining("header");
+        }
+    }
+
+    @Test
+    void ignoresAByteOrderMarkBeforeTheHeader() throws IOException {
+        assertThat(parse(NavLayout.HISTORY, "\uFEFF" + HISTORY_HEADER + "\n").rows()).isEmpty();
+    }
+
+    @Test
+    void replacesNulWhichTheDatabaseCannotKeep() throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY,
+                HISTORY_HEADER + "\n900001;Fu\0nd;;;;;1;21-Dec-2026\n");
+
+        assertThat(file.rows().getFirst().name()).isEqualTo("Fu\uFFFDnd");
+        assertThat(file.rows().getFirst().rawLine()).doesNotContain("\0");
+    }
+
+    private static ParsedNavFile parse(NavLayout layout, String text) throws IOException {
+        return NavParser.parse(layout, new StringReader(text));
+    }
+
+    /** Git may check the fixtures out with either line end, so both are made here. */
+    private static String fixture(String name, String lineEnd) throws IOException {
+        return Files.readString(Path.of("src/test/resources/marketdata/nav", name), StandardCharsets.UTF_8)
+                .replace("\r\n", "\n")
+                .replace("\n", lineEnd);
+    }
+}
