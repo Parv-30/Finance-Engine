@@ -15,9 +15,10 @@ interface ShellProps extends FormProps {
   check: () => Checked;
   save: (body: object) => Promise<unknown>;
   children: ReactNode;
+  saveLabel?: string;
 }
 
-function Shell({ title, check, save, children, onSaved, onCancel }: ShellProps) {
+export function Shell({ title, check, save, children, saveLabel = 'Save', onSaved, onCancel }: ShellProps) {
   const { sending, blocked, problem, setProblem, send } = useSend(onSaved);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -36,7 +37,7 @@ function Shell({ title, check, save, children, onSaved, onCancel }: ShellProps) 
       {children}
       <div className="actions">
         <button type="submit" className="act fill" disabled={blocked}>
-          {sending ? 'Saving\u2026' : 'Save'}
+          {sending ? 'Saving\u2026' : saveLabel}
         </button>
         <button type="button" className="act" disabled={sending} onClick={onCancel}>
           Cancel

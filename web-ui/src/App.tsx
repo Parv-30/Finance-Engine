@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HELD_LIMIT, type Scheme } from './api.ts';
+import { Companies } from './Companies.tsx';
 import { Funds } from './Funds.tsx';
 import { Investments } from './Investments.tsx';
 import { Overview } from './Overview.tsx';
@@ -19,6 +20,7 @@ const PLACES = [
   { hash: '#/funds', name: 'Funds' },
   { hash: '#/top-funds', name: 'Top funds' },
   { hash: '#/investments', name: 'Investments' },
+  { hash: '#/companies', name: 'Companies' },
   { hash: '#/review', name: 'Review' },
 ];
 
@@ -54,6 +56,8 @@ export function App() {
           <Funds fund={fund} onSelect={setFund} theme={theme} />
         ) : place.name === 'Top funds' ? (
           <TopFunds />
+        ) : place.name === 'Companies' ? (
+          <Companies />
         ) : place.name === 'Review' ? (
           <Review held={held} />
         ) : place.name === 'Investments' ? (

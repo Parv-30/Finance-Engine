@@ -113,6 +113,29 @@ export interface Ranking {
   funds: RankedFund[];
 }
 
+export type Industry = 'GENERAL' | 'BANK' | 'NBFC' | 'INSURER';
+
+export type ListingStatus = 'LISTED' | 'SUSPENDED' | 'DELISTED' | 'MERGED';
+
+export interface CompanyIsin {
+  isin: string;
+  /** The first date the company had this code, or null if not recorded. */
+  fromDate: string | null;
+}
+
+export interface CompanyDraft {
+  name: string;
+  industry: Industry;
+  status: ListingStatus;
+  symbol: string | null;
+  note: string | null;
+  isins: CompanyIsin[];
+}
+
+export interface Company extends CompanyDraft {
+  id: string;
+}
+
 /** The server said no to a change, and the message says why in words meant for the owner. */
 export class Refused extends Error {}
 
@@ -127,10 +150,12 @@ export class Failed extends Error {
 }
 
 export const HELD_LIMIT = 200;
+export const COMPANY_LIMIT = 500;
 
 const MARKET_DATA = '/api/v1/marketdata';
 const PORTFOLIO = '/api/v1/portfolio';
 const RESEARCH = '/api/v1/research';
+const COMPANIES = '/api/v1/companies';
 // A request that is not accepted, names nothing or does not fit the other entries.
 const EXPLAINED = [400, 404, 409];
 
@@ -168,6 +193,18 @@ export function updateTransaction(id: string, body: object): Promise<Transaction
 
 export function deleteTransaction(id: string): Promise<void> {
   return change('DELETE', `${PORTFOLIO}/transactions/${encodeURIComponent(id)}`);
+}
+
+export function companies(signal?: AbortSignal): Promise<Company[]> {
+  return send(`${COMPANIES}?limit=${COMPANY_LIMIT}`, { signal });
+}
+
+export function addCompany(body: object): Promise<Company> {
+  return post(COMPANIES, body);
+}
+
+export function updateCompany(id: string, body: object): Promise<Company> {
+  return change('PUT', `${COMPANIES}/${encodeURIComponent(id)}`, body);
 }
 
 export function fundRankings(group: FundGroup, category: string, signal?: AbortSignal): Promise<Ranking> {

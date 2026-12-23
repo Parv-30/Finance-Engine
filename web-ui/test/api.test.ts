@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import {
+  addCompany,
   addSip,
   addTransaction,
+  companies,
   decide,
   deleteTransaction,
   Failed,
@@ -16,6 +18,7 @@ import {
   sips,
   storedNav,
   transactions,
+  updateCompany,
   updateSip,
   updateTransaction,
 } from '../src/api.ts';
@@ -161,4 +164,22 @@ test('a failure carries its status, so that a server fault can be told from a no
   reply = () => new Response('', { status: 502 });
 
   await assert.rejects(addSip({}), (error) => error instanceof Failed && error.status === 502);
+});
+
+test('companies are listed up to the limit, added and changed with the CSRF token', async () => {
+  await companies();
+  await addCompany({ name: 'A' });
+  await updateCompany('a/b', { name: 'B' });
+
+  assert.deepEqual(
+    calls.map((call) => [call.init.method, call.url, call.init.body]),
+    [
+      [undefined, '/api/v1/companies?limit=500', undefined],
+      ['POST', '/api/v1/companies', '{"name":"A"}'],
+      ['PUT', '/api/v1/companies/a%2Fb', '{"name":"B"}'],
+    ],
+  );
+  for (const call of calls.slice(1)) {
+    assert.equal(new Headers(call.init.headers).get('X-XSRF-TOKEN'), 'abc=123');
+  }
 });
