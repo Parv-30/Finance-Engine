@@ -11,9 +11,11 @@ import com.financeengine.engine.api.StepResult;
 import com.financeengine.engine.api.StepStatus;
 import com.financeengine.engine.internal.registry.WorkflowRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -35,6 +37,8 @@ public class StepCompleter {
 
     private static final String SUCCEEDED = "SUCCEEDED";
     private static final String FAILED = "FAILED";
+    private static final String TIMED_OUT = "TIMED_OUT";
+    private static final String LEASE_EXPIRED = "LEASE_EXPIRED";
 
     private final WorkflowRegistry registry;
     private final JdbcClient jdbc;
@@ -78,9 +82,32 @@ public class StepCompleter {
 
     /** Defers, retries or kills the step, according to what was thrown. */
     public boolean fail(ClaimedStep step, Throwable failure) {
-        boolean recorded = transaction.execute(status -> failure instanceof StepDeferredException deferred
+        return inOwnTransaction(step, () -> failure instanceof StepDeferredException deferred
                 ? defer(step, deferred)
-                : retryOrKill(step, failure));
+                : retryOrKill(step, FAILED, StoredError.of(failure.toString()),
+                        failure instanceof PermanentStepException, failure.getClass().getName()));
+    }
+
+    /** Retries or kills a step whose handler ran over its timeout. */
+    public boolean timeOut(ClaimedStep step, Duration timeout) {
+        String error = "Timed out after " + timeout;
+        return inOwnTransaction(step, () -> retryOrKill(step, TIMED_OUT, error, false, error));
+    }
+
+    /**
+     * Makes a step whose lease ran out due again at once, or kills it. Runs in the caller's
+     * transaction, which must hold the row and have seen that the lease expired.
+     */
+    boolean expire(ClaimedStep step) {
+        Optional<StepDefinition> definition = StepDefinitions.find(registry, step);
+        String error = definition.isPresent()
+                ? "Lease expired before an outcome was recorded"
+                : StepDefinitions.notRegistered(step);
+        return end(step, LEASE_EXPIRED, error, isDead(step, definition, false), Duration.ZERO, error);
+    }
+
+    private boolean inOwnTransaction(ClaimedStep step, BooleanSupplier outcome) {
+        boolean recorded = transaction.execute(status -> outcome.getAsBoolean());
         if (!recorded) {
             logLostLease(step);
         }
@@ -101,24 +128,33 @@ public class StepCompleter {
         return true;
     }
 
-    private boolean retryOrKill(ClaimedStep step, Throwable failure) {
-        Instant now = Timestamps.now(clock);
-        String error = StoredError.of(failure.toString());
+    private boolean retryOrKill(ClaimedStep step, String outcome, String error, boolean permanent,
+            String cause) {
         Optional<StepDefinition> definition = StepDefinitions.find(registry, step);
-        boolean dead = failure instanceof PermanentStepException
+        boolean dead = isDead(step, definition, permanent);
+        Duration wait = dead ? Duration.ZERO : Delays.backoff(definition.get().retry(), step.attempt());
+        return end(step, outcome, error, dead, wait, cause);
+    }
+
+    private static boolean isDead(ClaimedStep step, Optional<StepDefinition> definition, boolean permanent) {
+        return permanent
                 || definition.isEmpty()
                 || step.attempt() >= definition.get().retry().maxAttempts();
-        Instant due = dead ? now : now.plus(Delays.backoff(definition.get().retry(), step.attempt()));
-        if (!release(step, dead ? StepStatus.DEAD : StepStatus.READY, step.attempt(), due, error,
+    }
+
+    private boolean end(ClaimedStep step, String outcome, String error, boolean dead, Duration wait,
+            String cause) {
+        Instant now = Timestamps.now(clock);
+        if (!release(step, dead ? StepStatus.DEAD : StepStatus.READY, step.attempt(), now.plus(wait), error,
                 dead ? now : null)) {
             return false;
         }
-        finishAttempt(step, FAILED, error, now);
+        finishAttempt(step, outcome, error, now);
         if (dead) {
             finishRun(step.runId(), RunStatus.FAILED, now);
         }
-        log.warn("Step {} of run {} failed with {}, now {}", step.stepName(), step.runId(),
-                failure.getClass().getName(), dead ? StepStatus.DEAD : StepStatus.READY);
+        log.warn("Step {} of run {} ended {} ({}), now {}", step.stepName(), step.runId(), outcome, cause,
+                dead ? StepStatus.DEAD : StepStatus.READY);
         return true;
     }
 

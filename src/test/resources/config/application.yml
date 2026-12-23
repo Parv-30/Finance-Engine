@@ -1,0 +1,7 @@
+# Background work is off in tests unless a test turns it on. This file outranks the main one.
+finance:
+  engine:
+    scheduler:
+      enabled: false
+    workers:
+      enabled: false

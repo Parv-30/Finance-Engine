@@ -153,8 +153,9 @@ class StepFailureIT {
         assertThat(engine.attempts()).containsExactly("1 FAILED java.lang.AssertionError: broken");
     }
 
+    /** Neither a timeout nor a shutdown: the handler's own failure. */
     @Test
-    void anInterruptedHandlerIsRecordedAndTheThreadStaysInterrupted() {
+    void aHandlersOwnInterruptIsAFailureAndDoesNotReachTheWorker() {
         behaviour = context -> {
             Thread.currentThread().interrupt();
             throw new InterruptedException("stop");
@@ -162,8 +163,9 @@ class StepFailureIT {
 
         engine.runNext();
 
-        assertThat(Thread.interrupted()).isTrue();
+        assertThat(Thread.currentThread().isInterrupted()).isFalse();
         assertThat(engine.stepRow(runId, "fetch")).containsEntry("status", "READY");
+        assertThat(engine.attempts()).containsExactly("1 FAILED java.lang.InterruptedException: stop");
     }
 
     @Test

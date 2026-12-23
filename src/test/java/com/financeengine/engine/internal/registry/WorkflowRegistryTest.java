@@ -69,6 +69,52 @@ class WorkflowRegistryTest {
                 scheduled("test.flow", 1), scheduled("test.flow", 2));
     }
 
+    @Test
+    void rejectsAStepWithoutARetryPolicy() {
+        assertStepRejected(null, Duration.ofSeconds(1), "has no retry policy");
+    }
+
+    @Test
+    void rejectsAMissingOrNegativeBackoff() {
+        Duration second = Duration.ofSeconds(1);
+        assertStepRejected(new RetryPolicy(1, null, 1, second), second, "initialBackoff");
+        assertStepRejected(new RetryPolicy(1, second.negated(), 1, second), second, "initialBackoff");
+        assertStepRejected(new RetryPolicy(1, second, 1, null), second, "maxBackoff");
+        assertStepRejected(new RetryPolicy(1, second, 1, Duration.ZERO), second, "maxBackoff");
+    }
+
+    @Test
+    void rejectsTooFewAttemptsOrAShrinkingMultiplier() {
+        Duration second = Duration.ofSeconds(1);
+        assertStepRejected(new RetryPolicy(0, second, 1, second), second, "maxAttempts");
+        assertStepRejected(new RetryPolicy(1, second, 0.5, second), second, "multiplier");
+        assertStepRejected(new RetryPolicy(1, second, Double.NaN, second), second, "multiplier");
+        assertStepRejected(new RetryPolicy(1, second, Double.POSITIVE_INFINITY, second), second, "multiplier");
+    }
+
+    @Test
+    void rejectsAMissingOrNonPositiveTimeout() {
+        RetryPolicy once = new RetryPolicy(1, Duration.ZERO, 1, Duration.ZERO);
+        assertStepRejected(once, null, "timeout");
+        assertStepRejected(once, Duration.ZERO, "timeout");
+        assertStepRejected(once, Duration.ofSeconds(-1), "timeout");
+    }
+
+    @Test
+    void rejectsAStepWithoutAHandler() {
+        RetryPolicy once = new RetryPolicy(1, Duration.ZERO, 1, Duration.ZERO);
+        assertStartupFails("test.flow version 1 step a has no handler", new WorkflowDefinition("test.flow", 1,
+                List.of(new StepDefinition("a", null, once, Duration.ofSeconds(1))), Optional.empty(), false));
+    }
+
+    private void assertStepRejected(RetryPolicy retry, Duration timeout, String problem) {
+        StepDefinition step = new StepDefinition("a", context -> null, retry, timeout);
+        assertStartupFails("test.flow version 1 step a",
+                new WorkflowDefinition("test.flow", 1, List.of(step), Optional.empty(), false));
+        assertStartupFails(problem,
+                new WorkflowDefinition("test.flow", 1, List.of(step), Optional.empty(), false));
+    }
+
     private void assertStartupFails(String message, WorkflowDefinition... definitions) {
         withDefinitions(definitions).run(context -> assertThat(context).getFailure()
                 .rootCause()

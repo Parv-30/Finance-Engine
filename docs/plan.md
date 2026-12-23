@@ -71,7 +71,7 @@ Owns: main `engine/internal/run/**`, test `engine/internal/run/**`.
   and leaves the run `RUNNING`
 - step code and logs carry the run's trace ID
 
-### 1.6 Worker loop, leases and settings. Status: Not started
+### 1.6 Worker loop, leases and settings. Status: Done
 Owns: `pom.xml`, main and test `engine/internal/run/**` and `engine/internal/registry/**`, main `engine/internal/worker/**`, `engine/internal/config/**`, test
 `engine/internal/worker/**`, `src/main/resources/application.yml`,
 `src/test/resources/config/application.yml`.

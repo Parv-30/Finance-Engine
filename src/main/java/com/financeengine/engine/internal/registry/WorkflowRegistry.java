@@ -1,5 +1,6 @@
 package com.financeengine.engine.internal.registry;
 
+import com.financeengine.engine.api.RetryPolicy;
 import com.financeengine.engine.api.StepDefinition;
 import com.financeengine.engine.api.WorkflowDefinition;
 import java.util.Collection;
@@ -26,6 +27,7 @@ public class WorkflowRegistry {
         for (WorkflowDefinition definition : published) {
             requireSteps(definition);
             requireDistinctStepNames(definition);
+            definition.steps().forEach(step -> requireValid(definition, step));
             if (definition.schedule().isPresent() && !scheduledNames.add(definition.name())) {
                 throw new IllegalStateException(
                         "Workflow " + definition.name() + " has more than one scheduled version");
@@ -63,6 +65,27 @@ public class WorkflowRegistry {
             if (!names.add(step.name())) {
                 throw new IllegalStateException(describe(definition) + " has two steps named " + step.name());
             }
+        }
+    }
+
+    private static void requireValid(WorkflowDefinition definition, StepDefinition step) {
+        String name = describe(definition) + " step " + step.name();
+        require(step.handler() != null, name, "has no handler");
+        require(step.timeout() != null && step.timeout().isPositive(), name, "needs a positive timeout");
+        RetryPolicy retry = step.retry();
+        require(retry != null, name, "has no retry policy");
+        require(retry.maxAttempts() >= 1, name, "needs maxAttempts of at least 1");
+        require(retry.initialBackoff() != null && !retry.initialBackoff().isNegative(),
+                name, "needs an initialBackoff of zero or more");
+        require(retry.maxBackoff() != null && retry.maxBackoff().compareTo(retry.initialBackoff()) >= 0,
+                name, "needs a maxBackoff no shorter than its initialBackoff");
+        require(Double.isFinite(retry.multiplier()) && retry.multiplier() >= 1,
+                name, "needs a multiplier of at least 1");
+    }
+
+    private static void require(boolean valid, String step, String problem) {
+        if (!valid) {
+            throw new IllegalStateException(step + " " + problem);
         }
     }
 

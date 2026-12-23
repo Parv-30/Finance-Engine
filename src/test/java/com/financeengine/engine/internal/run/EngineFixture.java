@@ -26,12 +26,13 @@ class EngineFixture {
 
     static final Instant START = Instant.parse("2026-12-23T10:00:00Z");
     static final Duration LEASE = Duration.ofSeconds(30);
+    static final LeaseTerms TERMS = new LeaseTerms(LEASE, Duration.ofMillis(50));
     static final RetryPolicy RETRY = new RetryPolicy(3, Duration.ofMinutes(1), 3.0, Duration.ofMinutes(5));
     static final String FLOW = "test.flow";
 
     static final class MovableClock extends Clock {
 
-        private Instant now = START;
+        private volatile Instant now = START;
 
         void advance(Duration duration) {
             now = now.plus(duration);
@@ -59,6 +60,8 @@ class EngineFixture {
     final StepClaimer claimer;
     final StepCompleter completer;
     final StepRunner runner;
+    final LeaseRecovery recovery;
+    final ShutdownSignal shutdown = new ShutdownSignal();
 
     EngineFixture(JdbcClient jdbc, PlatformTransactionManager transactions, WorkflowDefinition... workflows) {
         this.jdbc = jdbc;
@@ -67,6 +70,7 @@ class EngineFixture {
         claimer = new StepClaimer(jdbc, transactions, clock);
         completer = new StepCompleter(registry, jdbc, transactions, clock);
         runner = new StepRunner(registry, claimer, completer);
+        recovery = new LeaseRecovery(completer, jdbc, transactions, clock);
     }
 
     static WorkflowDefinition workflow(StepDefinition... steps) {
@@ -86,7 +90,7 @@ class EngineFixture {
     }
 
     boolean runNext() {
-        return runner.runNextStep("worker-1", LEASE);
+        return runner.runNextStep("worker-1", TERMS, shutdown);
     }
 
     ClaimedStep claim() {
@@ -98,6 +102,13 @@ class EngineFixture {
         jdbc.sql("update engine.step_run set status = 'READY', lease_token = null where id = ?")
                 .param(step.stepRunId())
                 .update();
+    }
+
+    Instant leaseExpiresAt(UUID runId) {
+        return jdbc.sql("select lease_expires_at from engine.step_run where run_id = ? and status = 'RUNNING'")
+                .param(runId)
+                .query((rs, row) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+                .single();
     }
 
     Map<String, Object> stepRow(UUID runId, String stepName) {

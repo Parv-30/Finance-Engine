@@ -38,6 +38,17 @@ public class StepClaimer {
         });
     }
 
+    /** The heartbeat. @return false, changing nothing, if the lease is no longer this claim's */
+    public boolean extendLease(ClaimedStep step, Duration lease) {
+        return jdbc.sql("""
+                update engine.step_run set lease_expires_at = ?
+                where id = ? and status = ? and lease_token = ?
+                """)
+                .params(column(Timestamps.now(clock).plus(lease)), step.stepRunId(), StepStatus.RUNNING.name(),
+                        step.leaseToken())
+                .update() == 1;
+    }
+
     // "of s": only the step is locked, not the run row that it shares with its other steps.
     private Optional<ClaimedStep> lockOldestDue(Instant now, UUID leaseToken) {
         return jdbc.sql("""

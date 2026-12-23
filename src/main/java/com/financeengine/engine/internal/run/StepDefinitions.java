@@ -20,9 +20,12 @@ final class StepDefinitions {
     }
 
     static StepDefinition require(WorkflowRegistry registry, ClaimedStep step) {
-        return find(registry, step).orElseThrow(() -> new PermanentStepException(
-                "Workflow " + step.workflowName() + " version " + step.workflowVersion()
-                        + " with step " + step.stepName() + " is not registered"));
+        return find(registry, step).orElseThrow(() -> new PermanentStepException(notRegistered(step)));
+    }
+
+    static String notRegistered(ClaimedStep step) {
+        return "Workflow " + step.workflowName() + " version " + step.workflowVersion()
+                + " with step " + step.stepName() + " is not registered";
     }
 
     static Optional<StepDefinition> after(WorkflowRegistry registry, ClaimedStep step) {
