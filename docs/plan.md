@@ -351,7 +351,7 @@ Owns: `web-ui/**`, `.gitignore`, main `platform/security/**`.
   graph work; the content security policy is set and nothing loads from another host
 - a `POST` from the site passes CSRF; `mvn verify` passes without Node.js
 
-### 2.11 Portfolio API. Status: Not started
+### 2.11 Portfolio API. Status: Done
 Review: full (real data). Depends: 2.8.
 Owns: main `web/internal/portfolio/**`, `scripts/portfolio.ps1`.
 
