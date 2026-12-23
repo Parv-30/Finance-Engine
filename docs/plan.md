@@ -360,7 +360,7 @@ Owns: main `web/internal/portfolio/**`, `scripts/portfolio.ps1`.
 - the script adds a SIP and starts a backfill, so neither waits for the site; it asks
   for the password and prints no secret
 
-### 2.12 Portfolio pages. Status: Not started
+### 2.12 Portfolio pages. Status: Built; browser check by the owner pending
 Review: light. Depends: 2.10a, 2.10, 2.11.
 Owns: `web-ui/**` for Home and Transactions.
 
