@@ -111,7 +111,7 @@ Owns: main `web/internal/engine/**`, test `web/**`, `scripts/engine.ps1`.
   with output shown; it takes the password at a prompt and prints no secret
 - paths hold only workflow names and run IDs
 
-### 1.10 Engine kill test. Status: Not started
+### 1.10 Engine kill test. Status: Done
 Owns: test `support/**`, test `engine/killtest/**`.
 
 - the child process uses the test classpath and `finance.test.reset-schemas=false`,
