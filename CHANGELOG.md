@@ -2,6 +2,39 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Phase 1: workflow engine and fund NAV collection
+
+#### Added
+
+- Workflow engine on PostgreSQL: versioned definitions, a step queue with leases and
+  heartbeats, retries with backoff, step timeouts, deferral, lease recovery,
+  graceful shutdown, and an outbox table
+- Daily scheduling: one run per day, started when the application is first running
+  and online
+- `engine` and `marketdata` database tables
+- Workflow `marketdata.nav-collection`: downloads the latest AMFI NAV file and a
+  history range, keeps the raw files, checks them, stores NAVs and holds doubtful
+  rows. **The daily run is on by default**, although the publisher's terms do not
+  clearly allow it; this is an accepted risk, not a permission (see the README).
+  `finance.marketdata.nav.schedule-enabled=false` switches it off
+- REST API for workflows, runs, retries, the NAV summary and held rows
+  ([docs/api.md](docs/api.md))
+- `scripts/engine.ps1` to list, start and retry runs (Windows PowerShell 5.1 only)
+- Tests that kill the process during a run and check the recovery
+- Database timeouts and a connection pool of 5
+
+#### Changed
+
+- The default port is 8090
+- The schema boundary scan covers more SQL forms, and test code is held more tightly
+  to the test database
+
+#### Not included
+
+- Outbox relay and event consumers, accepting held rows, loading past years of
+  NAVs, the website, AI calls
+- A verified real scheduled run against the publisher
+
 ### Phase 0: project skeleton
 
 #### Added
