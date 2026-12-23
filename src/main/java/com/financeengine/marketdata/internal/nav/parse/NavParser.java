@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
 
 /**
  * Reads a NAV file. The text is untrusted, so each value must match its shape exactly. Lines may
- * end in CRLF or LF. A data row is a line with semicolons.
+ * end in CRLF or LF. A data row is a line with semicolons. A heading line names the scheme type and
+ * category of the rows below it.
  */
 public final class NavParser {
 
@@ -25,6 +26,11 @@ public final class NavParser {
     // No sign or exponent, and short enough that a damaged file cannot produce an enormous number.
     private static final Pattern NAV = Pattern.compile("[0-9]{1,20}(\\.[0-9]{1,20})?");
     private static final Pattern DATE_SHAPE = Pattern.compile("[0-9]{2}-[A-Za-z]{3}-[0-9]{4}");
+    private static final Pattern HEADING = Pattern.compile("\\s*(Open\\s+Ended|Close\\s+Ended|Interval\\s+Fund)\\s+Schemes.*");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    // The first bracket only, as a type may hold brackets of its own.
+    private static final Pattern BEFORE_FIRST_BRACKET = Pattern.compile("^([^(]*?) \\(");
+    private static final int MAX_HEADING = 200;
     private static final Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("dd-MMM-uuuu", Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT);
@@ -42,11 +48,14 @@ public final class NavParser {
         List<NavRow> rows = new ArrayList<>();
         List<HeldLine> unreadable = new ArrayList<>();
         int lineNumber = 1;
+        String category = null;
         for (String line = lines.readLine(); line != null; line = lines.readLine()) {
             lineNumber++;
             if (line.indexOf(';') >= 0) {
                 // The database cannot keep a NUL character.
-                read(layout, lineNumber, line.replace('\0', '\uFFFD'), rows, unreadable);
+                read(layout, lineNumber, clean(line), category, rows, unreadable);
+            } else if (HEADING.matcher(line).matches()) {
+                category = heading(clean(line));
             }
         }
         return new ParsedNavFile(layout, rows, unreadable);
@@ -55,8 +64,22 @@ public final class NavParser {
     /** One data line read on its own, as a row held for review is; empty if it is not readable. */
     public static Optional<NavRow> row(NavLayout layout, int lineNumber, String line) {
         List<NavRow> rows = new ArrayList<>(1);
-        read(layout, lineNumber, line, rows, new ArrayList<>(1));
+        read(layout, lineNumber, line, null, rows, new ArrayList<>(1));
         return rows.stream().findFirst();
+    }
+
+    // The database cannot keep a NUL character.
+    private static String clean(String line) {
+        return line.replace('\0', '\uFFFD');
+    }
+
+    // The two layouts space a heading differently, so the spacing is made one.
+    private static String heading(String line) {
+        String text = SPACES.matcher(line).replaceAll(" ").strip()
+                .replace("( ", "(")
+                .replace(" )", ")");
+        text = BEFORE_FIRST_BRACKET.matcher(text).replaceFirst("$1(");
+        return text.length() <= MAX_HEADING ? text : text.substring(0, MAX_HEADING);
     }
 
     private static void requireHeader(NavLayout layout, String line) {
@@ -67,7 +90,7 @@ public final class NavParser {
         }
     }
 
-    private static void read(NavLayout layout, int lineNumber, String line,
+    private static void read(NavLayout layout, int lineNumber, String line, String category,
             List<NavRow> rows, List<HeldLine> unreadable) {
         String[] fields = line.split(";", -1);
         if (fields.length != NavLayout.FIELD_COUNT) {
@@ -91,7 +114,8 @@ public final class NavParser {
                 orMissing(fields[layout.name + 1]),
                 orMissing(fields[layout.name + 2]),
                 new BigDecimal(fields[NavLayout.NAV]),
-                date));
+                date,
+                category));
     }
 
     // The code is the first field and the date the last in both layouts, so they are often still

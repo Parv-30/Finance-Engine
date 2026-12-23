@@ -647,6 +647,76 @@ class NavLoaderIT {
         return load;
     }
 
+    @Test
+    void aLatestFileStoresEachSchemesCategory() {
+        load("aa", NavLayout.LATEST, latestRows(
+                "900001;-;-;Fund;;;1;21-Dec-2026",
+                "Open Ended Schemes(Equity Scheme - Large Cap Fund)",
+                "Sample Mutual Fund",
+                "900002;-;-;Fund;;;1;21-Dec-2026"));
+
+        assertThat(categories()).containsExactly(
+                "900001 none", "900002 Open Ended Schemes(Equity Scheme - Large Cap Fund)");
+    }
+
+    @Test
+    void aNewerLatestFileReplacesACategory() {
+        load("aa", NavLayout.LATEST, categorised("Old", "21-Dec-2026"));
+        load("bb", NavLayout.LATEST, categorised("New", "22-Dec-2026"));
+
+        assertThat(categories()).containsExactly("900001 Open Ended Schemes(New)");
+    }
+
+    @Test
+    void aNullOrAHistoryLoadNeverRemovesACategory() {
+        load("aa", NavLayout.LATEST, categorised("Kept", "20-Dec-2026"));
+
+        load("bb", NavLayout.LATEST, latestRows("900001;-;-;Fund;;;1;21-Dec-2026"));
+        load("cc", NavLayout.HISTORY, history("900001;1;22-Dec-2026"));
+        load("dd", NavLayout.HISTORY, history("900001;1;19-Dec-2026").replace("\n900001",
+                "\nOpen Ended Schemes ( Other )\n900001"));
+
+        assertThat(categories()).containsExactly("900001 Open Ended Schemes(Kept)");
+    }
+
+    @Test
+    void aHistoryFileSetsNoCategory() {
+        load("aa", NavLayout.HISTORY, fixture("history-nav-sample.txt"));
+
+        assertThat(categories()).containsExactly("900001 none", "900002 none", "900005 none");
+    }
+
+    // As after V6: the schemes are stored without a category and the files are loaded again.
+    @Test
+    void reloadingAStoredLatestFileFillsAMissingCategory() {
+        load("aa", NavLayout.LATEST, categorised("Filled", "20-Dec-2026"));
+        load("bb", NavLayout.HISTORY, history("900001;1;21-Dec-2026"));
+        jdbc.update("update marketdata.nav_scheme set category = null, latest_nav_date = '2026-12-22'");
+
+        load("aa", NavLayout.LATEST, categorised("Filled", "20-Dec-2026"));
+
+        assertThat(categories()).containsExactly("900001 Open Ended Schemes(Filled)");
+    }
+
+    @Test
+    void anOlderLatestFileDoesNotReplaceACategory() {
+        load("aa", NavLayout.LATEST, categorised("Newer", "22-Dec-2026"));
+        load("bb", NavLayout.LATEST, categorised("Older", "21-Dec-2026"));
+
+        assertThat(categories()).containsExactly("900001 Open Ended Schemes(Newer)");
+    }
+
+    private static String categorised(String heading, String date) {
+        return latestRows("Open Ended Schemes(" + heading + ")", "900001;-;-;Fund;;;1;" + date);
+    }
+
+    private List<String> categories() {
+        return rows("""
+                select scheme_code || ' ' || coalesce(category, 'none')
+                from marketdata.nav_scheme order by scheme_code
+                """);
+    }
+
     private NavLoad prepare(String sha256, NavLayout layout, String text) {
         NavFile file = new NavFile(sha256, "http://localhost/" + sha256, "data/nav/" + sha256 + ".gz", 123,
                 CLOCK.instant());

@@ -41,15 +41,16 @@ final class NavTables {
 
     private static final String ADD_SCHEME = """
             insert into marketdata.nav_scheme
-                (scheme_code, isin_growth, isin_reinvestment, name, plan, option_name, latest_nav_date)
-            values (?, ?, ?, ?, ?, ?, ?)
+                (scheme_code, isin_growth, isin_reinvestment, name, plan, option_name, latest_nav_date, category)
+            values (?, ?, ?, ?, ?, ?, ?, ?)
             on conflict (scheme_code) do
             """;
 
     private static final String REPLACE_IF_AS_NEW = """
             update set isin_growth = excluded.isin_growth, isin_reinvestment = excluded.isin_reinvestment,
                 name = excluded.name, plan = excluded.plan, option_name = excluded.option_name,
-                latest_nav_date = excluded.latest_nav_date
+                latest_nav_date = excluded.latest_nav_date,
+                category = coalesce(excluded.category, nav_scheme.category)
             where excluded.latest_nav_date >= nav_scheme.latest_nav_date
             """;
 
@@ -215,9 +216,13 @@ final class NavTables {
                 file.fetchedAt().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC), followedOnly);
     }
 
-    /** A latest file may update a scheme; a history file only adds those that are missing. */
+    /**
+     * A latest file may update a scheme; a history file only adds those that are missing. Only a
+     * latest file sets a category.
+     */
     void addSchemes(Collection<NavRow> newestRows, NavLayout source) {
-        String sql = ADD_SCHEME + (source == NavLayout.LATEST ? REPLACE_IF_AS_NEW : "nothing");
+        boolean latest = source == NavLayout.LATEST;
+        String sql = ADD_SCHEME + (latest ? REPLACE_IF_AS_NEW : "nothing");
         batch(sql, newestRows, (statement, row) -> {
             statement.setInt(1, row.schemeCode());
             statement.setString(2, row.isinGrowth());
@@ -226,7 +231,21 @@ final class NavTables {
             statement.setString(5, row.plan());
             statement.setString(6, row.option());
             statement.setObject(7, row.date());
+            statement.setString(8, latest ? row.category() : null);
         });
+        if (latest) {
+            fillMissingCategories(newestRows);
+        }
+    }
+
+    // An older file, loaded again, may still name a category that the scheme lacks.
+    private void fillMissingCategories(Collection<NavRow> rows) {
+        List<NavRow> named = rows.stream().filter(row -> row.category() != null).toList();
+        batch("update marketdata.nav_scheme set category = ? where scheme_code = ? and category is null",
+                named, (statement, row) -> {
+                    statement.setString(1, row.category());
+                    statement.setInt(2, row.schemeCode());
+                });
     }
 
     /** Throws if a key is already stored, so that no value is passed over without being held. */

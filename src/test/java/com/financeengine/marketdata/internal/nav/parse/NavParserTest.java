@@ -139,6 +139,60 @@ class NavParserTest {
                 .containsExactly(tuple(null, null));
     }
 
+    @Test
+    void givesEachRowTheLastHeadingAboveItAndPassesOverFundHouses() throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, String.join("\n", HISTORY_HEADER,
+                row(1),
+                "Open Ended Schemes(Equity Scheme - Large Cap Fund)",
+                " ",
+                "Sample Mutual Fund",
+                row(2),
+                "IL&FS Mutual Fund (IDF)",
+                row(3),
+                "Close Ended Schemes(Growth)",
+                row(4),
+                "Interval Fund Schemes(Income)",
+                row(5)));
+
+        assertThat(file.rows()).extracting(NavRow::schemeCode, NavRow::category).containsExactly(
+                tuple(1, null),
+                tuple(2, "Open Ended Schemes(Equity Scheme - Large Cap Fund)"),
+                tuple(3, "Open Ended Schemes(Equity Scheme - Large Cap Fund)"),
+                tuple(4, "Close Ended Schemes(Growth)"),
+                tuple(5, "Interval Fund Schemes(Income)"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Open Ended Schemes(Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic))",
+        "Open Ended Schemes ( Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic) )",
+        "  Open  Ended Schemes (Fund of Funds Scheme ( Domestic )  -  Fund of Funds Scheme (Domestic))  ",
+    })
+    void readsAHeadingTheSameWhateverItsSpacing(String heading) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + heading + "\n" + row(1) + "\n");
+
+        assertThat(file.rows()).extracting(NavRow::category).containsExactly(
+                "Open Ended Schemes(Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic))");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"latest-nav-sample.txt, LATEST", "history-nav-sample.txt, HISTORY"})
+    void readsTheHeadingsOfBothLayoutsAlike(String name, NavLayout layout) throws IOException {
+        ParsedNavFile file = parse(layout, fixture(name, "\r\n"));
+
+        assertThat(file.rows()).extracting(NavRow::category).containsOnly(
+                "Open Ended Schemes(Sample Category - Children\u2019s Fund)",
+                "Open Ended Schemes(Sample Category - Debt Fund)");
+    }
+
+    @Test
+    void limitsTheLengthOfAHeading() throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY,
+                HISTORY_HEADER + "\nOpen Ended Schemes(" + "x".repeat(1_000) + ")\n" + row(1) + "\n");
+
+        assertThat(file.rows().getFirst().category()).hasSize(200).startsWith("Open Ended Schemes(xxx");
+    }
+
     @ParameterizedTest
     @EnumSource(NavLayout.class)
     void rejectsAFileWithoutItsOwnHeaderLine(NavLayout layout) {
@@ -163,6 +217,10 @@ class NavParserTest {
 
         assertThat(file.rows().getFirst().name()).isEqualTo("Fu\uFFFDnd");
         assertThat(file.rows().getFirst().rawLine()).doesNotContain("\0");
+    }
+
+    private static String row(int schemeCode) {
+        return schemeCode + ";Fund;;;;;1;21-Dec-2026";
     }
 
     private static ParsedNavFile parse(NavLayout layout, String text) throws IOException {
