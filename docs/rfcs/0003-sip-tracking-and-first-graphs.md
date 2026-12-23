@@ -105,7 +105,8 @@ Pure code in `portfolio.internal.calc`, `BigDecimal` only, `MathContext.DECIMAL1
 - gain = value + withdrawn - invested
 - **XIRR**: the yearly rate `r` with `sum(cf_i / (1+r)^(days_i/365)) = 0`, as Excel
   defines it. Buys are negative, sells positive, and each fund's value is a positive
-  flow on its latest NAV date (so funds may have different NAV dates).
+  flow on its latest NAV date, or on its latest trade date if that is later, so that no
+  unit is valued before it was bought (so funds may have different NAV dates).
 - To avoid `double`, solve for the daily factor `q = (1+r)^(1/365)`: then
   `F(q) = sum(cf_i * q^(D - days_i)) = 0` needs only whole powers
   (`BigDecimal.pow`). Bisection on `q` in [0.98, 1.01] until the interval is below
