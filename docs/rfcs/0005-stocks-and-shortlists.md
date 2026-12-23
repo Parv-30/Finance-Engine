@@ -492,3 +492,7 @@ Amendment 2026-12-24 (earnings per share and splits): a published report already
 EPS for a split or bonus made before its publication. The EPS adjustment therefore starts at
 the publication date; the share count still starts at the period end. Without a publication
 date, if an action falls in the six months after the period end, P/E is unknown.
+
+Amendment 2026-12-24 (held prices): the owner can list held prices and accept or reject
+each (`PriceReview`). Accepting replaces the stored price and keeps the old one in
+`price_change`. Task 3.10 exposes these requests.

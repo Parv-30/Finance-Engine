@@ -516,7 +516,7 @@ in the RFC.
 ### 3.4 Sites, documents, collect workflow. Status: Not started
 ### 3.5 Statements, sheet import, review. Status: Not started
 ### 3.6 XBRL reader. Status: Not started
-### 3.7 Prices and actions. Status: Not started
+### 3.7 Prices and actions. Status: Done; simple price layout only, no web requests yet
 ### 3.8 Scoring. Status: Done
 ### 3.9 Screen and shortlists. Status: Rules and shortlists done; real figures and prices not connected
 ### 3.10 API. Status: Company requests done; the rest follows 3.4 to 3.7
