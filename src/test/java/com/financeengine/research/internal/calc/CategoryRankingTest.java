@@ -1,6 +1,7 @@
 package com.financeengine.research.internal.calc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.financeengine.marketdata.api.NavPoint;
 import java.math.BigDecimal;
@@ -189,6 +190,31 @@ class CategoryRankingTest {
     @Test
     void anEmptySeriesIsShortHistory() {
         assertExcluded(withPeers(new FundSeries(9, List.of())), Exclusion.SHORT_HISTORY);
+    }
+
+    @Test
+    void fundsThatShareNoDateAreIncompleteRatherThanADivisionByZero() {
+        // every fund has its prices on its own days, so no date is held by half of them
+        List<FundSeries> funds = IntStream.rangeClosed(1, 5)
+                .mapToObj(code -> monthly(code, List.of(FIVE_AGO.minusDays(code),
+                        THREE_AGO.minusDays(code), AS_OF.minusDays(code))))
+                .toList();
+
+        CategoryRanking ranking = CategoryRanking.of(funds, AS_OF);
+
+        assertThat(ranking.funds()).isEmpty();
+        assertThat(ranking.excluded()).containsExactly(Map.entry(Exclusion.INCOMPLETE, 5));
+    }
+
+    @Test
+    void theExclusionCountsCannotBeChanged() {
+        CategoryRanking ranked = withPeers(monthly(9, MONTHS.subList(1, 61)));
+        CategoryRanking notRanked = CategoryRanking.of(List.of(flat(1)), AS_OF);
+
+        for (CategoryRanking ranking : List.of(ranked, notRanked)) {
+            assertThatExceptionOfType(UnsupportedOperationException.class)
+                    .isThrownBy(() -> ranking.excluded().put(Exclusion.NOT_CURRENT, 1));
+        }
     }
 
     private static CategoryRanking withPeers(FundSeries fund) {

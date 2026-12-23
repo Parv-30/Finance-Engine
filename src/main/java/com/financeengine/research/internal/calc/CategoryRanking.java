@@ -19,6 +19,10 @@ import java.util.stream.Collectors;
  */
 public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> excluded) {
 
+    public CategoryRanking {
+        excluded = Map.copyOf(excluded);
+    }
+
     private static final MathContext PRECISION = MathContext.DECIMAL128;
     private static final int SMALLEST_CATEGORY = 5;
     private static final int LEAST_COMPLETENESS = 95;
@@ -77,7 +81,8 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
             return Exclusion.NOT_CURRENT;
         }
         // a gap where the three years begin leaves no 3-year return, however complete the rest
-        if (history.priceYearsAgo(3).isEmpty()
+        // and with no expected date there is nothing to be complete against
+        if (history.priceYearsAgo(3).isEmpty() || expected.isEmpty()
                 || present(history, expected) * 100L < (long) expected.size() * LEAST_COMPLETENESS) {
             return Exclusion.INCOMPLETE;
         }
