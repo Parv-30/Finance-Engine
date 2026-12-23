@@ -5,7 +5,7 @@ and the owner's approval.
 
 | Phase | Result | Acceptance criteria | Status |
 |---|---|---|---|
-| 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | In progress |
+| 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | Done, awaiting approval |
 | 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Not started |
 | 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | Not started |
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Not started |
@@ -60,7 +60,7 @@ Owns: main `platform/db/**`, test `platform/db/**`, test `support/**`,
 - migrating twice against the same database succeeds
 - `mvn verify` passes with output shown
 
-### 0.4 Login, health, logging and trace IDs. Status: Not started
+### 0.4 Login, health, logging and trace IDs. Status: Done
 Owns: main `platform/security/**`, `platform/web/**`, `platform/trace/**` and the
 same test paths, `src/main/resources/application.yml`, test `support/**`.
 

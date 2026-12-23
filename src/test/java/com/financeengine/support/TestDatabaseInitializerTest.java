@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.sql.SQLException;
 import java.util.Map;
@@ -57,6 +58,24 @@ class TestDatabaseInitializerTest {
                 .rootCause()
                 .hasMessageContaining("spring.flyway.url");
         verifyNoInteractions(database.dataSource());
+    }
+
+    /** A process started by a test keeps the parent's data and takes no lock. */
+    @Test
+    void resetSwitchedOffIssuesNoSqlBeyondTheNameCheck() throws SQLException {
+        var database = new FakeDatabase("finance_engine_test");
+        var context = contextWith(database.dataSource());
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("child", Map.of(
+                "finance.test.reset-schemas", "false")));
+
+        new TestDatabaseInitializer().initialize(context);
+        context.refresh();
+
+        verify(database.statement()).executeQuery("select current_database()");
+        verify(database.statement()).close();
+        verifyNoMoreInteractions(database.statement());
+        verify(database.connection(), never()).prepareStatement(anyString());
+        context.close();
     }
 
     private static GenericApplicationContext contextWith(DataSource dataSource) {

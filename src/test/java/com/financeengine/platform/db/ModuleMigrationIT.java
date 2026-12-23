@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.financeengine.support.DatabaseTest;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,7 +42,7 @@ class ModuleMigrationIT {
         assertThat(schemasWithAHistoryTable()).hasSize(6);
     }
 
-    private java.util.List<String> schemasWithAHistoryTable() {
+    private List<String> schemasWithAHistoryTable() {
         return jdbc.sql("select schemaname from pg_tables where tablename = 'flyway_schema_history'")
                 .query(String.class)
                 .list();

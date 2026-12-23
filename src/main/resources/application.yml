@@ -4,6 +4,8 @@ spring:
   config:
     # Secrets, read from the project root, which must be the working directory.
     import: optional:file:.env[.properties]
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   datasource:
     url: jdbc:postgresql://localhost:5432/finance_engine
     username: finance
@@ -12,3 +14,27 @@ spring:
 server:
   # The application is for local use only and has no TLS.
   address: 127.0.0.1
+  # On shutdown, requests in progress are given time to finish.
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    # Plain text is the default. For JSON, set logging.structured.format.console=ecs.
+    correlation: "[%X{traceId:-}] "
