@@ -26,9 +26,11 @@ permits access for personal and non-commercial use, but also says that site user
 shall not store electronically any significant portion of the site, and may not
 publish or redistribute content. It says nothing explicit about automated clients.
 `robots.txt` disallows only `/admin/`, `/login/` and `/search/`. Permission for an
-automated job that stores NAVs is therefore **not clear**. The automatic run stays
-off (`schedule-enabled`, default false) until the owner has written permission or
-picks another source, so the source is kept replaceable.
+automated job that stores NAVs is therefore **not clear**, and none has been
+obtained. Told this, the owner decided on 2026-12-23 to switch the automatic daily
+run on and **accepts the risk**. `schedule-enabled` defaults to true once the
+scheduled workflow is built; setting it to false stops the automatic run, and the
+source is kept replaceable.
 
 **Unverified:** the history download, its format and limits; text encoding; whether
 NAV fields ever hold non-numbers.
@@ -290,8 +292,8 @@ by each load step that added rows:
 ```
 
 **Marketdata settings**, validated, under `finance.marketdata.nav`: `latest-url`,
-`history-url`, `history-enabled` (true), `schedule-enabled` (**false** until the
-owner has written permission or picks another source), `zone` (Asia/Kolkata),
+`history-url`, `history-enabled` (true), `schedule-enabled` (true; false is the off
+switch for the automatic run), `zone` (Asia/Kolkata),
 `cache-dir` (`data/nav`, ignored by Git), `max-bytes`, `min-rows`,
 `max-held-percent`, `overlap-days`, `max-range-days`.
 
@@ -401,26 +403,21 @@ No test uses the real sites. Fixtures are made-up rows in the real layout.
 
 ## Rollout
 Tasks 1.1 to 1.15 in `docs/plan.md`, in order, each committed after review. New
-migrations only add tables. The schedule is switched on (in `.env`:
-`finance.marketdata.nav.schedule-enabled=true`) only once the owner has written
-permission or has picked another source whose terms allow it. Until then the
-scheduled workflow is shown by tests against local data. The phase criterion of a
-running schedule is met once a real scheduled run has succeeded.
+migrations only add tables. The schedule is on by default once task 1.14 is done, so
+the next start of the application while online downloads from the publisher. To
+stop it, set `finance.marketdata.nav.schedule-enabled=false` (for example in
+`.env`). The phase is accepted when a real scheduled run has succeeded, a few NAVs
+match the publisher's site and the kill tests pass.
 
 ## Open questions
 Decided by the owner on 2026-12-23:
 
 - The NAV workflow runs on the first occasion each day that the application is
   running and online, not at a fixed time.
-- Downloads are automated only if the source's terms allow it. They are not clearly
-  allowed today (see Context), so the automatic run stays off.
+- The automatic daily run is on, although the publisher's terms do not clearly allow
+  it (see Context). This is a risk the owner accepts, not a permission.
 - Loading past years of NAVs is planned in phase 2.
 - Phase 1 shows held values; accepting them comes in phase 2.
 - If the history download cannot be used, what to do is decided then.
 
-Still open:
-
-1. Written permission from the publisher, or another source?
-2. The terms' limit on storing content also bears on manual downloads and runs. Are
-   those acceptable while permission is unclear?
-3. Can the history download be used? Task 1.11 finds out.
+Still open: can the history download be used? Task 1.11 finds out.

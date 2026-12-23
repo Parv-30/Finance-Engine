@@ -156,8 +156,10 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
 `src/main/resources/application.yml`.
 
 - the four-step workflow, coverage arithmetic and event are as in the RFC
-- the schedule flag defaults to false; switched on against a local server, the day's
-  run starts
+- the schedule flag defaults to true (owner's accepted risk, RFC 0002); against a
+  local server the day's run starts, and with the flag false none does
+- tests never reach the publisher: the scheduler stays off or the source points to a
+  local server
 - a failed download while the fake check says offline defers the step; while it says
   online it uses an attempt
 - after a simulated gap longer than 31 days, successive runs leave no date out
@@ -167,12 +169,11 @@ Owns: main `marketdata/api/**`, `marketdata/internal/nav/workflow/**`,
 - uses the 1.10 child-process support without changing it
 
 ### 1.15 First real run (owner). Status: Not started
-The terms do not clearly allow an automated job that stores NAVs (RFC 0002,
-"Context"). The schedule stays off until the owner has written permission or picks
-another source.
+The publisher's terms do not clearly allow an automated job that stores NAVs, and no
+permission has been obtained. The owner accepts this risk and has the schedule on
+(RFC 0002, "Context"); `schedule-enabled=false` switches it off.
 
-- one manual run succeeds; a few NAVs match the publisher's site
-- once permitted: schedule switched on and one scheduled run succeeds
+- one scheduled run succeeds; a few NAVs match the publisher's site
 
 ## Phase 0 tasks
 Phase 0, from RFC 0001, approved. Do them in order:
