@@ -119,7 +119,7 @@ Owns: test `support/**`, test `engine/killtest/**`.
   run succeeds, the step has two attempts, its row and event exist exactly once
 - passes five times in a row; no child process is left behind
 
-### 1.11 Confirm the history source. Status: Not started
+### 1.11 Confirm the history source. Status: Done
 Owns: `src/test/resources/marketdata/**`.
 
 - one manual download of each file; report address, columns, header lines, date
@@ -133,7 +133,9 @@ Owns: `src/test/resources/marketdata/**`.
 Owns: main `marketdata/internal/nav/store/**` and `.../nav/parse/**`, the same test
 paths, `src/main/resources/db/migration/marketdata/**`.
 
-- both layouts parse; every whole-file and row check has a test
+- both layouts parse, with CRLF and with LF line ends; every whole-file and row check
+  has a test
+- zero NAVs are held; an ISIN field that is not ISIN-shaped is stored as missing
 - loading the same file twice changes nothing; a differing value is held and the
   stored one is kept; money values are `BigDecimal`
 - every NAV has its file hash and line number

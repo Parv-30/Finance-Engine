@@ -7,5 +7,5 @@ last date covered by the history download and fetches from there, with a 7-day
 overlap.
 **Why:** the latest-NAV file cannot supply missed days; coverage also repairs failed
 runs and late publications.
-**Trade-off:** depends on a history source that is not yet verified, and a long gap
-takes several runs.
+**Trade-off:** depends on the publisher's history report (confirmed working on
+2026-12-23; its maximum date range is not known), and a long gap takes several runs.

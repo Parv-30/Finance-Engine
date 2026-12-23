@@ -13,7 +13,7 @@ which collects mutual fund NAVs.
 `portal.amfiindia.com`:
 
 - about 1.5 MB of semicolon-separated text with 8 columns: `Scheme Code;ISIN Div
-  Payout/ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset
+  Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset
   Value;Date`, dates as `dd-MMM-yyyy`, `-` for a missing ISIN
 - blank lines and heading lines (category, fund house) between data rows
 - 14,546 data rows, of which 8,870 were dated 22-Dec-2026; the rest are older, some
@@ -32,7 +32,11 @@ run on and **accepts the risk**. `schedule-enabled` defaults to true once the
 scheduled workflow is built; setting it to false stops the automatic run, and the
 source is kept replaceable.
 
-**Unverified:** the history download, its format and limits; text encoding; whether
+**History download**, checked on 2026-12-23 with one 3-day request: it works (see
+"History source").
+
+**Unverified:** the history download's maximum date range, and its answer to an
+empty range or a future end date; the latest file's text encoding and whether its
 NAV fields ever hold non-numbers.
 
 ## Goals
@@ -242,12 +246,29 @@ stopped, about three weeks of backlog per run; the owner can start more runs. Th
 7-day overlap picks up NAVs published late, which the latest file may overwrite
 before we see them.
 
-**History source (unverified).** Expected to be
-`https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=01-Dec-2026&todt=31-Dec-2026`
-with a different column layout. Task 1.11 confirms address, columns, date limit and
-size before any code depends on them, and this section is then updated. If no usable
-source exists, the owner decides what to do then; until then missed days stay
-missing and `covered_through` shows it.
+**History source**, checked on 2026-12-23:
+`https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=21-Dec-2026&todt=23-Dec-2026`
+
+- status 200 without a redirect; `text/plain`, UTF-8 without a byte order mark,
+  CRLF line ends
+- header `Scheme Code;Scheme Name;Plan;Option;ISIN Div Payout/ISIN Growth;ISIN Div
+  Reinvestment;Net Asset Value;Date`: the column order differs from the latest file,
+  which also has a space after `/`
+- dates as `dd-MMM-yyyy`; empty, category and fund-house lines between data rows
+- a missing ISIN is usually empty, sometimes `-`; a few ISIN fields hold other text
+- 1.9 MB and 17,777 data rows for 21 to 23 December
+- no non-numeric NAVs; 222 rows with a zero NAV
+- all 8,891 (scheme, date) pairs shared with the latest file had identical NAVs
+
+The maximum date range is **not confirmed**. A request covers 31 days or less
+(estimated at about 20 MB, under the size cap). An empty range and a future end date
+were not tried; the workflow never asks for a future date.
+
+**Parsing.** Both layouts accept CRLF and LF line ends. Each has its own exact header
+line. An ISIN field that does not have the shape of an ISIN (empty, `-` or other
+text) is stored as missing and does not hold the row. Zero NAVs are held by the
+positive-decimal rule below; expect about 100 held rows per business day from the
+history download.
 
 **Replaceable source.** Everything specific to the publisher (URLs, download,
 both layouts, online check) sits behind one interface in `marketdata`, which returns
@@ -328,7 +349,8 @@ back in the header.
   the download and leave no saved input to replay.
 - **Raw files in the database:** one place to back up, but grows the database and
   pushes large values through step data.
-- **History report as the only source:** one parser, but it is unverified.
+- **History report as the only source:** one parser, but every run would depend on
+  the larger request, whose limits are not fully known.
 - **A third-party NAV API for gaps:** one request per scheme, thousands per gap, and
   another party's terms. Kept as a fallback to decide on.
 - **A fixed time of day:** the laptop may be off then.
@@ -342,7 +364,8 @@ back in the header.
 ## Trade-offs
 - At most `workers.count` steps run at once; enough for this load.
 - An abandoned thread can hold memory until it ends.
-- Gap-free history rests on a source not yet verified.
+- Gap-free history rests on one publisher report, checked with a single short
+  request.
 - A genuine correction by the publisher waits in `nav_held`.
 - No check for implausible day-to-day jumps yet.
 - Outbox rows accumulate until phase 2.
@@ -418,6 +441,7 @@ Decided by the owner on 2026-12-23:
   it (see Context). This is a risk the owner accepts, not a permission.
 - Loading past years of NAVs is planned in phase 2.
 - Phase 1 shows held values; accepting them comes in phase 2.
-- If the history download cannot be used, what to do is decided then.
+- If the history download cannot be used, what to do is decided then. It was checked
+  and works (see "History source").
 
-Still open: can the history download be used? Task 1.11 finds out.
+None open.
