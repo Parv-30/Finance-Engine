@@ -75,6 +75,47 @@ class JdbcNavHistory implements NavHistory {
                 .list();
     }
 
+    // One statement, so that the coverage, the price and the held rows belong to the same moment.
+    @Override
+    public Optional<NavPoint> allotmentNav(int schemeCode, LocalDate tradeDate, int maxDays) {
+        return jdbc.sql("""
+                select first.nav_date, first.nav
+                from marketdata.nav_coverage as coverage
+                cross join lateral (
+                    select nav_date, nav from marketdata.nav
+                    where scheme_code = :scheme and nav_date >= cast(:trade as date)
+                    order by nav_date
+                    limit 1) as first
+                where coverage.id = 1
+                    and cast(:trade as date) >= coalesce(
+                        (select history_from from marketdata.followed_scheme where scheme_code = :scheme),
+                        coverage.full_from)
+                    and first.nav_date <= coverage.covered_through
+                    and first.nav_date - cast(:trade as date) <= :maxDays
+                    and not exists (
+                        select 1 from marketdata.nav_held
+                        where scheme_code = :scheme
+                            and nav_date >= cast(:trade as date) and nav_date < first.nav_date)
+                    and not exists (
+                        select 1 from marketdata.nav_held
+                        where gap_scheme_code = :scheme
+                            and gap_date >= cast(:trade as date) and gap_date < first.nav_date)
+                """)
+                .param("scheme", schemeCode)
+                .param("trade", tradeDate)
+                .param("maxDays", maxDays)
+                .query(JdbcNavHistory::toPoint)
+                .optional();
+    }
+
+    @Override
+    public void follow(int schemeCode) {
+        jdbc.sql("insert into marketdata.followed_scheme (scheme_code) values (?) "
+                        + "on conflict (scheme_code) do nothing")
+                .param(schemeCode)
+                .update();
+    }
+
     private static Scheme toScheme(ResultSet row, int number) throws SQLException {
         return new Scheme(row.getInt(1), row.getString(2), row.getString(3), row.getString(4), row.getString(5));
     }

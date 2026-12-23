@@ -4,7 +4,10 @@ import java.time.LocalDate;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** The last date for which a history range has been loaded (ADR 0011). */
+/**
+ * The dates for which history ranges have been loaded: every scheme is complete from
+ * {@code full_from} to {@code covered_through} (ADR 0011, RFC 0003).
+ */
 class NavCoverage {
 
     private final JdbcClient jdbc;
@@ -19,14 +22,17 @@ class NavCoverage {
                 .optional();
     }
 
-    /** Moves coverage forward to the date; never back. */
-    void advance(LocalDate through) {
+    /**
+     * Records a loaded range. Coverage moves forward to its end and never back. Where it starts is
+     * taken from the first range only: each later one begins inside what is already covered.
+     */
+    void advance(LocalDate from, LocalDate through) {
         jdbc.sql("""
-                insert into marketdata.nav_coverage (id, covered_through) values (1, ?)
+                insert into marketdata.nav_coverage (id, covered_through, full_from) values (1, ?, ?)
                 on conflict (id) do update
                 set covered_through = greatest(nav_coverage.covered_through, excluded.covered_through)
                 """)
-                .param(through)
+                .params(through, from)
                 .update();
     }
 }

@@ -117,7 +117,7 @@ final class NavSorting {
         for (NavRow row : zeros) {
             LocalDate first = firstPrice.get(row.schemeCode());
             if (first != null && first.isBefore(row.date())) {
-                hold(row, HoldReason.ZERO_AFTER_PRICE);
+                holdAsGap(row, HoldReason.ZERO_AFTER_PRICE);
             } else if (stored.containsKey(NavKey.of(row)) || inserts.containsKey(NavKey.of(row))) {
                 hold(row, HoldReason.DIFFERS_FROM_STORED);
             } else {
@@ -126,7 +126,12 @@ final class NavSorting {
         }
     }
 
+    // A row that may leave its fund without a price for its date.
+    private void holdAsGap(NavRow row, HoldReason reason) {
+        held.add(new HeldLine(row.lineNumber(), row.rawLine(), reason, row.schemeCode(), row.date()));
+    }
+
     private void hold(NavRow row, HoldReason reason) {
-        held.add(new HeldLine(row.lineNumber(), row.rawLine(), reason));
+        held.add(new HeldLine(row.lineNumber(), row.rawLine(), reason, null, null));
     }
 }

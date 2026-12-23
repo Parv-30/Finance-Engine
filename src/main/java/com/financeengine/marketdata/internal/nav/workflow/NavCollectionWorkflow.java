@@ -76,7 +76,7 @@ class NavCollectionWorkflow {
 
     private StepResult fetchLatest(StepContext context) throws Exception {
         NavFile file = download(source::fetchLatest);
-        return passOn(Fetched.of(file, null));
+        return passOn(Fetched.of(file, null, null));
     }
 
     private StepResult fetchHistory(StepContext context) throws Exception {
@@ -89,7 +89,7 @@ class NavCollectionWorkflow {
         LocalDate from = earlier(overlapStart, today);
         LocalDate to = earlier(from.plusDays(properties.maxRangeDays() - 1L), today);
         NavFile file = download(() -> source.fetchHistory(from, to));
-        return passOn(Fetched.of(file, to));
+        return passOn(Fetched.of(file, from, to));
     }
 
     private StepResult loadLatest(StepContext context) throws Exception {
@@ -102,7 +102,7 @@ class NavCollectionWorkflow {
             return new StepResult(JSON.writeValueAsString(new LoadCounts(0, 0, 0)), List.of(), () -> { });
         }
         Fetched fetched = fetched(context);
-        return load(NavLayout.HISTORY, fetched, () -> coverage.advance(fetched.coversThrough()));
+        return load(NavLayout.HISTORY, fetched, () -> coverage.advance(fetched.rangeStart(), fetched.coversThrough()));
     }
 
     private StepResult load(NavLayout layout, Fetched fetched, Runnable alsoWrite) throws IOException {
@@ -156,15 +156,21 @@ class NavCollectionWorkflow {
     /**
      * What a fetch step hands to its load step.
      *
+     * @param coversFrom the first date of a history range; null for the latest file
      * @param coversThrough the last date of a history range; null for the latest file
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record Fetched(String sha256, String url, String path, long sizeBytes, Instant fetchedAt,
-            LocalDate coversThrough) {
+            LocalDate coversFrom, LocalDate coversThrough) {
 
-        static Fetched of(NavFile file, LocalDate coversThrough) {
+        static Fetched of(NavFile file, LocalDate coversFrom, LocalDate coversThrough) {
             return new Fetched(file.sha256(), file.url(), file.path(), file.sizeBytes(), file.fetchedAt(),
-                    coversThrough);
+                    coversFrom, coversThrough);
+        }
+
+        // A history fetch stored by an earlier version has no start; only its last date is certain.
+        LocalDate rangeStart() {
+            return coversFrom == null ? coversThrough : coversFrom;
         }
 
         NavFile file() {

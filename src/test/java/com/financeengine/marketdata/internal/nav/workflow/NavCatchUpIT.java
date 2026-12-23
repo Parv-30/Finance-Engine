@@ -61,18 +61,21 @@ class NavCatchUpIT {
 
         assertThat(source.ranges).containsExactly(new FakeNavSource.Range(TODAY.minusDays(7), TODAY));
         assertThat(coverage.coveredThrough()).contains(TODAY);
+        assertThat(fullFrom()).isEqualTo(TODAY.minusDays(7));
     }
 
     @Test
     void afterALongGapSuccessiveRunsLeaveNoDateOut() throws Exception {
         LocalDate lastCovered = TODAY.minusDays(100);
-        transaction.executeWithoutResult(status -> coverage.advance(lastCovered));
+        transaction.executeWithoutResult(status -> coverage.advance(lastCovered, lastCovered));
 
         for (int run = 0; run < 10 && coverage.coveredThrough().orElseThrow().isBefore(TODAY); run++) {
             collectHistory();
         }
 
         assertThat(coverage.coveredThrough()).contains(TODAY);
+        // Later ranges follow on, so the start of what is complete stays where it was.
+        assertThat(fullFrom()).isEqualTo(lastCovered);
         assertThat(source.ranges).hasSizeGreaterThan(1).allSatisfy(range -> {
             assertThat(range.to()).isBeforeOrEqualTo(TODAY);
             assertThat(range.from().datesUntil(range.to().plusDays(1)).count()).isBetween(1L, 31L);
@@ -85,10 +88,36 @@ class NavCatchUpIT {
 
     @Test
     void coverageNeverMovesBack() {
-        transaction.executeWithoutResult(status -> coverage.advance(TODAY));
-        transaction.executeWithoutResult(status -> coverage.advance(TODAY.minusDays(1)));
+        transaction.executeWithoutResult(status -> coverage.advance(TODAY.minusDays(7), TODAY));
+        transaction.executeWithoutResult(
+                status -> coverage.advance(TODAY.minusDays(30), TODAY.minusDays(1)));
 
         assertThat(coverage.coveredThrough()).contains(TODAY);
+        assertThat(fullFrom()).isEqualTo(TODAY.minusDays(7));
+    }
+
+    @Test
+    void theHistoryFetchPassesOnWhereItsRangeStarts() throws Exception {
+        assertThat(execute(2, "{}").outputJson())
+                .contains("\"coversFrom\":\"2026-12-16\"", "\"coversThrough\":\"2026-12-23\"");
+    }
+
+    // A run can be between its two history steps while the application is replaced.
+    @Test
+    void aFetchFromBeforeTheRangeStartWasPassedOnClaimsOnlyItsLastDate() throws Exception {
+        StepResult fetched = execute(2, "{}");
+        String old = fetched.outputJson().replace("\"coversFrom\":\"2026-12-16\",", "");
+        assertThat(old).doesNotContain("coversFrom");
+
+        StepResult loaded = execute(3, old);
+        transaction.executeWithoutResult(status -> loaded.writes().run());
+
+        assertThat(fullFrom()).isEqualTo(TODAY);
+        assertThat(coverage.coveredThrough()).contains(TODAY);
+    }
+
+    private LocalDate fullFrom() {
+        return jdbc.queryForObject("select full_from from marketdata.nav_coverage", LocalDate.class);
     }
 
     // Each load is applied as the engine would: its writes in one transaction.

@@ -105,7 +105,38 @@ class NavParserTest {
         ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + line + "\n");
 
         assertThat(file.rows()).isEmpty();
-        assertThat(file.unreadable()).containsExactly(new HeldLine(2, line, reason));
+        assertThat(file.unreadable())
+                .extracting(HeldLine::lineNumber, HeldLine::rawLine, HeldLine::reason)
+                .containsExactly(tuple(2, line, reason));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "900001;Fund;;;;;N.A.;21-Dec-2026",
+        " 900001 ;Fund;;;;;; 21-Dec-2026 ",
+        "900001;Fu;nd;;;;;1;21-Dec-2026",
+        "900001;1;21-Dec-2026",
+    })
+    void keepsTheFundAndDateOfARowItCannotReadWhereBothCanBeRead(String line) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + line + "\n");
+
+        assertThat(file.unreadable()).extracting(HeldLine::schemeCode, HeldLine::date)
+                .containsExactly(tuple(900001, LocalDate.of(2026, 12, 21)));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "abc;Fund;;;;;1;21-Dec-2026",
+        "900001;Fund;;;;;N.A.;31-Feb-2026",
+        "900001;Fund;;;;;1;2026-12-21",
+        "900001;Fund;;;;;1",
+        "abc;Fund;21-Dec-2026",
+    })
+    void tiesARowToNothingUnlessBothCanBeRead(String line) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n" + line + "\n");
+
+        assertThat(file.unreadable()).extracting(HeldLine::schemeCode, HeldLine::date)
+                .containsExactly(tuple(null, null));
     }
 
     @ParameterizedTest

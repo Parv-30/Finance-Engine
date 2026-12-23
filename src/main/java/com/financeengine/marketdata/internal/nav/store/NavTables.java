@@ -138,15 +138,23 @@ final class NavTables {
 
     void addHeld(Collection<HeldLine> lines, String fileSha256, Instant heldAt) {
         insertHeld(lines.stream()
-                .map(line -> new Held(line.lineNumber(), cut(line.rawLine()), line.reason(), null))
+                .map(NavTables::toHeld)
                 .toList(), fileSha256, heldAt);
+    }
+
+    private static Held toHeld(HeldLine line) {
+        if (line.schemeCode() == null) {
+            return new Held(line.lineNumber(), cut(line.rawLine()), line.reason(), null, null);
+        }
+        var gap = new NavKey(line.schemeCode(), line.date());
+        return new Held(line.lineNumber(), cutKeepingKey(line.rawLine(), gap), line.reason(), null, gap);
     }
 
     /** Holds rows of blocked keys, which is what records each key's conflict. */
     void addConflicts(Collection<NavRow> rows, String fileSha256, Instant heldAt) {
         insertHeld(rows.stream()
-                .map(row -> new Held(row.lineNumber(), cutKeepingKey(row), HoldReason.CONFLICTING_PRICES,
-                        NavKey.of(row)))
+                .map(row -> new Held(row.lineNumber(), cutKeepingKey(row.rawLine(), NavKey.of(row)),
+                        HoldReason.CONFLICTING_PRICES, NavKey.of(row), null))
                 .toList(), fileSha256, heldAt);
     }
 
@@ -154,8 +162,9 @@ final class NavTables {
         var time = heldAt.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
         batch("""
                 insert into marketdata.nav_held
-                    (file_sha256, line_number, raw_line, reason, held_at, scheme_code, nav_date)
-                values (?, ?, ?, ?, ?, ?, ?)
+                    (file_sha256, line_number, raw_line, reason, held_at, scheme_code, nav_date,
+                     gap_scheme_code, gap_date)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (reason, raw_line) do nothing
                 """, rows, (statement, row) -> {
             statement.setString(1, fileSha256);
@@ -163,9 +172,15 @@ final class NavTables {
             statement.setString(3, row.text());
             statement.setString(4, row.reason().text());
             statement.setObject(5, time);
-            statement.setObject(6, row.key() == null ? null : row.key().schemeCode(), Types.INTEGER);
-            statement.setObject(7, row.key() == null ? null : row.key().date(), Types.DATE);
+            setKey(statement, 6, row.conflict());
+            setKey(statement, 8, row.gap());
         });
+    }
+
+    /** Sets the scheme code at the index and the date after it, both null without a key. */
+    private static void setKey(PreparedStatement statement, int index, NavKey key) throws SQLException {
+        statement.setObject(index, key == null ? null : key.schemeCode(), Types.INTEGER);
+        statement.setObject(index + 1, key == null ? null : key.date(), Types.DATE);
     }
 
     private void queryByKey(String sql, Collection<NavKey> keys, RowCallbackHandler onRow) {
@@ -194,16 +209,20 @@ final class NavTables {
     }
 
     // Lines that differ only past the cut would be kept once, losing the record of the second key.
-    private static String cutKeepingKey(NavRow row) {
-        String line = row.rawLine();
+    private static String cutKeepingKey(String line, NavKey navKey) {
         if (line.length() <= MAX_HELD_LINE) {
             return line;
         }
-        String key = " [" + row.schemeCode() + " " + row.date() + "]";
+        String key = " [" + navKey.schemeCode() + " " + navKey.date() + "]";
         return line.substring(0, MAX_HELD_LINE - key.length()) + key;
     }
 
-    /** A row of nav_held; only a conflict has a key. */
-    private record Held(int lineNumber, String text, HoldReason reason, NavKey key) {
+    /**
+     * A row of nav_held.
+     *
+     * @param conflict the key of a conflict, which stops a price being stored for it; else null
+     * @param gap the fund and date that the row may leave without a price; else null
+     */
+    private record Held(int lineNumber, String text, HoldReason reason, NavKey conflict, NavKey gap) {
     }
 }

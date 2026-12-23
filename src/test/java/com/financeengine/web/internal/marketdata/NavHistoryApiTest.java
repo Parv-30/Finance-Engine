@@ -52,6 +52,16 @@ class NavHistoryApiTest {
             return List.of(new NavPoint(from, new BigDecimal("10.5000")),
                     new NavPoint(to, new BigDecimal("1E+3")));
         }
+
+        @Override
+        public Optional<NavPoint> allotmentNav(int schemeCode, LocalDate tradeDate, int maxDays) {
+            throw new AssertionError("not used");
+        }
+
+        @Override
+        public void follow(int schemeCode) {
+            throw new AssertionError("not used");
+        }
     };
 
     @Test

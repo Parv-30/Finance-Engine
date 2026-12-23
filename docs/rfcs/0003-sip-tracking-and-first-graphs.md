@@ -92,7 +92,9 @@ Schema `portfolio`, migration `V1__portfolio.sql`.
 **Which NAV.** The first stored NAV dated on or after `trade_date`, and only if it is
 certainly the first: the scheme's history is complete from `trade_date`, the NAV date
 is not after `covered_through`, it is at most `allotment-max-days` later, and no
-date in between has conflicting prices held with none stored. Otherwise the row stays `PENDING`
+date in between has conflicting prices held with none stored. A date from `trade_date`
+up to that NAV for which an unreadable or zero-after-price row of the fund is held also
+blocks, while a held row that cannot be tied to a fund and a date does not. Otherwise the row stays `PENDING`
 and counts in neither invested nor value; the pending total is shown. A wrong number
 is never guessed. The fund's real allotment date can differ (cut-off times, late
 debits), which is why entered units win.

@@ -563,6 +563,46 @@ class NavLoaderIT {
         assertThat(everything()).isEqualTo(before);
     }
 
+    @Test
+    void recordsTheFundAndDateThatAnUnreadableOrZeroRowLeavesWithoutAPrice() {
+        load("aa", NavLayout.HISTORY, history("900001;5;18-Dec-2026"));
+
+        load("bb", NavLayout.HISTORY, history("900001;N.A.;21-Dec-2026", "900001;0;22-Dec-2026",
+                "junk;1;21-Dec-2026", "900001;1;24-Dec-2026", "900001;6;18-Dec-2026"));
+
+        assertThat(gaps()).containsExactly("900001 2026-12-21", "900001 2026-12-22");
+        assertThat(conflicts()).isEmpty();
+        assertThat(rows("select reason from marketdata.nav_held where scheme_code is not null")).isEmpty();
+    }
+
+    @Test
+    void aGapDoesNotStopALaterPriceFromBeingStored() {
+        load("aa", NavLayout.HISTORY, history("900001;N.A.;21-Dec-2026"));
+
+        NavLoad load = load("bb", NavLayout.HISTORY, history("900001;5;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(1, 0, 0));
+    }
+
+    @Test
+    void aGapIsRecordedForEachDateEvenWhenLongLinesAreCutAlike() {
+        String name = "n".repeat(600);
+        load("aa", NavLayout.HISTORY, HISTORY_HEADER + "\n"
+                + "900001;" + name + ";;;;;x;21-Dec-2026\n" + "900001;" + name + ";;;;;x;22-Dec-2026\n");
+
+        assertThat(gaps()).containsExactly("900001 2026-12-21", "900001 2026-12-22");
+        assertThat(jdbc.queryForObject("select max(length(raw_line)) from marketdata.nav_held", Integer.class))
+                .isEqualTo(500);
+    }
+
+    private List<String> gaps() {
+        return rows("""
+                select concat_ws(' ', gap_scheme_code, gap_date) from marketdata.nav_held
+                where gap_scheme_code is not null
+                order by gap_scheme_code, gap_date
+                """);
+    }
+
     /** Loads the lines into empty tables: stored prices, then held rows as scheme, date, NAV and reason. */
     private List<String> outcome(List<String> lines) {
         jdbc.execute("truncate marketdata.nav, marketdata.nav_held, marketdata.nav_scheme, marketdata.nav_file");

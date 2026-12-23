@@ -63,7 +63,7 @@ public final class NavParser {
             List<NavRow> rows, List<HeldLine> unreadable) {
         String[] fields = line.split(";", -1);
         if (fields.length != NavLayout.FIELD_COUNT) {
-            unreadable.add(new HeldLine(lineNumber, line, HoldReason.WRONG_FIELD_COUNT));
+            unreadable.add(held(lineNumber, line, HoldReason.WRONG_FIELD_COUNT, fields));
             return;
         }
         for (int i = 0; i < fields.length; i++) {
@@ -72,7 +72,7 @@ public final class NavParser {
         LocalDate date = date(fields[NavLayout.DATE]);
         HoldReason fault = fault(fields, date);
         if (fault != null) {
-            unreadable.add(new HeldLine(lineNumber, line, fault));
+            unreadable.add(held(lineNumber, line, fault, fields));
             return;
         }
         rows.add(new NavRow(lineNumber, line,
@@ -84,6 +84,16 @@ public final class NavParser {
                 orMissing(fields[layout.name + 2]),
                 new BigDecimal(fields[NavLayout.NAV]),
                 date));
+    }
+
+    // The code is the first field and the date the last in both layouts, so they are often still
+    // readable in a line that otherwise is not.
+    private static HeldLine held(int lineNumber, String line, HoldReason reason, String[] fields) {
+        String code = fields[NavLayout.SCHEME_CODE].strip();
+        LocalDate date = date(fields[fields.length - 1].strip());
+        boolean both = SCHEME_CODE.matcher(code).matches() && date != null;
+        return new HeldLine(lineNumber, line, reason,
+                both ? Integer.valueOf(code) : null, both ? date : null);
     }
 
     private static HoldReason fault(String[] fields, LocalDate date) {

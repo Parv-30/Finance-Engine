@@ -36,7 +36,8 @@ class NavStatusIT {
                 + "values (1, 'Made-up Fund', '2026-12-22')").update();
         jdbc.sql("insert into marketdata.nav values (1, '2026-12-21', 10, 'abc', 2), "
                 + "(1, '2026-12-22', 11, 'abc', 3)").update();
-        jdbc.sql("insert into marketdata.nav_coverage values (1, '2026-12-23')").update();
+        jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from) "
+                + "values (1, '2026-12-23', '2026-12-16')").update();
         hold(4, "older row", "2026-12-22T01:00:00Z");
         hold(5, "newer row", "2026-12-23T01:00:00Z");
 
