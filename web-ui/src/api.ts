@@ -24,12 +24,114 @@ export interface HeldRow {
   acceptable: boolean;
 }
 
-/** The server said no to a decision, and the message says why in words meant for the owner. */
+/** Every decimal is a string, as the server sends it. A null has no value to give. */
+export interface Figures {
+  invested: string;
+  withdrawn: string;
+  value: string | null;
+  gain: string | null;
+  xirrPercent: string | null;
+  shortPeriod: boolean;
+  pending: string;
+}
+
+export interface FundSummary {
+  schemeCode: number;
+  units: string;
+  navDate: string | null;
+  figures: Figures;
+}
+
+export interface Summary {
+  funds: FundSummary[];
+  total: Figures;
+}
+
+export interface HistoryPoint {
+  date: string;
+  invested: string;
+  value: string;
+}
+
+export interface Sip {
+  id: string;
+  schemeCode: number;
+  amount: string;
+  dayOfMonth: number;
+  startDate: string;
+  endDate: string | null;
+}
+
+export interface Transaction {
+  id: string;
+  sipId: string | null;
+  dueDate: string | null;
+  schemeCode: number;
+  kind: 'BUY' | 'SELL';
+  tradeDate: string;
+  amount: string;
+  status: 'PENDING' | 'ALLOTTED' | 'SKIPPED';
+  units: string | null;
+  unitsSource: 'ENTERED' | 'NAV' | null;
+  nav: string | null;
+  navDate: string | null;
+}
+
+/** The server said no to a change, and the message says why in words meant for the owner. */
 export class Refused extends Error {}
+
+/** Any other answer that is not a success. */
+export class Failed extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Request failed with status ${status}`);
+    this.status = status;
+  }
+}
 
 export const HELD_LIMIT = 200;
 
 const MARKET_DATA = '/api/v1/marketdata';
+const PORTFOLIO = '/api/v1/portfolio';
+// A request that is not accepted, names nothing or does not fit the other entries.
+const EXPLAINED = [400, 404, 409];
+
+export function portfolioSummary(signal?: AbortSignal): Promise<Summary> {
+  return send(`${PORTFOLIO}/summary`, { signal });
+}
+
+export function portfolioHistory(signal?: AbortSignal): Promise<HistoryPoint[]> {
+  return send(`${PORTFOLIO}/history`, { signal });
+}
+
+export function sips(signal?: AbortSignal): Promise<Sip[]> {
+  return send(`${PORTFOLIO}/sips`, { signal });
+}
+
+export function transactions(signal?: AbortSignal): Promise<Transaction[]> {
+  return send(`${PORTFOLIO}/transactions`, { signal });
+}
+
+export function addSip(body: object): Promise<Sip> {
+  return post(`${PORTFOLIO}/sips`, body);
+}
+
+export function updateSip(id: string, body: object): Promise<Sip> {
+  return change('PUT', `${PORTFOLIO}/sips/${encodeURIComponent(id)}`, body);
+}
+
+export function addTransaction(body: object): Promise<Transaction> {
+  return post(`${PORTFOLIO}/transactions`, body);
+}
+
+export function updateTransaction(id: string, body: object): Promise<Transaction> {
+  return change('PUT', `${PORTFOLIO}/transactions/${encodeURIComponent(id)}`, body);
+}
+
+export function deleteTransaction(id: string): Promise<void> {
+  return change('DELETE', `${PORTFOLIO}/transactions/${encodeURIComponent(id)}`);
+}
 
 export function searchSchemes(text: string, signal?: AbortSignal): Promise<Scheme[]> {
   return send(`${MARKET_DATA}/schemes?q=${encodeURIComponent(text)}&limit=20`, { signal });
@@ -52,13 +154,17 @@ export function decide(id: number, decision: 'accept' | 'reject'): Promise<void>
   return post(`${MARKET_DATA}/navs/held/${id}/${decision}`);
 }
 
-/** Every change goes through here: the server refuses one without the token from its cookie. */
 export function post<T>(url: string, body?: unknown): Promise<T> {
+  return change('POST', url, body);
+}
+
+/** Every change goes through here: the server refuses one without the token from its cookie. */
+function change<T>(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'X-XSRF-TOKEN': csrfToken() };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
-  return send(url, { method: 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return send(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
 function csrfToken(): string {
@@ -68,14 +174,14 @@ function csrfToken(): string {
 
 async function send<T>(url: string, init: RequestInit): Promise<T> {
   const response = await fetch(url, init);
-  if (response.status === 409) {
+  if (EXPLAINED.includes(response.status)) {
     const problem = (await response.json().catch(() => null)) as { detail?: unknown } | null;
     if (typeof problem?.detail === 'string') {
       throw new Refused(problem.detail);
     }
   }
   if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`);
+    throw new Failed(response.status);
   }
   const text = await response.text();
   return (text === '' ? undefined : JSON.parse(text)) as T;

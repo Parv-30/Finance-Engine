@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { decide, heldRows, navSeries, post, Refused, searchSchemes, storedNav } from '../src/api.ts';
+import {
+  addSip,
+  addTransaction,
+  decide,
+  deleteTransaction,
+  Failed,
+  heldRows,
+  navSeries,
+  portfolioHistory,
+  portfolioSummary,
+  post,
+  Refused,
+  searchSchemes,
+  sips,
+  storedNav,
+  transactions,
+  updateSip,
+  updateTransaction,
+} from '../src/api.ts';
 
 let calls: { url: string; init: RequestInit }[] = [];
 let reply = () => new Response('[]', { status: 200 });
@@ -93,4 +111,54 @@ test('the stored price of one day is asked for by fund and date', async () => {
 
 test('a day without a stored price is null', async () => {
   assert.equal(await storedNav(119551, '2026-12-22'), null);
+});
+
+for (const status of [400, 404]) {
+  test(`the reason of a ${status} is passed on`, async () => {
+    reply = () => new Response('{"detail":"There is no such fund"}', { status });
+
+    await assert.rejects(addSip({}), (error) => error instanceof Refused && error.message === 'There is no such fund');
+  });
+}
+
+test('the portfolio is read from its own paths', async () => {
+  await portfolioSummary();
+  await portfolioHistory();
+  await sips();
+  await transactions();
+
+  assert.deepEqual(
+    calls.map((call) => call.url),
+    ['summary', 'history', 'sips', 'transactions'].map((name) => `/api/v1/portfolio/${name}`),
+  );
+});
+
+test('every change to the portfolio sends its method and the CSRF token', async () => {
+  reply = () => new Response(null, { status: 204 });
+
+  await addSip({ amount: '1' });
+  await updateSip('s1', { amount: '2', endDate: null });
+  await addTransaction({ amount: '3' });
+  await updateTransaction('t1', { skipped: true });
+  await deleteTransaction('t1');
+
+  assert.deepEqual(
+    calls.map((call) => [call.init.method, call.url, call.init.body]),
+    [
+      ['POST', '/api/v1/portfolio/sips', '{"amount":"1"}'],
+      ['PUT', '/api/v1/portfolio/sips/s1', '{"amount":"2","endDate":null}'],
+      ['POST', '/api/v1/portfolio/transactions', '{"amount":"3"}'],
+      ['PUT', '/api/v1/portfolio/transactions/t1', '{"skipped":true}'],
+      ['DELETE', '/api/v1/portfolio/transactions/t1', undefined],
+    ],
+  );
+  for (const call of calls) {
+    assert.equal(new Headers(call.init.headers).get('X-XSRF-TOKEN'), 'abc=123');
+  }
+});
+
+test('a failure carries its status, so that a server fault can be told from a no', async () => {
+  reply = () => new Response('', { status: 502 });
+
+  await assert.rejects(addSip({}), (error) => error instanceof Failed && error.status === 502);
 });

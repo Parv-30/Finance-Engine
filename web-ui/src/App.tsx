@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HELD_LIMIT, type Scheme } from './api.ts';
 import { Funds } from './Funds.tsx';
-import { NotBuilt } from './NotBuilt.tsx';
+import { Investments } from './Investments.tsx';
+import { Overview } from './Overview.tsx';
 import { Review } from './Review.tsx';
 import { openCount } from './review.ts';
 import { useHeld } from './useHeld.ts';
@@ -13,10 +14,10 @@ declare global {
 }
 
 const PLACES = [
-  { hash: '#/', name: 'Overview', question: 'How am I doing?' },
-  { hash: '#/funds', name: 'Funds', question: 'What has a fund\u2019s price done?' },
-  { hash: '#/investments', name: 'Investments', question: 'What have I put in?' },
-  { hash: '#/review', name: 'Review', question: 'What is waiting for me?' },
+  { hash: '#/', name: 'Overview' },
+  { hash: '#/funds', name: 'Funds' },
+  { hash: '#/investments', name: 'Investments' },
+  { hash: '#/review', name: 'Review' },
 ];
 
 export function App() {
@@ -51,8 +52,10 @@ export function App() {
           <Funds fund={fund} onSelect={setFund} theme={theme} />
         ) : place.name === 'Review' ? (
           <Review held={held} />
+        ) : place.name === 'Investments' ? (
+          <Investments />
         ) : (
-          <NotBuilt name={place.name} question={place.question} />
+          <Overview waiting={waiting || null} theme={theme} onOpenFund={setFund} />
         )}
       </main>
     </>
