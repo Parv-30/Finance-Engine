@@ -1,0 +1,276 @@
+package com.financeengine.filings.internal.extract;
+
+import com.financeengine.filings.internal.statement.Item;
+import com.financeengine.filings.internal.statement.ReportingKind;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+
+/** Gives rows to items by their labels, and adds up the items printed in parts. */
+final class Matching {
+
+    /** @param figureRows the rows each figure was made of */
+    record Result(Map<Item, ReadFigure> figures, Map<Item, List<Row>> figureRows, List<Problem> problems,
+            List<SourceLine> unmatched) {
+    }
+
+    private final ReaderRules rules;
+    private final ReportingKind kind;
+    private final BigDecimal unitScale;
+    private final Map<Item, List<Candidate>> candidates = new EnumMap<>(Item.class);
+    private final Map<Item, ReadFigure> figures = new EnumMap<>(Item.class);
+    private final Map<Item, List<Row>> figureRows = new EnumMap<>(Item.class);
+    private final List<Problem> problems = new ArrayList<>();
+    private final List<SourceLine> unmatched = new ArrayList<>();
+
+    private final Set<Row> unmatchedTaxRows = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Row> profitRows = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private record Candidate(ReaderRules.Label label, Row row) {
+    }
+
+    private record Sum(BigDecimal value, BigDecimal previous, BigDecimal unitScale, List<Candidate> from) {
+    }
+
+    private Matching(ReaderRules rules, ReportingKind kind, BigDecimal unitScale) {
+        this.rules = rules;
+        this.kind = kind;
+        this.unitScale = unitScale;
+    }
+
+    static Result match(ReaderRules rules, ReportingKind kind, BigDecimal unitScale, List<Row> rows) {
+        Matching matching = new Matching(rules, kind, unitScale);
+        matching.sortByLabel(rows);
+        matching.candidates.forEach(matching::decide);
+        matching.holdTax(rows);
+        return new Result(matching.figures, matching.figureRows, matching.problems, matching.unmatched);
+    }
+
+    private void sortByLabel(List<Row> rows) {
+        String section = "";
+        Set<String> headingsSeen = new HashSet<>();
+        boolean afterPlainText = false;
+        int page = 0;
+        for (Row row : rows) {
+            String label = rules.tidy(row.label());
+            afterPlainText &= row.page() == page;
+            page = row.page();
+            if (!row.hasFigures()) {
+                Optional<ReaderRules.Section> heading = rules.section(label);
+                if (heading.isPresent()) {
+                    section = heading.get().name();
+                    headingsSeen.add(section);
+                } else if (rules.mayHeadAnotherSection(label)) {
+                    section = "";
+                }
+                if (!label.isEmpty()) {
+                    afterPlainText = heading.isEmpty() && !rules.isSubheading(label);
+                }
+                continue;
+            }
+            take(row, label, section, afterPlainText);
+            afterPlainText = false;
+            // A total closes the liabilities it sums; what follows needs a heading of its own.
+            if (section.endsWith("current-liabilities") && rules.isTotal(label)) {
+                section = "";
+            }
+        }
+        requireBothLiabilityHeadings(headingsSeen);
+    }
+
+    private void take(Row row, String label, String section, boolean afterPlainText) {
+        List<ReaderRules.Label> matched = rules.labels(kind, row.part(), section, label);
+        // The last line of a wrapped label can read as another label.
+        if (afterPlainText && !matched.isEmpty() && rules.startsLowerCase(row.label())) {
+            matched.stream().map(ReaderRules.Label::item).distinct().forEach(item -> problem(
+                    Problem.Kind.WRAPPED_LABEL, item,
+                    "a line on page " + row.page() + " may be the end of a longer label"));
+            matched = List.of();
+        }
+        for (ReaderRules.Label found : matched) {
+            candidates.computeIfAbsent(found.item(), item -> new ArrayList<>()).add(new Candidate(found, row));
+            if (found.item() == Item.PROFIT_BEFORE_TAX || found.item() == Item.PROFIT_AFTER_TAX) {
+                profitRows.add(row);
+            }
+        }
+        if (matched.isEmpty()) {
+            unmatched.add(source(row, null));
+            if (section.equals("tax") || rules.hasTaxWord(label)) {
+                unmatchedTaxRows.add(row);
+            }
+        }
+    }
+
+    /** With one heading unrecognised, its borrowings could be taken for the other's. */
+    private void requireBothLiabilityHeadings(Set<String> seen) {
+        if (seen.contains("non-current-liabilities") && seen.contains("current-liabilities")) {
+            return;
+        }
+        for (Item item : List.of(Item.BORROWINGS_LONG, Item.BORROWINGS_SHORT)) {
+            if (candidates.remove(item) != null) {
+                problem(Problem.Kind.HEADING, item,
+                        "the current and non-current liability headings were not both found");
+            }
+        }
+    }
+
+    /** A tax line left out of the block would make the tax read too small or too large. */
+    private void holdTax(List<Row> rows) {
+        for (Row taxRow : figureRows.getOrDefault(Item.TAX, List.of())) {
+            int at = IntStream.range(0, rows.size()).filter(i -> rows.get(i) == taxRow).findFirst().orElseThrow();
+            if (unmatchedTaxLine(rows, at, -1) || unmatchedTaxLine(rows, at, 1)) {
+                figures.remove(Item.TAX);
+                figureRows.remove(Item.TAX);
+                problem(Problem.Kind.TAX_LINE, Item.TAX, "a tax line beside it matched no label");
+                return;
+            }
+        }
+    }
+
+    private boolean unmatchedTaxLine(List<Row> rows, int from, int step) {
+        for (int i = from + step; i >= 0 && i < rows.size(); i += step) {
+            Row row = rows.get(i);
+            if (row.part() != rows.get(from).part() || !row.hasFigures()) {
+                continue;
+            }
+            if (profitRows.contains(row) || rules.endsBlock(rules.tidy(row.label()))) {
+                return false;
+            }
+            if (unmatchedTaxRows.contains(row)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void decide(Item item, List<Candidate> found) {
+        Map<String, Row> components = new LinkedHashMap<>();
+        for (Candidate candidate : found) {
+            String key = candidate.label().alternative() + "/" + candidate.label().component();
+            Row other = components.putIfAbsent(key, candidate.row());
+            if (other != null && other != candidate.row()) {
+                problem(Problem.Kind.LABEL_TWICE, item, "two lines match, on pages " + other.page()
+                        + " and " + candidate.row().page());
+                return;
+            }
+        }
+        if (reportedMalformed(item, found)) {
+            return;
+        }
+        List<Sum> sums = new ArrayList<>();
+        boolean partMissing = false;
+        for (String alternative : rules.alternatives(kind, item)) {
+            List<Candidate> parts = found.stream()
+                    .filter(candidate -> candidate.label().alternative().equals(alternative))
+                    .toList();
+            if (parts.isEmpty()) {
+                continue;
+            }
+            Set<String> present = parts.stream().map(part -> part.label().component())
+                    .collect(java.util.stream.Collectors.toSet());
+            if (!present.containsAll(rules.requiredComponents(kind, item, alternative))) {
+                partMissing = true;
+                continue;
+            }
+            sum(item, parts).ifPresent(sums::add);
+        }
+        if (sums.isEmpty()) {
+            if (partMissing) {
+                problem(Problem.Kind.PART_MISSING, item, "a part of it was not found");
+            }
+        } else if (disagree(sums)) {
+            problem(Problem.Kind.ALTERNATIVES_DIFFER, item, "the printed total and its parts differ");
+        } else {
+            Sum chosen = sums.getFirst();
+            figures.put(item, new ReadFigure(chosen.value(), chosen.previous(), chosen.unitScale(),
+                    chosen.from().stream()
+                            .map(part -> source(part.row(), part.label().component()))
+                            .toList()));
+            figureRows.put(item, chosen.from().stream().map(Candidate::row).toList());
+        }
+    }
+
+    private boolean reportedMalformed(Item item, List<Candidate> found) {
+        boolean malformed = found.stream().anyMatch(candidate -> Figures.isMalformed(candidate.row().current())
+                || Figures.isMalformed(candidate.row().previous()));
+        if (malformed) {
+            problem(Problem.Kind.NUMBER, item, "a figure is not a well formed number");
+        }
+        return malformed;
+    }
+
+    /** Empty if any part is unknown for the year asked. */
+    private Optional<Sum> sum(Item item, List<Candidate> parts) {
+        BigDecimal scale = scale(item, parts.getFirst().row());
+        if (scale == null) {
+            return Optional.empty();
+        }
+        // A count is given in the unit its own line names; money keeps the statement's unit.
+        BigDecimal factor = item.kind() == Item.Kind.COUNT ? scale : BigDecimal.ONE;
+        BigDecimal reportedScale = item.kind() == Item.Kind.COUNT ? BigDecimal.ONE : scale;
+        return total(parts, Row::current).map(value -> new Sum(value.multiply(factor),
+                total(parts, Row::previous).map(before -> before.multiply(factor)).orElse(null),
+                reportedScale, parts));
+    }
+
+    private static Optional<BigDecimal> total(List<Candidate> parts, Function<Row, String> year) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Candidate part : parts) {
+            Optional<BigDecimal> value = Figures.value(year.apply(part.row()));
+            if (value.isEmpty()) {
+                return Optional.empty();
+            }
+            total = total.add(value.get());
+        }
+        return Optional.of(total);
+    }
+
+    private BigDecimal scale(Item item, Row row) {
+        return switch (item.kind()) {
+            case MONEY -> unitScale;
+            case PER_SHARE, PERCENT -> BigDecimal.ONE;
+            case COUNT -> countScale(item, row);
+        };
+    }
+
+    private BigDecimal countScale(Item item, Row row) {
+        Set<BigDecimal> named = rules.unitsIn(row.label());
+        if (named.size() == 1) {
+            return named.iterator().next();
+        }
+        if (named.isEmpty() && row.label().toLowerCase(java.util.Locale.ROOT).matches(".*\\b(nos|in numbers?)\\b.*")) {
+            return BigDecimal.ONE;
+        }
+        problem(Problem.Kind.UNIT, item, "the line does not say the unit of the count");
+        return null;
+    }
+
+    private boolean disagree(List<Sum> sums) {
+        Sum first = sums.getFirst();
+        return sums.stream().anyMatch(other -> differ(first.value(), other.value())
+                || first.previous() != null && other.previous() != null
+                        && differ(first.previous(), other.previous()));
+    }
+
+    private boolean differ(BigDecimal one, BigDecimal other) {
+        return one.subtract(other).abs().compareTo(rules.layout().sumTolerance()) > 0;
+    }
+
+    private void problem(Problem.Kind problem, Item item, String detail) {
+        problems.add(new Problem(problem, item, item.code() + ": " + detail));
+    }
+
+    private static SourceLine source(Row row, String component) {
+        return new SourceLine(row.part(), row.page(), component, row.text(), row.current(), row.previous());
+    }
+}

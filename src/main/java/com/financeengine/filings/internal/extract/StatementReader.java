@@ -1,0 +1,166 @@
+package com.financeengine.filings.internal.extract;
+
+import com.financeengine.filings.internal.pdf.StatementPart;
+import com.financeengine.filings.internal.statement.Item;
+import com.financeengine.filings.internal.statement.ReportingKind;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Reads one statement's figures from its chosen pages, twice. */
+public final class StatementReader {
+
+    private final ReaderRules rules;
+    private final PositionalRows positional;
+    private final FileOrderRows fileOrder;
+
+    public StatementReader(ReaderRules rules) {
+        this.rules = rules;
+        this.positional = new PositionalRows(rules);
+        this.fileOrder = new FileOrderRows(rules);
+    }
+
+    /** One of the two readings. A null unit means nothing was read, for the reason given. */
+    private record Attempt(BigDecimal unitScale, List<Row> rows, Matching.Result matched, Problem failure) {
+
+        static Attempt failed(Problem.Kind kind, String detail) {
+            return new Attempt(null, List.of(), new Matching.Result(Map.of(), Map.of(), List.of(), List.of()),
+                    new Problem(kind, null, detail));
+        }
+    }
+
+    /**
+     * @param pages of the requested basis, in page order
+     */
+    public Reading read(ReportingKind kind, LocalDate periodEnd, List<PageText> pages) {
+        Attempt first = attempt(kind, pages, positional::text, page -> positional.read(page, periodEnd));
+        if (first.failure() != null) {
+            return new Reading(rules.version(), null, Map.of(), Set.of(), Set.of(),
+                    List.of(first.failure()), List.of());
+        }
+        Attempt second = attempt(kind, pages, PageText::fileLines, page -> fileOrder.read(page, periodEnd));
+        Map<Item, ReadFigure> figures = first.matched().figures();
+        List<Problem> problems = new ArrayList<>(first.matched().problems());
+        Set<Item> agreed = compare(first, second, problems);
+        SectionSums.Result sums = SectionSums.check(rules, first.rows());
+        problems.addAll(sums.problems());
+        checkShares(first.unitScale(), figures, problems);
+        Set<Item> summed = first.matched().figureRows().entrySet().stream()
+                .filter(entry -> sums.witnessed().containsAll(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toCollection(() -> EnumSet.noneOf(Item.class)));
+        return new Reading(rules.version(), first.unitScale(), figures, agreed, summed, problems,
+                first.matched().unmatched());
+    }
+
+    private Attempt attempt(ReportingKind kind, List<PageText> pages, Function<PageText, List<String>> text,
+            Function<PageText, Optional<List<Row>>> read) {
+        if (pages.stream().anyMatch(page -> text.apply(page).stream()
+                .anyMatch(line -> !isShareCount(line) && rules.hasUnknownUnit(line)))) {
+            return Attempt.failed(Problem.Kind.UNIT, "a unit caption is not recognised");
+        }
+        Optional<BigDecimal> unit = unit(pages, text);
+        if (unit.isEmpty()) {
+            return Attempt.failed(Problem.Kind.UNIT, "no one unit is named for every statement");
+        }
+        List<Row> rows = new ArrayList<>();
+        for (PageText page : pages) {
+            Optional<List<Row>> found = read.apply(page);
+            if (found.isEmpty()) {
+                return Attempt.failed(Problem.Kind.YEAR_HEADING,
+                        "page " + page.number() + ": no clear column headings for the two years");
+            }
+            if (isForPartOfAYear(found.get())) {
+                return Attempt.failed(Problem.Kind.YEAR_HEADING,
+                        "page " + page.number() + ": the columns are for part of a year");
+            }
+            rows.addAll(found.get());
+        }
+        return new Attempt(unit.get(), rows, Matching.match(rules, kind, unit.get(), rows), null);
+    }
+
+    /** Said by a column heading, or by any line that tells what period ended. */
+    private boolean isForPartOfAYear(List<Row> rows) {
+        boolean heading = rows.stream()
+                .takeWhile(row -> !row.hasFigures())
+                .anyMatch(row -> rules.isInterim(row.text()));
+        return heading || rows.stream().anyMatch(row -> rules.isInterim(row.text())
+                && row.text().toLowerCase(java.util.Locale.ROOT).matches(".*\\b(ended|ending)\\b.*"));
+    }
+
+    /** Each statement must name exactly one unit, and both the same. */
+    private Optional<BigDecimal> unit(List<PageText> pages, Function<PageText, List<String>> text) {
+        Map<StatementPart, Set<BigDecimal>> named = new EnumMap<>(StatementPart.class);
+        for (PageText page : pages) {
+            Set<BigDecimal> units = named.computeIfAbsent(page.part(), part -> new java.util.TreeSet<>());
+            text.apply(page).stream()
+                    .filter(line -> !isShareCount(line))
+                    .forEach(line -> units.addAll(rules.unitsIn(line)));
+        }
+        Set<BigDecimal> all = new java.util.TreeSet<>();
+        named.values().forEach(all::addAll);
+        boolean clear = all.size() == 1 && named.values().stream().allMatch(units -> units.size() == 1);
+        return clear ? Optional.of(all.iterator().next()) : Optional.empty();
+    }
+
+    /** A count of shares has its own unit. A caption only mentioning shares ends in no figure. */
+    private static boolean isShareCount(String line) {
+        return line.toLowerCase(java.util.Locale.ROOT).contains("shares")
+                && Figures.isNumeric(line.substring(line.lastIndexOf(' ') + 1));
+    }
+
+    private Set<Item> compare(Attempt first, Attempt second, List<Problem> problems) {
+        Set<Item> agreed = EnumSet.noneOf(Item.class);
+        if (second.failure() != null) {
+            problems.add(new Problem(Problem.Kind.READINGS_DIFFER, null,
+                    "the second reading failed: " + second.failure().detail()));
+            return agreed;
+        }
+        boolean sameUnit = first.unitScale().compareTo(second.unitScale()) == 0;
+        for (Item item : Item.values()) {
+            ReadFigure one = first.matched().figures().get(item);
+            ReadFigure other = second.matched().figures().get(item);
+            if (one == null && other == null) {
+                continue;
+            }
+            if (sameUnit && one != null && other != null && same(one.value(), other.value())
+                    && same(one.previous(), other.previous())) {
+                agreed.add(item);
+            } else {
+                problems.add(new Problem(Problem.Kind.READINGS_DIFFER, item,
+                        item.code() + ": the two readings differ"));
+            }
+        }
+        return agreed;
+    }
+
+    private static boolean same(BigDecimal one, BigDecimal other) {
+        return one == null ? other == null : other != null && one.compareTo(other) == 0;
+    }
+
+    /** Earnings per share times shares should be near the profit; if not, a unit is likely wrong. */
+    private void checkShares(BigDecimal unitScale, Map<Item, ReadFigure> figures, List<Problem> problems) {
+        ReadFigure shares = figures.get(Item.SHARES_OUTSTANDING);
+        ReadFigure profit = figures.getOrDefault(Item.PROFIT_OWNERS, figures.get(Item.PROFIT_AFTER_TAX));
+        if (shares == null || profit == null) {
+            return;
+        }
+        BigDecimal rupees = profit.value().multiply(unitScale);
+        BigDecimal allowed = rupees.abs().multiply(rules.layout().epsTolerance());
+        for (Item item : List.of(Item.EPS_BASIC, Item.EPS_DILUTED)) {
+            ReadFigure eps = figures.get(item);
+            if (eps != null && eps.value().multiply(shares.value()).subtract(rupees).abs().compareTo(allowed) > 0) {
+                problems.add(new Problem(Problem.Kind.EPS_SHARES, item,
+                        item.code() + " times the shares is not within 10% of the profit"));
+            }
+        }
+    }
+}

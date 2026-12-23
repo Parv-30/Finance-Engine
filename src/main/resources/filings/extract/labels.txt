@@ -1,0 +1,165 @@
+# Labels are compared after lower-casing and after removing numbering, note marks and the
+# bracketed remarks listed under "remark". Nothing else is matched.
+# Raise "version" when the reader's code changes; changes to this file are noticed by themselves.
+version;1
+
+unit;crore;10000000
+unit;crores;10000000
+unit;lakh;100000
+unit;lakhs;100000
+unit;lac;100000
+unit;lacs;100000
+unit;million;1000000
+unit;millions;1000000
+unit;billion;1000000000
+unit;billions;1000000000
+unit;thousand;1000
+unit;thousands;1000
+unit;'000;1000
+unit;000s;1000
+unit;cr;10000000
+unit;crs;10000000
+unit;mn;1000000
+
+# Column headings with these words are for part of a year, and nothing is read.
+interim;quarter
+interim;quarters
+interim;quarterly
+interim;months
+interim;half year
+interim;half-year
+interim;half yearly
+interim;half-yearly
+
+# A line with these words beside the tax lines must be matched, or tax is not read.
+tax-word;tax
+tax-word;taxes
+tax-word;mat credit
+# Lines starting so end the block of tax lines.
+block-end;profit
+block-end;net profit
+block-end;loss
+block-end;total income
+block-end;total expenses
+block-end;total comprehensive
+block-end;other comprehensive
+
+# A line that may stand between a liabilities heading and its borrowings.
+subheading;financial liabilities
+
+note-heading;note
+note-heading;notes
+note-heading;schedule
+note-heading;sch
+
+# Start of a bracketed remark at the end of a label.
+remark;face value
+remark;in ₹
+remark;in rs
+remark;in crore
+remark;in lakh
+remark;in million
+remark;in thousand
+remark;in number
+remark;nos
+remark;₹
+remark;rs
+remark;refer
+remark;note
+
+# Lines that begin with "total" but are not totals.
+not-total;total outstanding dues
+
+# section;name;heading;reset   ("reset" also starts the balance sheet sums afresh)
+section;assets;assets;reset
+section;equity-and-liabilities;equity and liabilities;reset
+section;equity-and-liabilities;capital and liabilities;reset
+section;equity-and-liabilities;liabilities and equity;reset
+section;non-current-assets;non-current assets
+section;current-assets;current assets
+section;equity;equity
+section;liabilities;liabilities
+section;non-current-liabilities;non-current liabilities
+section;current-liabilities;current liabilities
+section;tax;tax expense
+section;tax;tax expenses
+section;income;income
+section;expenditure;expenditure
+section;eps;earnings per share
+section;eps;earnings per equity share
+section;eps;earning per equity share
+section;profit-of;profit attributable to
+section;profit-of;profit for the year attributable to
+section;profit-of;net profit attributable to
+section;other-of;other comprehensive income attributable to
+section;other-of;total comprehensive income attributable to
+section;other-of;total comprehensive income for the year attributable to
+
+# label;kinds;part;item;alternative;component;section ("-" for any);text
+# The components of one alternative are added up; a "?" marks one that may be absent.
+# Alternatives are tried in the order given and must not disagree.
+
+label;GENERAL,NBFC;PL;REVENUE;line;whole;-;revenue from operations
+label;NBFC;PL;REVENUE;line;whole;-;total revenue from operations
+label;BANK;PL;REVENUE;line;whole;-;interest earned
+label;BANK;PL;INTEREST_EARNED;line;whole;-;interest earned
+label;BANK;PL;INTEREST_EXPENDED;line;whole;-;interest expended
+label;GENERAL,NBFC,BANK;PL;OTHER_INCOME;line;whole;-;other income
+label;GENERAL,NBFC;PL;TOTAL_EXPENSES;line;whole;-;total expenses
+label;BANK;PL;TOTAL_EXPENSES;line;whole;expenditure;total
+# A bank's "provisions and contingencies" may include tax, so only the wording that excludes it.
+label;BANK;PL;TOTAL_EXPENSES;parts;interest;-;interest expended
+label;BANK;PL;TOTAL_EXPENSES;parts;operating;-;operating expenses
+label;BANK;PL;TOTAL_EXPENSES;parts;provisions;-;provisions (other than tax) and contingencies
+label;GENERAL,NBFC;PL;FINANCE_COSTS;line;whole;-;finance costs
+label;GENERAL,NBFC;PL;FINANCE_COSTS;line;whole;-;finance cost
+label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation and amortisation expense
+label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation and amortisation expenses
+label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation, amortisation and impairment
+label;GENERAL,NBFC,BANK;PL;EXCEPTIONAL_ITEMS;line;whole;-;exceptional items
+label;GENERAL,NBFC,BANK;PL;PROFIT_BEFORE_TAX;line;whole;-;profit before tax
+label;GENERAL,NBFC,BANK;PL;PROFIT_BEFORE_TAX;line;whole;-;profit/(loss) before tax
+label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;total tax expense
+label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;total tax expenses
+label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;tax expense
+label;GENERAL,NBFC,BANK;PL;TAX;parts;current;-;current tax
+label;GENERAL,NBFC,BANK;PL;TAX;parts;deferred;-;deferred tax
+label;GENERAL,NBFC,BANK;PL;PROFIT_AFTER_TAX;line;whole;-;profit for the year
+label;GENERAL,NBFC,BANK;PL;PROFIT_AFTER_TAX;line;whole;-;profit/(loss) for the year
+label;GENERAL,NBFC,BANK;PL;PROFIT_AFTER_TAX;line;whole;-;profit after tax
+label;GENERAL,NBFC,BANK;PL;PROFIT_AFTER_TAX;line;whole;-;net profit for the year
+label;GENERAL,NBFC,BANK;PL;PROFIT_OWNERS;line;whole;profit-of;owners of the company
+label;GENERAL,NBFC,BANK;PL;PROFIT_OWNERS;line;whole;profit-of;owners of the parent
+label;GENERAL,NBFC,BANK;PL;PROFIT_OWNERS;line;whole;profit-of;equity holders of the company
+label;GENERAL,NBFC,BANK;PL;EPS_BASIC;line;whole;eps;basic
+label;GENERAL,NBFC,BANK;PL;EPS_BASIC;line;whole;eps;basic and diluted
+label;GENERAL,NBFC,BANK;PL;EPS_BASIC;line;whole;-;basic earnings per share
+label;GENERAL,NBFC,BANK;PL;EPS_DILUTED;line;whole;eps;diluted
+label;GENERAL,NBFC,BANK;PL;EPS_DILUTED;line;whole;eps;basic and diluted
+label;GENERAL,NBFC,BANK;PL;EPS_DILUTED;line;whole;-;diluted earnings per share
+label;GENERAL,NBFC,BANK;PL;SHARES_OUTSTANDING;line;whole;-;number of equity shares outstanding
+
+label;GENERAL,NBFC,BANK;BS;TOTAL_ASSETS;line;whole;-;total assets
+label;BANK;BS;TOTAL_ASSETS;line;whole;assets;total
+label;GENERAL,NBFC;BS;EQUITY;parts;capital;-;equity share capital
+label;GENERAL,NBFC;BS;EQUITY;parts;reserves;-;other equity
+label;BANK;BS;EQUITY;parts;capital;-;capital
+label;BANK;BS;EQUITY;parts;options?;-;employees stock options outstanding
+label;BANK;BS;EQUITY;parts;reserves;-;reserves and surplus
+label;GENERAL,NBFC,BANK;BS;MINORITY_INTEREST;line;whole;-;non-controlling interests
+label;GENERAL,NBFC,BANK;BS;MINORITY_INTEREST;line;whole;-;non-controlling interest
+label;BANK;BS;MINORITY_INTEREST;line;whole;-;minority interest
+label;GENERAL,NBFC;BS;TOTAL_LIABILITIES;line;whole;-;total liabilities
+label;GENERAL;BS;TOTAL_LIABILITIES;parts;noncurrent;-;total non-current liabilities
+label;GENERAL;BS;TOTAL_LIABILITIES;parts;current;-;total current liabilities
+label;NBFC;BS;TOTAL_LIABILITIES;parts;financial;-;total financial liabilities
+label;NBFC;BS;TOTAL_LIABILITIES;parts;nonfinancial;-;total non-financial liabilities
+label;BANK;BS;TOTAL_LIABILITIES;parts;deposits;-;deposits
+label;BANK;BS;TOTAL_LIABILITIES;parts;borrowings;-;borrowings
+label;BANK;BS;TOTAL_LIABILITIES;parts;other;-;other liabilities and provisions
+label;GENERAL;BS;BORROWINGS_LONG;line;whole;non-current-liabilities;borrowings
+label;GENERAL;BS;BORROWINGS_SHORT;line;whole;current-liabilities;borrowings
+label;GENERAL,NBFC;BS;CASH;line;whole;-;cash and cash equivalents
+label;BANK;BS;CASH;line;whole;-;cash and balances with reserve bank of india
+label;BANK;BS;ADVANCES;line;whole;-;advances
+label;NBFC;BS;ADVANCES;line;whole;-;loans
