@@ -313,7 +313,7 @@ Owns: main `portfolio/internal/calc/**`.
 - the hand-worked example gives 22,464.00 and 8.00; the stamp duty case 79.996
 - negative return, sells, different NAV dates, month ends and each no-XIRR case
 
-### 2.8 Portfolio storage and allotment. Status: Not started
+### 2.8 Portfolio storage and allotment. Status: Done
 Review: full. Depends: 2.1, 2.4, 2.7.
 Owns: main `portfolio/api/**`, `portfolio/internal/**` except `calc`,
 `db/migration/portfolio/**`, `application.yml`.
