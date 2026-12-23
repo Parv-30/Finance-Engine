@@ -112,7 +112,7 @@ fails with a message saying so.
 
 ### Changing the port
 
-The default port is 8080. If something else is using it, set `SERVER_PORT` as an
+The default port is 8090. If something else is using it, set `SERVER_PORT` as an
 environment variable before starting:
 
 ```powershell
@@ -128,9 +128,9 @@ Health endpoints need no login:
 
 | URL | Meaning |
 |---|---|
-| <http://127.0.0.1:8080/actuator/health> | Overall status |
-| <http://127.0.0.1:8080/actuator/health/liveness> | The process is running |
-| <http://127.0.0.1:8080/actuator/health/readiness> | Ready for requests, including the database |
+| <http://127.0.0.1:8090/actuator/health> | Overall status |
+| <http://127.0.0.1:8090/actuator/health/liveness> | The process is running |
+| <http://127.0.0.1:8090/actuator/health/readiness> | Ready for requests, including the database |
 
 They show the status and no component details. `/actuator/health` also lists the
 names of the two groups, `liveness` and `readiness`, for example
@@ -140,7 +140,7 @@ Everything else needs a login. The user name is `owner` and the password is
 `APP_PASSWORD`:
 
 ```powershell
-curl.exe -u owner http://127.0.0.1:8080/actuator/metrics
+curl.exe -u owner http://127.0.0.1:8090/actuator/metrics
 ```
 
 There are no application API endpoints yet. See

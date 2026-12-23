@@ -6,6 +6,10 @@ spring:
     import: optional:file:.env[.properties]
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  mvc:
+    # Also for requests refused before a controller is chosen, such as one with the wrong method.
+    problemdetails:
+      enabled: true
   datasource:
     url: jdbc:postgresql://localhost:5432/finance_engine
     username: finance
@@ -25,6 +29,7 @@ spring:
           -c idle_in_transaction_session_timeout=30s
 
 server:
+  port: ${SERVER_PORT:8090}
   # The application is for local use only and has no TLS.
   address: 127.0.0.1
   # On shutdown, requests in progress are given time to finish.
