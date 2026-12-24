@@ -514,7 +514,7 @@ in the RFC.
 ### 3.2 Companies. Status: Done
 ### 3.3 Fetcher and robots. Status: Done; not wired to anything until 3.4
 ### 3.4 Sites, documents, collect workflow. Status: Done; no web requests yet; file names must start with the ISIN
-### 3.5 Statements, sheet import, review. Status: Not started
+### 3.5 Statements, sheet import, review. Status: Done; no web requests yet
 ### 3.6 XBRL reader. Status: Reader done for general companies; banks and insurers not mapped; storage follows 3.5
 ### 3.7 Prices and actions. Status: Done; simple price layout only, no web requests yet
 ### 3.8 Scoring. Status: Done
