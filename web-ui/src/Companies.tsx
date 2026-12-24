@@ -4,6 +4,7 @@ import { INDUSTRIES } from './companies.ts';
 import { CompanyForm } from './CompanyForm.tsx';
 import { CompanyPage } from './CompanyPage.tsx';
 import { ExplanationPage } from './ExplanationPage.tsx';
+import { NotesPage } from './NotesPage.tsx';
 import { formatDate } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
@@ -14,7 +15,7 @@ import { useReloadable, useSaving, useSend } from './usePortfolio.ts';
 interface Props {
   /** The company whose page is open, or null for the list. */
   open: string | null;
-  /** The part of the address under that company, for its explanation, or its saved reports and their readings. */
+  /** The part of the address under that company, for its explanation, its risk notes, or its saved reports and their readings. */
   below?: string;
   /** Held company results, or null while not known. */
   heldResults: number | null;
@@ -33,6 +34,9 @@ export function Companies({ open, below, heldResults, theme }: Props) {
           const company = rows.find((row) => row.id === open);
           if (company && below === 'explanation') {
             return <ExplanationPage key={company.id} company={company} />;
+          }
+          if (company && below === 'notes') {
+            return <NotesPage key={company.id} company={company} />;
           }
           if (company && below) {
             return <Reports key={company.id} company={company} below={below} />;

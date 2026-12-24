@@ -410,6 +410,29 @@ export interface Explanation {
   outOfDate: boolean;
 }
 
+/** All the report text that a request for risk notes would send. */
+export interface NotesPreview {
+  documentId: string;
+  pages: number[];
+  text: string;
+  contentHash: string;
+  siteVerdict: SiteVerdict | null;
+  termsNote: string | null;
+}
+
+/** The topic and summary are written by AI: shown as plain text only. */
+export interface ReportNote {
+  id: string;
+  documentId: string;
+  topic: string;
+  quote: string;
+  page: number;
+  summary: string;
+  model: string;
+  promptVersion: string;
+  createdAt: string;
+}
+
 export type RunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 /** The server said no to a change, and the message says why in words meant for the owner. */
@@ -673,6 +696,18 @@ export async function companyExplanation(id: string, signal?: AbortSignal): Prom
 
 export function requestExplanation(id: string, contentHash: string): Promise<{ runId: string }> {
   return post(`${one(COMPANIES, id)}/explanation`, { contentHash });
+}
+
+export function notesPreview(documentId: string, pages: number[]): Promise<NotesPreview> {
+  return send(`${one(DOCUMENTS, documentId)}/notes/preview?pages=${pages.join(',')}`, {});
+}
+
+export function requestNotes(documentId: string, pages: number[], contentHash: string): Promise<{ runId: string }> {
+  return post(`${one(DOCUMENTS, documentId)}/notes`, { pages, contentHash });
+}
+
+export function companyNotes(id: string, signal?: AbortSignal): Promise<ReportNote[]> {
+  return send(`${one(COMPANIES, id)}/notes`, { signal });
 }
 
 export async function runStatus(id: string, signal?: AbortSignal): Promise<RunStatus> {

@@ -1,5 +1,10 @@
 package com.financeengine.web.internal.analysis;
 
+import com.financeengine.filings.api.CompanyNotFoundException;
+import com.financeengine.filings.api.DocumentNotFoundException;
+import com.financeengine.filings.api.InvalidNotesException;
+import com.financeengine.filings.api.NotesChangedException;
+import com.financeengine.filings.api.NotesRefusedException;
 import com.financeengine.research.api.ExplanationChangedException;
 import com.financeengine.research.api.ExplanationUnavailableException;
 import com.financeengine.research.api.ScreeningUnavailableException;
@@ -22,9 +27,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Errors as {@code application/problem+json}. The only exception messages that reach the caller are
- * the refusals of research, which are written to be shown.
+ * the refusals of research and of risk notes, which are written to be shown.
  */
-@RestControllerAdvice(assignableTypes = AnalysisController.class)
+@RestControllerAdvice(assignableTypes = {AnalysisController.class, NotesController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class AnalysisExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -33,9 +38,20 @@ class AnalysisExceptionHandler extends ResponseEntityExceptionHandler {
     private static final int MAX_CAUSES = 10;
 
     @ExceptionHandler({ExplanationChangedException.class, ExplanationUnavailableException.class,
-            ScreeningUnavailableException.class})
+            ScreeningUnavailableException.class, NotesChangedException.class,
+            NotesRefusedException.class})
     ProblemDetail refused(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidNotesException.class)
+    ProblemDetail invalid(InvalidNotesException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler({DocumentNotFoundException.class, CompanyNotFoundException.class})
+    ProblemDetail notFound(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
     // A database's message can quote a row, so only the types are logged, without messages or traces.

@@ -1,2 +1,2 @@
-/** Version 1 of the analysis interface: the model's state and company explanations. */
+/** Version 1 of the analysis interface: the model's state, company explanations and risk notes. */
 package com.financeengine.web.internal.analysis;

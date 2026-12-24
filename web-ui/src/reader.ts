@@ -12,20 +12,20 @@ const LAST_PAGE = 1000;
 const MOST_PAGES = 10;
 
 /** "41, 43-44" as page numbers, or null if it is not that. */
-function pageList(text: string): number[] | null {
+export function pageList(text: string, most: number = MOST_PAGES): number[] | null {
   const pages: number[] = [];
   for (const part of text.split(',').map((one) => one.trim()).filter(Boolean)) {
     const match = /^(\d{1,4})(?:\s*-\s*(\d{1,4}))?$/.exec(part);
     const first = Number(match?.[1]);
     const last = Number(match?.[2] ?? match?.[1]);
-    if (!match || first < 1 || last < first || last > LAST_PAGE || last - first >= MOST_PAGES) {
+    if (!match || first < 1 || last < first || last > LAST_PAGE || last - first >= most) {
       return null;
     }
     for (let page = first; page <= last; page++) {
       pages.push(page);
     }
   }
-  return pages.length > MOST_PAGES ? null : pages;
+  return pages.length > most ? null : pages;
 }
 
 export function readBody(values: ReadValues): { body?: ReadRequest; problem?: string } {

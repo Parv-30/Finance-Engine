@@ -31,7 +31,8 @@ export function CompanyPage({ company, theme }: { company: Company; theme: strin
         )}
       </p>
       <p>
-        <a href={`#/companies/${encodeURIComponent(company.id)}/explanation`}>The score in plain words &rarr;</a>
+        <a href={`#/companies/${encodeURIComponent(company.id)}/explanation`}>The score in plain words &rarr;</a>{' '}
+        &middot; <a href={`#/companies/${encodeURIComponent(company.id)}/notes`}>Risks noted in the reports &rarr;</a>
       </p>
       <Loaded from={score}>{(value) => <Details company={company} score={value} theme={theme} />}</Loaded>
       <Section title="Documents and collection">

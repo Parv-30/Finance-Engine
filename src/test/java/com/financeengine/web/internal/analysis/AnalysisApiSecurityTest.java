@@ -32,6 +32,8 @@ class AnalysisApiSecurityTest {
     private static final String TOKEN = "made-up-token";
     private static final String EXPLANATION =
             "/api/v1/companies/" + StandInExplanations.ID + "/explanation";
+    private static final String NOTES =
+            "/api/v1/documents/" + StandInReportNotes.DOCUMENT + "/notes";
 
     // Not a @Configuration, so that no application test picks it up by scanning.
     @EnableWebMvc
@@ -41,6 +43,7 @@ class AnalysisApiSecurityTest {
     }
 
     private final StandInExplanations explanations = new StandInExplanations();
+    private final StandInReportNotes notes = new StandInReportNotes();
     private final AnnotationConfigWebApplicationContext context =
             new AnnotationConfigWebApplicationContext();
     private MockMvc mvc;
@@ -50,10 +53,12 @@ class AnalysisApiSecurityTest {
         context.setServletContext(new MockServletContext());
         context.getEnvironment().getPropertySources()
                 .addFirst(new MapPropertySource("made-up", Map.of("APP_PASSWORD", PASSWORD)));
-        context.register(Secured.class, AnalysisController.class,
+        context.register(Secured.class, AnalysisController.class, NotesController.class,
                 AnalysisExceptionHandler.class);
         context.addBeanFactoryPostProcessor(
                 beans -> beans.registerSingleton("explanations", explanations));
+        context.addBeanFactoryPostProcessor(
+                beans -> beans.registerSingleton("reportNotes", notes));
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
@@ -86,6 +91,25 @@ class AnalysisApiSecurityTest {
         assertThat(explanations.received).isEmpty();
 
         assertThat(status(withToken(loggedIn(call("POST", EXPLANATION, body), PASSWORD))))
+                .isEqualTo(202);
+    }
+
+    @Test
+    void riskNotesNeedTheLoginAndSendingThemTheCsrfTokenToo() throws Exception {
+        String company = "/api/v1/companies/" + StandInReportNotes.COMPANY + "/notes";
+        for (String path : List.of(company, NOTES + "/preview?pages=3")) {
+            assertThat(status(call("GET", path, ""))).isEqualTo(401);
+            assertThat(notes.received).isEmpty();
+            assertThat(status(loggedIn(call("GET", path, ""), PASSWORD))).isEqualTo(200);
+            notes.received.clear();
+        }
+        String body = "{\"pages\":[3],\"contentHash\":\"" + StandInReportNotes.HASH + "\"}";
+
+        assertThat(status(withToken(call("POST", NOTES, body)))).isEqualTo(401);
+        assertThat(status(loggedIn(call("POST", NOTES, body), PASSWORD))).isEqualTo(403);
+        assertThat(notes.received).isEmpty();
+
+        assertThat(status(withToken(loggedIn(call("POST", NOTES, body), PASSWORD))))
                 .isEqualTo(202);
     }
 

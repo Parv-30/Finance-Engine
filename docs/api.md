@@ -75,6 +75,9 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/research/shortlists/{id}` | One saved shortlist |
 | `GET /api/v1/research/fund-rankings` | Fund rankings |
 | `GET /api/v1/analysis/state` | Whether the model can be asked |
+| `GET /api/v1/documents/{id}/notes/preview` | What risk notes would send |
+| `POST /api/v1/documents/{id}/notes` | Ask for risk notes |
+| `GET /api/v1/companies/{id}/notes` | A company's risk notes |
 | `GET /api/v1/companies/{id}/explanation/preview` | What an explanation would send |
 | `GET`, `POST /api/v1/companies/{id}/explanation` | Read or ask for an explanation |
 
@@ -748,6 +751,35 @@ this request get 409 if there are no figures to explain.
 (paragraphs separated by a blank line), `model`, `createdAt` and `outOfDate` (the
 figures are no longer the ones it was written from). It gets 404 while there is none.
 All three get 404 if there is no such company.
+
+## Risk notes
+
+A language model picks risks, auditor's remarks and contingent liabilities out of the
+pages the owner chooses, from one stored PDF marked `ANNUAL_REPORT` or
+`FINANCIAL_RESULTS`. The engine keeps a note only if its quote is on the page. `topic`
+and `summary` are written by AI: show them as plain text, labelled as such.
+`GET /api/v1/analysis/state` says whether the model can be asked.
+
+`GET /api/v1/documents/{id}/notes/preview?pages=3,4` returns `documentId`, `pages`,
+`text` (the report text that would be sent), `contentHash`, `siteVerdict` and
+`termsNote` (both may be null; neither blocks). Nothing is sent. The engine sends its
+fixed instructions with the text; the preview does not return them. At most 20 pages.
+
+`POST /api/v1/documents/{id}/notes` with `{"pages": [3, 4], "contentHash": "..."}` from
+the preview, and no other field, answers 202 with `{"runId"}`; follow it with
+`GET /api/v1/runs/{runId}`. The same text gives the same run, and a failed one is tried
+again.
+
+Both get 400 for unacceptable pages (none, more than 20, below 1 or past the end of the
+file), 404 for an unknown document, and 409 if the document may not be sent (not stored,
+another kind, refused PDF, a page without text, too long, or it does not name the
+company). The `POST` also gets 409 if the text changed since the preview or the model is
+off or not set up.
+
+`GET /api/v1/companies/{id}/notes` returns the newest first: `id`, `documentId`,
+`topic`, `quote`, `page` (of the file, for
+`GET /api/v1/documents/{id}/pages/{n}/image`), `summary`, `model`, `promptVersion` and
+`createdAt`. It gets 404 if there is no such company.
 
 ## Actuator
 
