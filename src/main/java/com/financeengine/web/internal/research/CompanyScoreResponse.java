@@ -21,7 +21,8 @@ import java.util.UUID;
 record CompanyScoreResponse(Industry industry, FiguresBasis basis, LocalDate periodEnd,
         List<UUID> statementIds, Price price, List<Metric> metrics,
         Map<Component, String> components, String overall, int knownMetrics, int totalMetrics,
-        Set<CompanyWarning> warnings, boolean staleFigures, boolean stalePrice) {
+        Set<CompanyWarning> warnings, boolean staleFigures, boolean stalePrice,
+        boolean capitalNotIncluded) {
 
     record Price(LocalDate date, String close) {
     }
@@ -44,7 +45,8 @@ record CompanyScoreResponse(Industry industry, FiguresBasis basis, LocalDate per
                                 text(metric.score().orElse(null))))
                         .toList(),
                 components, text(score.overall().orElse(null)), score.knownMetrics(),
-                score.totalMetrics(), score.warnings(), score.staleFigures(), score.stalePrice());
+                score.totalMetrics(), score.warnings(), score.staleFigures(), score.stalePrice(),
+                score.capitalNotIncluded());
     }
 
     private static String text(BigDecimal value) {

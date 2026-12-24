@@ -309,8 +309,7 @@ class CompanyScoringTest {
 
     @ParameterizedTest
     @CsvSource({"BANK, TOTAL_ASSETS, ROA", "BANK, ADVANCES, ADVANCES_CAGR",
-        "BANK, CAPITAL_ADEQUACY_PERCENT, CAPITAL_ADEQUACY", "NBFC, TOTAL_ASSETS, ROA",
-        "NBFC, ADVANCES, ADVANCES_CAGR", "NBFC, CAPITAL_ADEQUACY_PERCENT, CAPITAL_ADEQUACY"})
+        "NBFC, TOTAL_ASSETS, ROA", "NBFC, ADVANCES, ADVANCES_CAGR"})
     void aMissingLenderFigureMakesItsMetricUnknown(CompanyKind kind, FigureItem item,
             Metric metric) {
         Case c = bank().without(Y, item);
@@ -525,9 +524,42 @@ class CompanyScoringTest {
         assertUnknown(result, PRICE_TO_EARNINGS);
     }
 
+    @ParameterizedTest
+    @EnumSource(names = {"BANK", "NBFC"})
+    void aLenderWithoutCapitalAdequacyIsJudgedOnBadLoansAloneAndSaysSo(CompanyKind kind) {
+        Case c = bank().without(Y, CAPITAL_ADEQUACY_PERCENT);
+        c.kind = kind;
+
+        ScoreResult result = c.score();
+
+        assertUnknown(result, CAPITAL_ADEQUACY);
+        assertThat(result.knownMetrics()).isEqualTo(7);
+        assertThat(result.rounded().components()).containsEntry(RISK, new BigDecimal("80.00"));
+        // 18 + 13 + 20 + 17.1875
+        assertThat(result.rounded().overall()).contains(new BigDecimal("68.19"));
+        assertThat(result.capitalNotIncluded()).isTrue();
+        assertThat(result.rounded().capitalNotIncluded()).isTrue();
+    }
+
+    @Test
+    void theCapitalNoteIsOnlyForALenderScoredWithoutIt() {
+        assertThat(bank().score().capitalNotIncluded()).isFalse();
+        assertThat(general().score().capitalNotIncluded()).isFalse();
+        assertThat(bank().without(Y, CAPITAL_ADEQUACY_PERCENT).without(Y, NET_NPA_PERCENT)
+                .score().capitalNotIncluded()).isFalse();
+    }
+
+    @Test
+    void capitalAdequacyAloneGivesNoRiskScore() {
+        ScoreResult result = bank().without(Y, NET_NPA_PERCENT).score();
+
+        assertThat(result.components()).doesNotContainKey(RISK);
+        assertThat(result.capitalNotIncluded()).isFalse();
+    }
+
     @Test
     void anNbfcWithoutItsRatiosHasNoRiskScore() {
-        Case c = bank().without(Y, NET_NPA_PERCENT);
+        Case c = bank().without(Y, NET_NPA_PERCENT).without(Y, CAPITAL_ADEQUACY_PERCENT);
         c.kind = CompanyKind.NBFC;
 
         ScoreResult result = c.score();
@@ -596,6 +628,15 @@ class CompanyScoringTest {
     void doesNotJudgeALendersBorrowingsOrInterestCover() {
         Case c = bank().set(Y, BORROWINGS_LONG, "9000").set(Y, BORROWINGS_SHORT, "0")
                 .set(Y, FINANCE_COSTS, "100").set(Y, PROFIT_BEFORE_TAX, "1");
+
+        assertThat(c.score().warnings()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"BANK", "NBFC"})
+    void doesNotWarnALenderOfProfitWithoutCash(CompanyKind kind) {
+        Case c = bank().set(Y, OPERATING_CASH_FLOW, "-1");
+        c.kind = kind;
 
         assertThat(c.score().warnings()).isEmpty();
     }

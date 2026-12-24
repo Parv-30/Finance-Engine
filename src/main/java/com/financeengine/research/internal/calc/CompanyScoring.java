@@ -35,7 +35,7 @@ public final class CompanyScoring {
         return new ScoreResult(card.version(), figures.basis(), figures.periodEnd(), metrics,
                 components, overall(card, components),
                 CompanyWarnings.of(figures, input, staleFigures || stalePrice),
-                staleFigures, stalePrice);
+                staleFigures, stalePrice, capitalNotIncluded(metrics, components));
     }
 
     private static MetricScore metric(Scorecard.Rule rule, ChosenFigures figures,
@@ -45,13 +45,17 @@ public final class CompanyScoring {
                 measure.score(rule));
     }
 
-    /** The mean of a component's metrics, left out if any one of them is unknown. */
+    /**
+     * The mean of a component's metrics, left out if any one of them is unknown. Capital adequacy
+     * is the exception: result files do not give it for a bank.
+     */
     private static Map<ScoreComponent, BigDecimal> components(List<Scorecard.Rule> rules,
             List<MetricScore> metrics) {
         Map<ScoreComponent, BigDecimal> means = new EnumMap<>(ScoreComponent.class);
         for (ScoreComponent component : ScoreComponent.values()) {
             List<Optional<BigDecimal>> scores = IntStream.range(0, rules.size())
                     .filter(index -> rules.get(index).component() == component)
+                    .filter(index -> !unknownCapital(metrics.get(index)))
                     .mapToObj(index -> metrics.get(index).score())
                     .toList();
             if (!scores.isEmpty() && scores.stream().allMatch(Optional::isPresent)) {
@@ -62,6 +66,16 @@ public final class CompanyScoring {
             }
         }
         return means;
+    }
+
+    private static boolean unknownCapital(MetricScore found) {
+        return found.metric() == Metric.CAPITAL_ADEQUACY && found.score().isEmpty();
+    }
+
+    private static boolean capitalNotIncluded(List<MetricScore> metrics,
+            Map<ScoreComponent, BigDecimal> components) {
+        return components.containsKey(ScoreComponent.RISK)
+                && metrics.stream().anyMatch(CompanyScoring::unknownCapital);
     }
 
     /** The weighted sum, only when all four components are known. */

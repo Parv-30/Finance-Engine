@@ -14,11 +14,14 @@ import java.util.Set;
  * A company's scores. A component missing from the map is unknown. Values are unrounded;
  * {@link #rounded()} gives them as shown and stored. Warnings are in the order of their
  * declaration.
+ *
+ * @param capitalNotIncluded a lender's risk score was worked out without capital adequacy
  */
 public record ScoreResult(String scorecardVersion, Optional<ReportingBasis> basis,
         Optional<LocalDate> periodEnd, List<MetricScore> metrics,
         Map<ScoreComponent, BigDecimal> components, Optional<BigDecimal> overall,
-        Set<Warning> warnings, boolean staleFigures, boolean stalePrice) {
+        Set<Warning> warnings, boolean staleFigures, boolean stalePrice,
+        boolean capitalNotIncluded) {
 
     public ScoreResult {
         metrics = List.copyOf(metrics);
@@ -47,7 +50,8 @@ public record ScoreResult(String scorecardVersion, Optional<ReportingBasis> basi
                         found.score().map(ScoreResult::twoPlaces)))
                 .toList();
         return new ScoreResult(scorecardVersion, basis, periodEnd, shownMetrics, shown,
-                overall.map(ScoreResult::twoPlaces), warnings, staleFigures, stalePrice);
+                overall.map(ScoreResult::twoPlaces), warnings, staleFigures, stalePrice,
+                capitalNotIncluded);
     }
 
     private static Map<ScoreComponent, BigDecimal> inOrder(Map<ScoreComponent, BigDecimal> scores) {

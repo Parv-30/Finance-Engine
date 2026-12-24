@@ -20,14 +20,18 @@ import java.util.UUID;
  * @param statementIds the statements of the basis used, oldest first
  * @param components a component missing from the map is unknown
  * @param overall present only when all the components are known
+ * @param capitalNotIncluded a lender's risk score was worked out without capital adequacy; never
+ *        null, though shortlists saved before this note have none
  */
 public record CompanyScore(Industry industry, Optional<FiguresBasis> basis,
         Optional<LocalDate> periodEnd, List<UUID> statementIds, Optional<PricePoint> price,
         List<MetricValue> metrics, Map<Component, BigDecimal> components,
         Optional<BigDecimal> overall, int knownMetrics, int totalMetrics,
-        Set<CompanyWarning> warnings, boolean staleFigures, boolean stalePrice) {
+        Set<CompanyWarning> warnings, boolean staleFigures, boolean stalePrice,
+        Boolean capitalNotIncluded) {
 
     public CompanyScore {
+        capitalNotIncluded = capitalNotIncluded != null && capitalNotIncluded;
         statementIds = List.copyOf(statementIds);
         metrics = List.copyOf(metrics);
         Map<Component, BigDecimal> ordered = new EnumMap<>(Component.class);

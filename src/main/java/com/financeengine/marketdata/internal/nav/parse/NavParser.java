@@ -24,7 +24,8 @@ public final class NavParser {
 
     private static final Pattern SCHEME_CODE = Pattern.compile("[0-9]{1,9}");
     // No sign or exponent, and short enough that a damaged file cannot produce an enormous number.
-    private static final Pattern NAV = Pattern.compile("[0-9]{1,20}(\\.[0-9]{1,20})?");
+    // The publisher also writes "16." and ".1701".
+    private static final Pattern NAV = Pattern.compile("[0-9]{1,20}(\\.[0-9]{0,20})?|\\.[0-9]{1,20}");
     private static final Pattern DATE_SHAPE = Pattern.compile("[0-9]{2}-[A-Za-z]{3}-[0-9]{4}");
     private static final Pattern HEADING = Pattern.compile("\\s*(Open\\s+Ended|Close\\s+Ended|Interval\\s+Fund)\\s+Schemes.*");
     private static final Pattern SPACES = Pattern.compile("\\s+");

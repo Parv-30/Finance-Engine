@@ -90,6 +90,6 @@ class CompanyScorer {
                 result.warnings().stream()
                         .map(warning -> CompanyWarning.valueOf(warning.name()))
                         .collect(Collectors.toSet()),
-                result.staleFigures(), result.stalePrice());
+                result.staleFigures(), result.stalePrice(), result.capitalNotIncluded());
     }
 }

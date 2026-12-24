@@ -30,6 +30,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.json.JsonMapper;
 
 class ScreenerTest {
 
@@ -220,6 +223,38 @@ class ScreenerTest {
         assertThat(score.periodEnd()).contains(Y1);
         assertThat(score.statementIds()).containsExactly(stored.id(Y3), stored.id(Y1));
         assertThat(score.price()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"BANK", "NBFC"})
+    void aLenderNeedsNoCashFlowToBeClearOfProfitWithoutCash(Industry industry) {
+        add("Alpha", industry, general().without(Y, OPERATING_CASH_FLOW));
+
+        ScreenResult result = screen(excluding(CompanyWarning.PROFIT_WITHOUT_CASH));
+
+        assertThat(result.notJudged().getFirst().reasons())
+                .doesNotContain(ScreenReason.warningUnknown(CompanyWarning.PROFIT_WITHOUT_CASH));
+    }
+
+    @Test
+    void aLenderScoredWithoutCapitalAdequacyCarriesTheNote() {
+        add("Alpha", Industry.BANK, general().set(Y, NET_NPA_PERCENT, "1"));
+
+        CompanyScore score = screen(NO_RULES).notJudged().getFirst().score();
+
+        assertThat(score.components()).containsKey(Component.RISK);
+        assertThat(score.capitalNotIncluded()).isTrue();
+    }
+
+    @Test
+    void aScoreStoredBeforeTheCapitalNoteStillReads() {
+        String stored = "{\"industry\":\"GENERAL\",\"statementIds\":[],\"metrics\":[],"
+                + "\"components\":{},\"knownMetrics\":0,\"totalMetrics\":0,\"warnings\":[],"
+                + "\"staleFigures\":false,\"stalePrice\":false}";
+
+        CompanyScore score = JsonMapper.builder().build().readValue(stored, CompanyScore.class);
+
+        assertThat(score.capitalNotIncluded()).isFalse();
     }
 
     @Test

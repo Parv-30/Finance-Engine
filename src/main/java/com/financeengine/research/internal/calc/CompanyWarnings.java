@@ -22,7 +22,6 @@ final class CompanyWarnings {
         Set<Warning> warnings = EnumSet.noneOf(Warning.class);
         BigDecimal profit = figures.y(PROFIT_AFTER_TAX);
         BigDecimal equity = figures.y(EQUITY);
-        BigDecimal cash = figures.y(OPERATING_CASH_FLOW);
         BigDecimal revenue = figures.y(REVENUE);
         BigDecimal earlierRevenue = figures.yearsBefore(1, REVENUE);
         BigDecimal badLoans = figures.y(NET_NPA_PERCENT);
@@ -30,18 +29,23 @@ final class CompanyWarnings {
         add(warnings, Warning.EQUITY_NOT_POSITIVE, equity != null && equity.signum() <= 0);
         add(warnings, Warning.REVENUE_DOWN, revenue != null && earlierRevenue != null
                 && revenue.compareTo(earlierRevenue) < 0);
-        add(warnings, Warning.PROFIT_WITHOUT_CASH, profit != null && profit.signum() > 0
-                && cash != null && cash.signum() < 0);
         add(warnings, Warning.HIGH_NPA, badLoans != null && badLoans.compareTo(MOST_NET_NPA) > 0);
         add(warnings, Warning.STATEMENT_HELD, input.statementHeld());
         add(warnings, Warning.POSSIBLE_MISSING_ACTION, input.possibleMissingAction());
         add(warnings, Warning.STALE, stale);
-        // borrowing is a lender's business, so these two are not signs of trouble there
+        // lending is a lender's business: borrowing and cash paid out are not signs of trouble there
         if (input.kind() == CompanyKind.GENERAL) {
             add(warnings, Warning.HIGH_DEBT, highDebt(figures));
             add(warnings, Warning.LOW_INTEREST_COVER, thinCover(figures));
+            add(warnings, Warning.PROFIT_WITHOUT_CASH, profitWithoutCash(figures));
         }
         return Collections.unmodifiableSet(warnings);
+    }
+
+    private static boolean profitWithoutCash(ChosenFigures figures) {
+        BigDecimal profit = figures.y(PROFIT_AFTER_TAX);
+        BigDecimal cash = figures.y(OPERATING_CASH_FLOW);
+        return profit != null && profit.signum() > 0 && cash != null && cash.signum() < 0;
     }
 
     private static boolean highDebt(ChosenFigures figures) {

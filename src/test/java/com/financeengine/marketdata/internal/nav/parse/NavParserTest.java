@@ -84,6 +84,15 @@ class NavParserTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"16., 16", "814., 814", ".1701, 0.1701"})
+    void readsANavWithNothingOnOneSideOfThePoint(String nav, BigDecimal expected) throws IOException {
+        ParsedNavFile file = parse(NavLayout.HISTORY, HISTORY_HEADER + "\n900001;Fund;;;;;" + nav + ";21-Dec-2026\n");
+
+        assertThat(file.unreadable()).isEmpty();
+        assertThat(file.rows()).extracting(NavRow::nav).containsExactly(expected);
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "900001;Fund;;;;;1                          | WRONG_FIELD_COUNT",
         "900001;Fund;;;;;1;21-Dec-2026;extra        | WRONG_FIELD_COUNT",
@@ -95,6 +104,12 @@ class NavParserTest {
         "900001;Fund;;;;;-1.5;21-Dec-2026           | BAD_NAV",
         "900001;Fund;;;;;1e5;21-Dec-2026            | BAD_NAV",
         "900001;Fund;;;;;1,000.5;21-Dec-2026        | BAD_NAV",
+        "900001;Fund;;;;;.;21-Dec-2026              | BAD_NAV",
+        "900001;Fund;;;;;..5;21-Dec-2026            | BAD_NAV",
+        "900001;Fund;;;;;5..;21-Dec-2026            | BAD_NAV",
+        "900001;Fund;;;;;1.2.;21-Dec-2026           | BAD_NAV",
+        "900001;Fund;;;;;-16.;21-Dec-2026           | BAD_NAV",
+        "900001;Fund;;;;;-.5;21-Dec-2026            | BAD_NAV",
         "900001;Fund;;;;;123456789012345678901;21-Dec-2026 | BAD_NAV",
         "900001;Fund;;;;;1;31-Feb-2026              | BAD_DATE",
         "900001;Fund;;;;;1;2026-12-21               | BAD_DATE",

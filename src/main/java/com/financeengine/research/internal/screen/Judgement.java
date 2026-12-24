@@ -92,12 +92,18 @@ final class Judgement {
         return switch (warning) {
             case REVENUE_DOWN -> figure(assessment, 0, REVENUE).isEmpty()
                     || figure(assessment, 1, REVENUE).isEmpty();
-            case PROFIT_WITHOUT_CASH -> figure(assessment, 0, PROFIT_AFTER_TAX)
-                    .map(profit -> profit.signum() > 0
-                            && figure(assessment, 0, OPERATING_CASH_FLOW).isEmpty())
-                    .orElse(true);
+            // not raised for a lender, so there is nothing to tell
+            case PROFIT_WITHOUT_CASH -> !lender(assessment.shown().industry())
+                    && figure(assessment, 0, PROFIT_AFTER_TAX)
+                            .map(profit -> profit.signum() > 0
+                                    && figure(assessment, 0, OPERATING_CASH_FLOW).isEmpty())
+                            .orElse(true);
             default -> false;
         };
+    }
+
+    private static boolean lender(Industry industry) {
+        return industry == Industry.BANK || industry == Industry.NBFC;
     }
 
     /** From the statement ending that many years before the latest. */
