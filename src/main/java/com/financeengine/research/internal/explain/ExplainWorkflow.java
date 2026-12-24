@@ -1,0 +1,123 @@
+package com.financeengine.research.internal.explain;
+
+import com.financeengine.ai.api.LanguageModel;
+import com.financeengine.ai.api.ModelNotConfiguredException;
+import com.financeengine.ai.api.ModelRejectedException;
+import com.financeengine.ai.api.ModelReply;
+import com.financeengine.ai.api.ModelRequest;
+import com.financeengine.ai.api.ModelUnavailableException;
+import com.financeengine.engine.api.PermanentStepException;
+import com.financeengine.engine.api.RetryPolicy;
+import com.financeengine.engine.api.StepContext;
+import com.financeengine.engine.api.StepDefinition;
+import com.financeengine.engine.api.StepDeferredException;
+import com.financeengine.engine.api.StepResult;
+import com.financeengine.engine.api.WorkflowDefinition;
+import com.financeengine.research.api.Explanation;
+import com.financeengine.research.api.ExplanationUnavailableException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Asks the model once about the confirmed text, and keeps the reply only if it passes. */
+class ExplainWorkflow {
+
+    static final String NAME = "research.explain";
+    static final String PROMPT_VERSION = "1";
+
+    // No digits here: a number in a reply must come from the data.
+    private static final String INSTRUCTIONS = """
+            Explain in plain words, for one private reader, what the figures, metrics, scores and \
+            warnings about this company say. Give no opinion, forecast, advice or action. Work \
+            nothing out: write no number unless it is in the data, copy each one exactly, in \
+            digits, with its unit, and never round, convert or compare by a number of your own. \
+            Write no number or multiple in words. Use no lists, links, markup, brackets or dashes \
+            between words. Follow a number only with its unit, punctuation or a joining word such as \
+            and, in or while, and end every paragraph with a full stop. Answer with only a JSON object of this shape, with at \
+            most five paragraphs: {"paragraphs": ["..."]}""";
+    private static final int MOST_OUTPUT_TOKENS = 1500;
+    private static final RetryPolicy RETRY =
+            new RetryPolicy(3, Duration.ofMinutes(1), 3, Duration.ofMinutes(10));
+    // longer than the model client's own time limit
+    private static final Duration STEP_TIMEOUT = Duration.ofMinutes(5);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final CompanyReport report;
+    private final ExplanationStore store;
+    private final LanguageModel model;
+    private final Clock clock;
+
+    ExplainWorkflow(CompanyReport report, ExplanationStore store, LanguageModel model,
+            Clock clock) {
+        this.report = report;
+        this.store = store;
+        this.model = model;
+        this.clock = clock;
+    }
+
+    /** No text or figures: a run's input is stored. */
+    private record Input(UUID companyId, LocalDate asOf, String factsHash) {
+    }
+
+    static String input(UUID companyId, LocalDate asOf, String factsHash) {
+        return JSON.writeValueAsString(new Input(companyId, asOf, factsHash));
+    }
+
+    WorkflowDefinition definition() {
+        return new WorkflowDefinition(NAME, 1,
+                List.of(new StepDefinition("explain", this::explain, RETRY, STEP_TIMEOUT)),
+                Optional.empty(), false);
+    }
+
+    private StepResult explain(StepContext context) {
+        Input input = JSON.readValue(context.inputJson(), Input.class);
+        FactsText facts = confirmed(input);
+        ModelRequest request = new ModelRequest("explanation", PROMPT_VERSION, INSTRUCTIONS,
+                facts.text(), MOST_OUTPUT_TOKENS);
+        ModelReply reply = ask(request);
+        Explanation explanation = new Explanation(input.companyId(), input.asOf(),
+                checked(request, reply, facts), reply.model(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS), false);
+        return new StepResult("{}", List.of(),
+                () -> store.save(explanation, input.factsHash(), PROMPT_VERSION));
+    }
+
+    /** The text the owner saw, or nothing. */
+    private FactsText confirmed(Input input) {
+        try {
+            return report.of(input.companyId(), input.asOf())
+                    .filter(facts -> facts.hash().equals(input.factsHash()))
+                    .orElseThrow(() -> new PermanentStepException(
+                            "The figures changed after they were confirmed"));
+        } catch (ExplanationUnavailableException e) {
+            throw new PermanentStepException(e.getMessage(), e);
+        }
+    }
+
+    private ModelReply ask(ModelRequest request) {
+        try {
+            return model.ask(request);
+        } catch (ModelUnavailableException e) {
+            if (e.retryAfter().isPositive()) {
+                throw new StepDeferredException(e.getMessage(), e.retryAfter());
+            }
+            throw e;
+        } catch (ModelRejectedException | ModelNotConfiguredException e) {
+            throw new PermanentStepException(e.getMessage(), e);
+        }
+    }
+
+    private String checked(ModelRequest request, ModelReply reply, FactsText facts) {
+        try {
+            return ReplyCheck.text(reply.text(), facts);
+        } catch (ReplyRejectedException e) {
+            model.discard(request);
+            throw new PermanentStepException(e.getMessage(), e);
+        }
+    }
+}

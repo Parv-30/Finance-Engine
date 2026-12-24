@@ -24,7 +24,7 @@ final class ModuleRules {
             "ai", Set.of("engine"),
             "marketdata", Set.of("engine"),
             "filings", Set.of("engine", "ai"),
-            "research", Set.of("engine", "marketdata", "filings"),
+            "research", Set.of("engine", "marketdata", "filings", "ai"),
             "portfolio", Set.of("engine", "marketdata"),
             "web", Set.of("engine", "marketdata", "filings", "research", "portfolio"));
 
