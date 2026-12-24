@@ -496,3 +496,6 @@ date, if an action falls in the six months after the period end, P/E is unknown.
 Amendment 2026-12-24 (held prices): the owner can list held prices and accept or reject
 each (`PriceReview`). Accepting replaces the stored price and keeps the old one in
 `price_change`. Task 3.10 exposes these requests.
+
+Amendment 2026-12-24 (NSE): ADR 0023 lifts the refusal of NSE for result files only, with
+its limits. BSE stays refused.
