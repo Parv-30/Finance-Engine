@@ -38,6 +38,7 @@ class ReadingFromPdfTest {
             PDPage page = new PDPage(PDRectangle.A4);
             document.addPage(page);
             try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                row(content, 46, "Acme Widgets Limited", "", "");
                 row(content, 60, "Statement of Profit and Loss (Rs. in crore)", "", "");
                 row(content, 90, "Particulars", "31 March 2025", "31 March 2024");
                 row(content, 110, "Revenue from operations", "1,000.00", "900.00");
@@ -51,7 +52,7 @@ class ReadingFromPdfTest {
             PageText page = new PageText(1, PROFIT_AND_LOSS, pdf.words(1), pdf.linesInFileOrder(1));
 
             Reading reading = new StatementReader(ReaderRules.load())
-                    .read(ReportingKind.GENERAL, LocalDate.of(2025, 3, 31), List.of(page));
+                    .read(ReportingKind.GENERAL, LocalDate.of(2025, 3, 31), "Acme Widgets Ltd.", List.of(page));
 
             assertThat(reading.problems()).isEmpty();
             assertThat(reading.figures().get(REVENUE).value()).isEqualByComparingTo("1000");

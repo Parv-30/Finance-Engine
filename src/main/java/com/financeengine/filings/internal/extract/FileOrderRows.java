@@ -50,8 +50,14 @@ final class FileOrderRows {
             if (!Dates.find(line).isEmpty() || !Dates.daysAndMonths(line, 2000).isEmpty()) {
                 continue;
             }
-            String last = line.substring(line.lastIndexOf(' ') + 1);
-            if (Figures.isNumeric(last) && !Figures.isBareYear(last)) {
+            // Both years' figures: a running footer ending in a page number has only one.
+            String[] words = line.split("\\s+");
+            if (words.length < 2) {
+                continue;
+            }
+            String before = words[words.length - 2];
+            String last = words[words.length - 1];
+            if (Figures.isCell(before) && Figures.isNumeric(last) && !Figures.isBareYear(last)) {
                 return i;
             }
         }
@@ -63,7 +69,7 @@ final class FileOrderRows {
         List<LocalDate> dates = new ArrayList<>();
         List<Dates.Found> waiting = List.of();
         for (String line : headings) {
-            List<Dates.Found> whole = Dates.find(line);
+            List<Dates.Found> whole = columnDates(line);
             List<Integer> years = Dates.years(line);
             if (!whole.isEmpty()) {
                 whole.forEach(found -> dates.add(found.date()));
@@ -78,6 +84,13 @@ final class FileOrderRows {
             }
         }
         return dates;
+    }
+
+    /** A financial year on its own is a footer or a title; a column heading line has both. */
+    private static List<Dates.Found> columnDates(String line) {
+        List<Dates.Found> found = Dates.find(line);
+        boolean lone = found.size() == 1 && found.getFirst().financialYear();
+        return lone ? List.of() : found;
     }
 
     private Row row(PageText page, String line, boolean data, boolean currentFirst, boolean notes) {

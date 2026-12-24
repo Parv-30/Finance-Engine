@@ -1,5 +1,6 @@
 package com.financeengine.filings.internal.extract;
 
+import static com.financeengine.filings.internal.extract.MadePages.COMPANY;
 import static com.financeengine.filings.internal.extract.MadeStatements.balanceSheet;
 import static com.financeengine.filings.internal.extract.MadeStatements.pages;
 import static com.financeengine.filings.internal.extract.MadeStatements.profitAndLoss;
@@ -108,7 +109,7 @@ class StatementReaderTest {
 
     @Test
     void readsNothingWithoutAUnit() {
-        MadePages page = new MadePages()
+        MadePages page = MadePages.titled()
                 .header("Particulars", "31 March 2025", "31 March 2024")
                 .row("Revenue from operations", "1,000.00", "900.00")
                 .row("Other income", "50.00", "40.00")
@@ -126,7 +127,7 @@ class StatementReaderTest {
 
     @Test
     void readsNothingWhenTheStatementsDifferInUnit() {
-        MadePages lakhs = new MadePages()
+        MadePages lakhs = MadePages.titled()
                 .text("(Rs. in lakhs)")
                 .header("Particulars", "31 March 2025", "31 March 2024")
                 .row("Revenue from operations", "1,000.00", "900.00")
@@ -138,7 +139,7 @@ class StatementReaderTest {
 
     @Test
     void readsNothingWhenNoColumnIsHeadedByThePeriodAsked() {
-        Reading reading = reader.read(ReportingKind.GENERAL, LocalDate.of(2023, 3, 31),
+        Reading reading = reader.read(ReportingKind.GENERAL, LocalDate.of(2023, 3, 31), COMPANY,
                 pages(balanceSheet(), profitAndLoss()));
 
         assertNothingRead(reading, Problem.Kind.YEAR_HEADING);
@@ -146,7 +147,7 @@ class StatementReaderTest {
 
     @Test
     void readsNothingWhenTwoColumnsAreHeadedByThePeriod() {
-        MadePages page = new MadePages()
+        MadePages page = MadePages.titled()
                 .text("(₹ in crore)")
                 .header("Particulars", "31 March 2025", "31 March 2025")
                 .row("Revenue from operations", "1,000.00", "900.00")
@@ -158,7 +159,7 @@ class StatementReaderTest {
 
     @Test
     void choosesTheColumnByItsHeadingWhicheverSideItIsOn() {
-        MadePages page = new MadePages()
+        MadePages page = MadePages.titled()
                 .text("(₹ in crore)")
                 .header("Particulars", "31.03.2024", "31.03.2025")
                 .row("Revenue from operations", "900.00", "1,000.00")
@@ -173,7 +174,7 @@ class StatementReaderTest {
 
     @Test
     void readsAHeadingWrappedOverTwoLines() {
-        MadePages page = new MadePages()
+        MadePages page = MadePages.titled()
                 .text("(₹ in crore)")
                 .header("Particulars", "March 31,", "March 31,")
                 .row("", "2025", "2024")
@@ -280,7 +281,7 @@ class StatementReaderTest {
                 .row("Provisions (other than tax) and contingencies", "100.00", "110.00")
                 .row("Total", "700.00", "640.00");
 
-        Reading reading = reader.read(ReportingKind.BANK, YEAR_END, pages(sheet, income));
+        Reading reading = reader.read(ReportingKind.BANK, YEAR_END, COMPANY, pages(sheet, income));
 
         assertValue(reading, EQUITY, "1000", "900");
         assertValue(reading, TOTAL_LIABILITIES, "9000", "7800");
@@ -309,14 +310,14 @@ class StatementReaderTest {
 
     @Test
     void readsNothingForAnInsurerAsNoLabelsExist() {
-        Reading reading = reader.read(ReportingKind.INSURER, YEAR_END, pages(balanceSheet(), profitAndLoss()));
+        Reading reading = reader.read(ReportingKind.INSURER, YEAR_END, COMPANY, pages(balanceSheet(), profitAndLoss()));
 
         assertThat(reading.figures()).isEmpty();
     }
 
     @Test
     void readsTheUnitFromACaptionThatAlsoSpeaksOfShares() {
-        MadePages page = new MadePages()
+        MadePages page = MadePages.titled()
                 .text("(Rs. in crore, except shares and per share data)")
                 .header("Particulars", "31 March 2025", "31 March 2024")
                 .row("Revenue from operations", "1,000.00", "900.00")
@@ -364,7 +365,7 @@ class StatementReaderTest {
     void readsNothingFromQuarterlyOrPartYearColumns() {
         for (String heading : List.of("Quarter ended", "Nine months ended", "Half year ended",
                 "Half-yearly results", "3 months ended")) {
-            MadePages page = new MadePages()
+            MadePages page = MadePages.titled()
                     .text("(₹ in crore)")
                     .text(heading)
                     .header("Particulars", "31 March 2025", "31 March 2024")
@@ -455,7 +456,7 @@ class StatementReaderTest {
                 .row("Total financial liabilities", "300.00", "280.00")
                 .row("Total non-financial liabilities", "70.00", "50.00");
 
-        Reading reading = reader.read(ReportingKind.NBFC, YEAR_END, List.of(sheet.page(4, BALANCE_SHEET)));
+        Reading reading = reader.read(ReportingKind.NBFC, YEAR_END, COMPANY, List.of(sheet.page(4, BALANCE_SHEET)));
 
         assertValue(reading, ADVANCES, "700", "600");
         assertValue(reading, EQUITY, "500", "450");
@@ -555,7 +556,7 @@ class StatementReaderTest {
     @Test
     void knowsTheShortFormsOfCroreAndMillion() {
         for (List<String> unit : List.of(List.of("(₹ in Cr.)", "10000000"), List.of("(Rs. Mn)", "1000000"))) {
-            MadePages page = new MadePages()
+            MadePages page = MadePages.titled()
                     .text(unit.get(0))
                     .header("Particulars", "31 March 2025", "31 March 2024")
                     .row("Revenue from operations", "1,000.00", "900.00")
@@ -569,7 +570,280 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("1-[0-9a-f]{12}");
+                .matches("2-[0-9a-f]{12}");
+    }
+
+    @Test
+    void readsColumnsHeadedByFinancialYears() {
+        MadePages page = financialYearColumns("2024-25", "2023-24");
+
+        Reading reading = read(List.of(page.page(5, PROFIT_AND_LOSS)));
+
+        assertValue(reading, REVENUE, "1000", "900");
+        assertThat(reading.agreed()).contains(REVENUE);
+    }
+
+    @Test
+    void readsNoFinancialYearColumnsForAYearNotEndingInMarch() {
+        MadePages page = financialYearColumns("2024-25", "2023-24");
+
+        Reading reading = reader.read(ReportingKind.GENERAL, LocalDate.of(2024, 12, 31), COMPANY,
+                List.of(page.page(5, PROFIT_AND_LOSS)));
+
+        assertNothingRead(reading, Problem.Kind.YEAR_HEADING);
+    }
+
+    @Test
+    void identifiersInASignatureBlockMakeNoColumn() {
+        MadePages page = profitAndLoss().identifiers(MadePages.CURRENT + 30);
+
+        Reading reading = read(pages(balanceSheet(), page));
+
+        assertThat(reading.problems()).isEmpty();
+        assertValue(reading, REVENUE, "1000", "900");
+    }
+
+    @Test
+    void aRunningFooterDrawnFirstIsNotTheFirstDataRow() {
+        for (String footer : List.of("Annual Report 113", "Integrated Annual Report 2024-25 113")) {
+            MadePages page = profitAndLoss().footer(footer, 0);
+
+            Reading reading = read(pages(balanceSheet(), page));
+
+            assertThat(reading.problems()).as(footer).isEmpty();
+            assertThat(reading.agreed()).as(footer).contains(REVENUE, PROFIT_AFTER_TAX);
+        }
+    }
+
+    @Test
+    void aYearInAFooterAmongTheHeadingsDoesNotSwapTheColumns() {
+        MadePages page = profitAndLoss().footer("Annual Report 2023-24", 4);
+
+        Reading reading = read(pages(balanceSheet(), page));
+
+        assertThat(reading.problems()).isEmpty();
+        assertThat(reading.agreed()).contains(REVENUE);
+    }
+
+    @Test
+    void holdsEverythingFromAPageTitledByAnotherCompany() {
+        MadePages other = MadePages.untitled()
+                .text("Acme Retail Limited")
+                .text("Consolidated Statement of Profit and Loss")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "10.00", "9.00")
+                .row("Other income", "5.00", "4.00")
+                .text("Acme Widgets Limited");
+
+        assertNothingRead(read(List.of(other.page(5, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void holdsAPageWhoseCompanyIsUnknown() {
+        MadePages unnamed = MadePages.untitled()
+                .text("Consolidated Statement of Profit and Loss")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "10.00", "9.00")
+                .row("Other income", "5.00", "4.00");
+
+        assertNothingRead(read(List.of(unnamed.page(5, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void holdsAPageWithAnUnreadableTitleThoughItsFooterNamesTheCompany() {
+        MadePages garbled = MadePages.untitled()
+                .text("CAolimdea tFedin ancial")
+                .text("Consolidated Statement of Profit and Loss")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "10.00", "9.00")
+                .row("Other income", "5.00", "4.00")
+                .text("286 Acme Widgets Limited");
+
+        assertNothingRead(read(List.of(garbled.page(5, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void takesTheCompanyFromARunningFooterAndForTheContinuationPage() {
+        MadePages first = MadePages.untitled()
+                .text("Consolidated Financial Statements")
+                .text("Consolidated Statement of Profit and Loss")
+                .text("For the year ended 31st March, 2025")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "1,000.00", "900.00")
+                .row("Other income", "50.00", "40.00")
+                .text("196 Acme Widgets Limited");
+        MadePages second = MadePages.untitled()
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Profit before tax", "250.00", "210.00")
+                .row("Total expenses", "800.00", "730.00");
+
+        Reading reading = read(List.of(first.page(5, PROFIT_AND_LOSS), second.page(6, PROFIT_AND_LOSS)));
+
+        assertValue(reading, REVENUE, "1000", "900");
+        assertValue(reading, PROFIT_BEFORE_TAX, "250", "210");
+        assertNothingRead(read(List.of(first.page(5, PROFIT_AND_LOSS), second.page(9, PROFIT_AND_LOSS))),
+                Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void holdsEverythingWhenNoCompanyIsGiven() {
+        Reading reading = reader.read(ReportingKind.GENERAL, YEAR_END, " ",
+                pages(balanceSheet(), profitAndLoss()));
+
+        assertNothingRead(reading, Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void holdsASubsidiarysPageThoughItNamesItsParent() {
+        List<List<String>> titles = List.of(
+                List.of("Acme Retail LLC"), List.of("Acme Retail Inc."), List.of("Acme Retail GmbH"),
+                List.of("Acme Retail LLP"), List.of("Acme Retail"),
+                List.of("Acme Retail Private Limited (formerly " + COMPANY + ")"),
+                List.of("Acme Retail Limited | 285"),
+                List.of("(a wholly owned subsidiary of", COMPANY),
+                List.of(COMPANY, "Balance Sheet of Acme Retail Limited as at 31 March 2025"),
+                List.of("Consolidated Financial Statements", "Statement of Profit and Loss - Acme Retail"),
+                List.of("Consolidated Financial Statements", "Statement of Profit and Loss (Acme Retail)"));
+        for (List<String> title : titles) {
+            MadePages page = MadePages.untitled();
+            title.forEach(page::text);
+            page.text("Consolidated Statement of Profit and Loss")
+                    .text("(₹ in crore)")
+                    .header("Particulars", "31 March 2025", "31 March 2024")
+                    .row("Revenue from operations", "10.00", "9.00")
+                    .row("Other income", "5.00", "4.00")
+                    .text("286 " + COMPANY);
+
+            assertNothingRead(read(List.of(page.page(5, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void takesNoNotesPageForAContinuationOfAStatement() {
+        for (String opening : List.of("Notes to the Standalone Financial Statements",
+                "Consolidated Financial Statements", "Loans repayable between 2025 and 2026")) {
+            MadePages notes = MadePages.untitled()
+                    .text(opening)
+                    .text("(₹ in crore)")
+                    .header("Particulars", "31 March 2025", "31 March 2024")
+                    .row("Other income", "5.00", "4.00")
+                    .row("Total expenses", "800.00", "730.00");
+
+            Reading reading = read(List.of(profitAndLoss().page(5, PROFIT_AND_LOSS),
+                    notes.page(6, PROFIT_AND_LOSS)));
+
+            assertNothingRead(reading, Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void holdsTheProfitWhenAnUnmatchedShareOfProfitFollowsIt() {
+        MadePages page = MadePages.profitAndLossHeading()
+                .row("Profit before tax", "120.00", "100.00")
+                .row("Current tax", "25.00", "23.00")
+                .row("Profit after tax", "95.00", "77.00")
+                .row("Add: Share of profit of joint ventures (net)", "4.00", "3.00")
+                .row("Net result", "99.00", "80.00");
+
+        Reading reading = read(List.of(page.page(5, PROFIT_AND_LOSS)));
+
+        assertThat(reading.figures()).doesNotContainKey(PROFIT_AFTER_TAX);
+        assertProblem(reading, Problem.Kind.SHARE_AFTER_PROFIT, PROFIT_AFTER_TAX);
+    }
+
+    @Test
+    void numbersInASignatureBlockMakeNoColumn() {
+        MadePages page = profitAndLoss().signatures(MadePages.CURRENT + 30);
+
+        Reading reading = read(pages(balanceSheet(), page));
+
+        assertThat(reading.problems()).isEmpty();
+        assertValue(reading, REVENUE, "1000", "900");
+    }
+
+    @Test
+    void membershipNumbersAloneMakeNoColumn() {
+        MadePages page = profitAndLoss().membershipNumbers(MadePages.CURRENT + 30);
+
+        Reading reading = read(pages(balanceSheet(), page));
+
+        assertThat(reading.problems()).isEmpty();
+        assertValue(reading, REVENUE, "1000", "900");
+    }
+
+    @Test
+    void readsAProfitWithTheShareOfAssociatesBelowTheTax() {
+        MadePages page = associates("95.00", "99.00");
+
+        Reading reading = read(List.of(page.page(5, PROFIT_AND_LOSS)));
+
+        assertValue(reading, PROFIT_BEFORE_TAX, "120", "100");
+        assertValue(reading, OTHER_AFTER_TAX, "4", "3");
+        assertValue(reading, PROFIT_AFTER_TAX, "99", "80");
+        assertThat(reading.problems()).isEmpty();
+    }
+
+    @Test
+    void holdsTheProfitWhenTheShareOfAssociatesDoesNotExplainTheTwoProfits() {
+        MadePages page = associates("95.00", "110.00");
+
+        Reading reading = read(List.of(page.page(5, PROFIT_AND_LOSS)));
+
+        assertThat(reading.figures()).doesNotContainKey(PROFIT_AFTER_TAX);
+        assertProblem(reading, Problem.Kind.LABEL_TWICE, PROFIT_AFTER_TAX);
+    }
+
+    @Test
+    void takesNoShareOfAssociatesPrintedAboveTheTax() {
+        MadePages page = MadePages.profitAndLossHeading()
+                .row("Share of profit / (loss) of associates and joint ventures", "4.00", "3.00")
+                .row("Profit before tax", "124.00", "103.00")
+                .row("Current tax", "25.00", "23.00")
+                .row("Profit for the year", "99.00", "80.00");
+
+        assertThat(read(List.of(page.page(5, PROFIT_AND_LOSS))).figures()).doesNotContainKey(OTHER_AFTER_TAX);
+    }
+
+    @Test
+    void readsTheDepletionWordingAndEarningsPerShareUnderAFaceValueHeading() {
+        for (String glyph : List.of("\u20b9", "H", "I", "K")) {
+            MadePages page = MadePages.profitAndLossHeading()
+                    .row("Depreciation / Amortisation and Depletion Expense", "17.00", "18.00")
+                    .text("Earnings per equity share of face value of " + glyph + " 10 each")
+                    .row("Basic (in " + glyph + ")", "32.40", "26.06")
+                    .row("Diluted (in " + glyph + ")", "32.30", "26.00");
+
+            Reading reading = read(List.of(page.page(5, PROFIT_AND_LOSS)));
+
+            assertValue(reading, DEPRECIATION, "17", "18");
+            assertValue(reading, EPS_BASIC, "32.40", "26.06");
+            assertValue(reading, EPS_DILUTED, "32.30", "26.00");
+        }
+    }
+
+    private static MadePages associates(String afterTax, String forTheYear) {
+        return MadePages.profitAndLossHeading()
+                .row("Profit Before Share of Profit / (Loss) of Associates / Joint Ventures and Tax",
+                        "120.00", "100.00")
+                .row("Current tax", "20.00", "18.00")
+                .row("Deferred tax", "5.00", "5.00")
+                .row("Profit After Tax", afterTax, "77.00")
+                .row("Share of Profit / (Loss) of Associate and Joint Ventures", "4.00", "3.00")
+                .row("Profit for the year", forTheYear, "80.00");
+    }
+
+    private static MadePages financialYearColumns(String current, String previous) {
+        return MadePages.titled()
+                .text("(₹ in crore)")
+                .header("Particulars", current, previous)
+                .row("Revenue from operations", "1,000.00", "900.00")
+                .row("Other income", "50.00", "40.00")
+                .row("Total expenses", "800.00", "730.00");
     }
 
     private static MadePages profitAndLossWithout(String... labels) {
@@ -601,7 +875,7 @@ class StatementReaderTest {
     }
 
     private Reading read(List<PageText> pages) {
-        return reader.read(ReportingKind.GENERAL, YEAR_END, pages);
+        return reader.read(ReportingKind.GENERAL, YEAR_END, COMPANY, pages);
     }
 
     private static void assertValue(Reading reading, Item item, String current, String previous) {

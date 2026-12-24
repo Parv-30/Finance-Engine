@@ -15,11 +15,18 @@ final class Figures {
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d\\d");
     private static final Pattern NOTE_NUMBER = Pattern.compile("\\d{1,2}(\\.\\d)?\\(?[a-z]?\\)?");
 
+    private static final Pattern IDENTIFIER = Pattern.compile("0\\d+");
+
     private Figures() {
     }
 
     static boolean isNumeric(String token) {
         return NUMERIC.matcher(token).matches();
+    }
+
+    /** A number with a leading zero, such as a director's, is no amount. */
+    static boolean isIdentifier(String token) {
+        return IDENTIFIER.matcher(token).matches();
     }
 
     static boolean isDash(String token) {

@@ -1,7 +1,7 @@
 # Labels are compared after lower-casing and after removing numbering, note marks and the
 # bracketed remarks listed under "remark". Nothing else is matched.
 # Raise "version" when the reader's code changes; changes to this file are noticed by themselves.
-version;1
+version;2
 
 unit;crore;10000000
 unit;crores;10000000
@@ -116,9 +116,13 @@ label;GENERAL,NBFC;PL;FINANCE_COSTS;line;whole;-;finance cost
 label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation and amortisation expense
 label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation and amortisation expenses
 label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation, amortisation and impairment
+label;GENERAL,NBFC,BANK;PL;DEPRECIATION;line;whole;-;depreciation / amortisation and depletion expense
 label;GENERAL,NBFC,BANK;PL;EXCEPTIONAL_ITEMS;line;whole;-;exceptional items
 label;GENERAL,NBFC,BANK;PL;PROFIT_BEFORE_TAX;line;whole;-;profit before tax
 label;GENERAL,NBFC,BANK;PL;PROFIT_BEFORE_TAX;line;whole;-;profit/(loss) before tax
+label;GENERAL,NBFC,BANK;PL;PROFIT_BEFORE_TAX;line;whole;-;profit before share of profit / (loss) of associates / joint ventures and tax
+label;GENERAL,NBFC,BANK;PL;OTHER_AFTER_TAX;line;whole;-;share of profit / (loss) of associate and joint ventures
+label;GENERAL,NBFC,BANK;PL;OTHER_AFTER_TAX;line;whole;-;share of profit / (loss) of associates and joint ventures
 label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;total tax expense
 label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;total tax expenses
 label;GENERAL,NBFC,BANK;PL;TAX;line;whole;-;tax expense

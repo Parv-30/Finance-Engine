@@ -34,6 +34,12 @@ public final class ReaderRules {
             Pattern.compile(NUMBERING.pattern(), Pattern.CASE_INSENSITIVE);
     private static final Pattern RUPEES_IN = Pattern.compile(
             "(?:[\u20b9`]|(?<![a-z])(?:rs\\.?|inr|rupees))\\s*in\\s+([a-z0-9',.]+)");
+    /** The rupee sign, and the letters it comes out as in some fonts. */
+    private static final String RUPEE_SIGN = "(?:\u20b9|`|rs\\.?|[hik](?![a-z]))";
+    private static final Pattern IN_RUPEES = Pattern.compile("in " + RUPEE_SIGN);
+    private static final Pattern FACE_VALUE_HEADING =
+            // The number may be gone, taken for a note number where it stands under that column.
+            Pattern.compile(" of face value of " + RUPEE_SIGN + "?(?: ?\\d+)?(?: each)?$");
     private static final Pattern MARKS = Pattern.compile("[\\s*#^@$\u2020:]+$");
     private static final Pattern LAST_BRACKET = Pattern.compile("\\s*\\(([^()]*)\\)$");
     private static final Pattern FORMULA = Pattern.compile("[ivx0-9]+(\\s*[-+]\\s*[ivx0-9]+)+");
@@ -136,7 +142,7 @@ public final class ReaderRules {
     }
 
     Optional<Section> section(String tidied) {
-        return Optional.ofNullable(sections.get(tidied));
+        return Optional.ofNullable(sections.get(FACE_VALUE_HEADING.matcher(tidied).replaceFirst("")));
     }
 
     boolean isTotal(String tidied) {
@@ -199,7 +205,8 @@ public final class ReaderRules {
             return text;
         }
         String inside = bracket.group(1).strip();
-        boolean remark = FORMULA.matcher(inside).matches() || remarks.stream().anyMatch(inside::startsWith);
+        boolean remark = FORMULA.matcher(inside).matches() || IN_RUPEES.matcher(inside).matches()
+                || remarks.stream().anyMatch(inside::startsWith);
         return remark ? text.substring(0, bracket.start()) : text;
     }
 

@@ -9,12 +9,17 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The first reading: rows are words on one baseline, columns are the right edges of figures, and a
  * column is chosen by the date written above it.
  */
 final class PositionalRows {
+
+    /** Where the signing begins; its registration and director numbers would pass for figures. */
+    private static final Pattern SIGNATURES = Pattern.compile("(?i)\\b(as per (our|my) (attached )?(audit )?report"
+            + "|in terms of (our|my) (attached )?report|for and on behalf of|membership (no|number)|m\\. ?no\\b|din ?:)");
 
     private final ReaderRules rules;
     private final ReaderRules.Layout layout;
@@ -30,7 +35,7 @@ final class PositionalRows {
 
     /** Empty when no one column is headed by each of the two period ends. */
     Optional<List<Row>> read(PageText page, LocalDate periodEnd) {
-        List<List<TextPiece>> rows = rows(page.words());
+        List<List<TextPiece>> rows = aboveSignatures(rows(page.words()));
         Set<TextPiece> dated = datedWords(rows);
         List<Float> columns = columns(rows, dated);
         int firstData = firstDataRow(rows, dated, columns);
@@ -54,6 +59,10 @@ final class PositionalRows {
                     data ? cell(row, current.get()) : null, data ? cell(row, previous.get()) : null));
         }
         return Optional.of(read);
+    }
+
+    private static List<List<TextPiece>> aboveSignatures(List<List<TextPiece>> rows) {
+        return rows.stream().takeWhile(row -> !SIGNATURES.matcher(joined(row)).find()).toList();
     }
 
     private List<List<TextPiece>> rows(List<TextPiece> words) {
@@ -118,7 +127,8 @@ final class PositionalRows {
 
     private List<Float> columns(List<List<TextPiece>> rows, Set<TextPiece> dated) {
         List<Float> rights = rows.stream().flatMap(List::stream)
-                .filter(word -> Figures.isNumeric(word.text()) && !dated.contains(word))
+                .filter(word -> Figures.isNumeric(word.text()) && !Figures.isIdentifier(word.text())
+                        && !dated.contains(word))
                 .map(TextPiece::right)
                 .sorted()
                 .toList();

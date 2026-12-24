@@ -8,6 +8,7 @@ import java.util.List;
 /** Made-up pages: words with positions, and the same rows as lines in file order. */
 final class MadePages {
 
+    static final String COMPANY = "Acme Widgets Limited";
     static final float NOTE = 300;
     static final float CURRENT = 420;
     static final float PREVIOUS = 520;
@@ -17,8 +18,21 @@ final class MadePages {
     private final List<String> lines = new ArrayList<>();
     private float baseline = 50;
 
+    /** A page that names no company unless the test does. */
+    static MadePages untitled() {
+        return new MadePages();
+    }
+
+    /** A page of the company's own, for tests that build their columns themselves. */
+    static MadePages titled() {
+        return new MadePages()
+                .text(COMPANY)
+                .text("Statement of Profit and Loss");
+    }
+
     static MadePages balanceSheetHeading() {
         return new MadePages()
+                .text(COMPANY)
                 .text("Standalone Balance Sheet as at 31 March 2025")
                 .text("(₹ in crore)")
                 .header("Particulars", "31 March 2025", "31 March 2024");
@@ -26,6 +40,7 @@ final class MadePages {
 
     static MadePages profitAndLossHeading() {
         return new MadePages()
+                .text(COMPANY)
                 .text("Standalone Statement of Profit and Loss for the year ended 31 March 2025")
                 .text("(₹ in crore)")
                 .header("Particulars", "31 March 2025", "31 March 2024");
@@ -54,6 +69,44 @@ final class MadePages {
         endingAt(current, CURRENT);
         endingAt(previous, PREVIOUS);
         return next(String.join(" ", label, note, current, previous).replaceAll(" +", " ").strip());
+    }
+
+    /** Words printed low on the page that the file draws at the given line. */
+    MadePages footer(String text, int fileIndex) {
+        text(text);
+        lines.add(fileIndex, lines.removeLast());
+        return this;
+    }
+
+    /** Two rows of a signature block, with identifiers one under the other. */
+    MadePages identifiers(float right) {
+        for (String number : List.of("00001695", "00001620")) {
+            place("DIN:", right - 70);
+            endingAt(number, right);
+            next("DIN: " + number);
+        }
+        return this;
+    }
+
+    /** A signature block whose numbers, one under the other, do not start with a zero. */
+    MadePages signatures(float right) {
+        text("For and on behalf of the Board");
+        for (String number : List.of("102912", "117366")) {
+            place("Membership No.", right - 110);
+            endingAt(number, right);
+            next("Membership No. " + number);
+        }
+        return this;
+    }
+
+    /** Partners' numbers with no line that opens the signing. */
+    MadePages membershipNumbers(float right) {
+        for (String number : List.of("102912", "117366")) {
+            place("M. No.", right - 70);
+            endingAt(number, right);
+            next("M. No. " + number);
+        }
+        return this;
     }
 
     /** A word on the last row printed on its own, such as a bracket or a minus sign. */

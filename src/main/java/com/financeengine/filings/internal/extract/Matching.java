@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /** Gives rows to items by their labels, and adds up the items printed in parts. */
@@ -23,6 +24,9 @@ final class Matching {
     record Result(Map<Item, ReadFigure> figures, Map<Item, List<Row>> figureRows, List<Problem> problems,
             List<SourceLine> unmatched) {
     }
+
+    private static final Pattern SHARE_OF_PROFIT =
+            Pattern.compile("\\bshare (of|in) (the )?(net )?\\(?(profit|loss)\\b");
 
     private final ReaderRules rules;
     private final ReportingKind kind;
@@ -51,8 +55,10 @@ final class Matching {
     static Result match(ReaderRules rules, ReportingKind kind, BigDecimal unitScale, List<Row> rows) {
         Matching matching = new Matching(rules, kind, unitScale);
         matching.sortByLabel(rows);
+        matching.dropProfitBeforeShare(rows);
         matching.candidates.forEach(matching::decide);
         matching.holdTax(rows);
+        matching.holdProfitBeforeShare(rows);
         return new Result(matching.figures, matching.figureRows, matching.problems, matching.unmatched);
     }
 
@@ -89,7 +95,10 @@ final class Matching {
     }
 
     private void take(Row row, String label, String section, boolean afterPlainText) {
-        List<ReaderRules.Label> matched = rules.labels(kind, row.part(), section, label);
+        List<ReaderRules.Label> matched = rules.labels(kind, row.part(), section, label).stream()
+                // A share of associates above the tax is already inside the profit before tax.
+                .filter(found -> found.item() != Item.OTHER_AFTER_TAX || candidates.containsKey(Item.TAX))
+                .toList();
         // The last line of a wrapped label can read as another label.
         if (afterPlainText && !matched.isEmpty() && rules.startsLowerCase(row.label())) {
             matched.stream().map(ReaderRules.Label::item).distinct().forEach(item -> problem(
@@ -111,6 +120,56 @@ final class Matching {
         }
     }
 
+    /**
+     * With associates, "profit after tax" may stand before their share and "profit for the year"
+     * after it. The first is set aside only if the three lines add up in both years.
+     */
+    private void dropProfitBeforeShare(List<Row> rows) {
+        List<Candidate> profits = candidates.getOrDefault(Item.PROFIT_AFTER_TAX, List.of());
+        List<Candidate> shares = candidates.getOrDefault(Item.OTHER_AFTER_TAX, List.of());
+        if (profits.size() != 2 || shares.size() != 1) {
+            return;
+        }
+        Row before = profits.get(0).row();
+        Row share = shares.getFirst().row();
+        Row after = profits.get(1).row();
+        boolean inOrder = indexOf(rows, before) < indexOf(rows, share)
+                && indexOf(rows, share) < indexOf(rows, after);
+        if (inOrder && rules.tidy(before.label()).equals("profit after tax")
+                && addsUp(before, share, after, Row::current) && addsUp(before, share, after, Row::previous)) {
+            profits.removeFirst();
+        }
+    }
+
+    /** A share of profit printed below the profit taken means that profit is not the last one. */
+    private void holdProfitBeforeShare(List<Row> rows) {
+        for (Row profit : figureRows.getOrDefault(Item.PROFIT_AFTER_TAX, List.of())) {
+            boolean followed = rows.stream()
+                    .skip(indexOf(rows, profit) + 1L)
+                    .anyMatch(row -> row.part() == profit.part() && row.hasFigures()
+                            && SHARE_OF_PROFIT.matcher(rules.tidy(row.label())).find());
+            if (followed) {
+                figures.remove(Item.PROFIT_AFTER_TAX);
+                figureRows.remove(Item.PROFIT_AFTER_TAX);
+                problem(Problem.Kind.SHARE_AFTER_PROFIT, Item.PROFIT_AFTER_TAX,
+                        "a share of profit is printed below it");
+                return;
+            }
+        }
+    }
+
+    private boolean addsUp(Row before, Row share, Row after, Function<Row, String> year) {
+        Optional<BigDecimal> first = Figures.value(year.apply(before));
+        Optional<BigDecimal> second = Figures.value(year.apply(share));
+        Optional<BigDecimal> total = Figures.value(year.apply(after));
+        return first.isPresent() && second.isPresent() && total.isPresent()
+                && !differ(first.get().add(second.get()), total.get());
+    }
+
+    private static int indexOf(List<Row> rows, Row row) {
+        return IntStream.range(0, rows.size()).filter(i -> rows.get(i) == row).findFirst().orElseThrow();
+    }
+
     /** With one heading unrecognised, its borrowings could be taken for the other's. */
     private void requireBothLiabilityHeadings(Set<String> seen) {
         if (seen.contains("non-current-liabilities") && seen.contains("current-liabilities")) {
@@ -127,7 +186,7 @@ final class Matching {
     /** A tax line left out of the block would make the tax read too small or too large. */
     private void holdTax(List<Row> rows) {
         for (Row taxRow : figureRows.getOrDefault(Item.TAX, List.of())) {
-            int at = IntStream.range(0, rows.size()).filter(i -> rows.get(i) == taxRow).findFirst().orElseThrow();
+            int at = indexOf(rows, taxRow);
             if (unmatchedTaxLine(rows, at, -1) || unmatchedTaxLine(rows, at, 1)) {
                 figures.remove(Item.TAX);
                 figureRows.remove(Item.TAX);

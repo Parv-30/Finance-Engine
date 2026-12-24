@@ -1,6 +1,9 @@
 package com.financeengine.filings.internal.extract;
 
+import com.financeengine.filings.internal.pdf.PageRules;
+import com.financeengine.filings.internal.pdf.PageTitles;
 import com.financeengine.filings.internal.pdf.StatementPart;
+import com.financeengine.filings.internal.statement.Basis;
 import com.financeengine.filings.internal.statement.Item;
 import com.financeengine.filings.internal.statement.ReportingKind;
 import java.math.BigDecimal;
@@ -38,13 +41,18 @@ public final class StatementReader {
     }
 
     /**
+     * @param company the name of the company whose report this is
      * @param pages of the requested basis, in page order
      */
-    public Reading read(ReportingKind kind, LocalDate periodEnd, List<PageText> pages) {
+    public Reading read(ReportingKind kind, LocalDate periodEnd, String company, List<PageText> pages) {
         Attempt first = attempt(kind, pages, positional::text, page -> positional.read(page, periodEnd));
         if (first.failure() != null) {
-            return new Reading(rules.version(), null, Map.of(), Set.of(), Set.of(),
-                    List.of(first.failure()), List.of());
+            return nothing(first.failure());
+        }
+        Optional<PageText> foreign = firstNotShownToBe(company, pages);
+        if (foreign.isPresent()) {
+            return nothing(new Problem(Problem.Kind.ENTITY, null, "page " + foreign.get().number()
+                    + ": not shown to be a statement of the company"));
         }
         Attempt second = attempt(kind, pages, PageText::fileLines, page -> fileOrder.read(page, periodEnd));
         Map<Item, ReadFigure> figures = first.matched().figures();
@@ -59,6 +67,30 @@ public final class StatementReader {
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(Item.class)));
         return new Reading(rules.version(), first.unitScale(), figures, agreed, summed, problems,
                 first.matched().unmatched());
+    }
+
+    private Reading nothing(Problem why) {
+        return new Reading(rules.version(), null, Map.of(), Set.of(), Set.of(), List.of(why), List.of());
+    }
+
+    /** A page is the company's by its own title or footer, or by carrying on the page before. */
+    private Optional<PageText> firstNotShownToBe(String company, List<PageText> pages) {
+        PageTitles titles = new PageTitles(PageRules.DEFAULTS, company);
+        PageText before = null;
+        Set<Basis> basis = Set.of();
+        for (PageText page : pages) {
+            List<String> lines = positional.text(page);
+            boolean carriesOn = before != null && before.part() == page.part()
+                    && before.number() + 1 == page.number() && titles.isContinuation(lines, basis);
+            if (!carriesOn) {
+                if (!titles.isCompanys(lines, page.part())) {
+                    return Optional.of(page);
+                }
+                basis = titles.basis(lines, page.part());
+            }
+            before = page;
+        }
+        return Optional.empty();
     }
 
     private Attempt attempt(ReportingKind kind, List<PageText> pages, Function<PageText, List<String>> text,
