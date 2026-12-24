@@ -1,6 +1,7 @@
 package com.financeengine.filings.internal.fetch;
 
 import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,6 +28,7 @@ final class LocalSite implements AutoCloseable {
     private final Map<String, HttpHandler> pages = new ConcurrentHashMap<>();
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<Headers> headers = new CopyOnWriteArrayList<>();
+    private final CountDownLatch closing = new CountDownLatch(1);
 
     LocalSite() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -71,8 +74,25 @@ final class LocalSite implements AutoCloseable {
                 exchange.getResponseHeaders().add(headerPairs[i], headerPairs[i + 1]);
             }
             exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
-            exchange.getResponseBody().write(body);
+            if (body.length > 0) {
+                exchange.getResponseBody().write(body);
+                keepOpen(exchange);
+            }
         });
+    }
+
+    /**
+     * Holds the connection until this site is closed, so that the client, which knows the length of
+     * the body, closes first. The HTTP filter of some antivirus products loses a large answer, even
+     * within the computer, if the server's close follows straight on it.
+     */
+    void keepOpen(HttpExchange exchange) throws IOException {
+        exchange.getResponseBody().flush();
+        try {
+            closing.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     void serve(String page, String body) {
@@ -89,6 +109,7 @@ final class LocalSite implements AutoCloseable {
 
     @Override
     public void close() {
+        closing.countDown();
         server.stop(0);
         threads.shutdownNow();
     }

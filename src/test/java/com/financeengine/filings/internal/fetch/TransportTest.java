@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.Writer;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -26,6 +27,7 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import javax.net.ssl.KeyManagerFactory;
@@ -208,7 +210,8 @@ class TransportTest {
 
     @Test
     void doesNotReadEndlessHeaders() throws Exception {
-        try (CannedServer server = new CannedServer("HTTP/1.1 200 OK\r\n" + "A: b\r\n".repeat(20_000) + "\r\n")) {
+        try (CannedServer server = new CannedServer("HTTP/1.1 200 OK\r\n" + "A: b\r\n".repeat(20_000) + "\r\n",
+                CannedServer.Close.AFTER_THE_CLIENT)) {
             assertThatThrownBy(() -> body(server)).hasMessageContaining("headers");
         }
     }
@@ -221,10 +224,20 @@ class TransportTest {
     /** Answers one request with fixed bytes. */
     private static final class CannedServer implements AutoCloseable {
 
+        /**
+         * AT_ONCE ends an answer by closing. A large one has to wait for the client: the HTTP filter of
+         * some antivirus products loses it, even within the computer, if the close follows straight on.
+         */
+        enum Close { AT_ONCE, AFTER_THE_CLIENT }
+
         private final ServerSocket server = new ServerSocket(0, 1, HERE);
         final CompletableFuture<List<String>> received = new CompletableFuture<>();
 
         CannedServer(String answer) throws IOException {
+            this(answer, Close.AT_ONCE);
+        }
+
+        CannedServer(String answer, Close close) throws IOException {
             Thread.ofVirtual().start(() -> {
                 try (Socket socket = server.accept()) {
                     List<String> lines = new ArrayList<>();
@@ -237,6 +250,9 @@ class TransportTest {
                     OutputStream out = socket.getOutputStream();
                     out.write(answer.getBytes(StandardCharsets.UTF_8));
                     out.flush();
+                    if (close == Close.AFTER_THE_CLIENT) {
+                        in.transferTo(Writer.nullWriter());
+                    }
                 } catch (IOException e) {
                     received.completeExceptionally(e);
                 }
@@ -307,7 +323,8 @@ class TransportTest {
 
     /**
      * Flips every byte on the wire. Some antivirus products answer TLS connections, even ones within
-     * the computer, with a certificate of their own; they leave these alone.
+     * the computer, with a certificate of their own; they leave these alone. Each write has to leave
+     * as one block: sent a byte at a time, an answer is now and then lost on the way.
      */
     private static final class Scrambled extends Socket {
 
@@ -343,6 +360,15 @@ class TransportTest {
                 @Override
                 public void write(int next) throws IOException {
                     out.write(next ^ 0xff);
+                }
+
+                @Override
+                public void write(byte[] buffer, int offset, int length) throws IOException {
+                    byte[] flipped = Arrays.copyOfRange(buffer, offset, offset + length);
+                    for (int i = 0; i < flipped.length; i++) {
+                        flipped[i] ^= (byte) 0xff;
+                    }
+                    out.write(flipped);
                 }
             };
         }

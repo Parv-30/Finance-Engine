@@ -231,6 +231,7 @@ class FetcherTransferTest extends FetchTestSupport {
                 body.write(block);
                 body.flush();
             }
+            site.keepOpen(exchange);
         });
 
         Download download = fetcher().start(permit()).document(url(PDF_URL));
