@@ -2,30 +2,33 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
-### Stocks and shortlists (RFC 0005), partly built
+### Stocks and shortlists (RFC 0005), pages not all built
 
-Only the company list and share prices are usable. No score or shortlist can be
-produced, because company figures are not connected.
+Only the company list has a page. Scores, shortlists and review are API requests.
+Scores have not been checked with real companies.
 
 #### Added
 
 - Requests to import share prices, decide held ones, read a company's prices and
   record corporate actions
-- Requests for company scores, screening, rule sets and shortlists. Scoring,
-  screening and saving a shortlist answer 409
-- Reading a company's XBRL result file (general companies; banks not yet). Nothing
-  calls it
-- Storage of company documents and permitted sites, and a workflow to collect a
-  site's documents. No web requests, so it cannot be set up
-
+- Requests for company scores, screening, rule sets and shortlists, worked out from
+  accepted statements and stored prices
+- Storage of company statements (migration `filings/V3`), with checks, revisions, and
+  accepting or rejecting held ones
+- Storage of company documents and permitted sites (migration `filings/V2`), and a
+  workflow to collect a site's documents
+- Requests for sites and collection, documents, the inbox scan, sheet import, reading
+  an XBRL file and reviewing held statements
+- Reading XBRL result files of general companies, banks and NBFCs, in the current and
+  the older taxonomy (not insurers)
+- Scoring a bank or NBFC without capital adequacy when it is unknown, and saying so
 - A list of companies to study (migration `filings/V1`), the requests under
   `/api/v1/companies` and a Companies page
 - Reading and checking a typed sheet of a company's figures; nothing is saved
 - Company scoring (scorecard version 1) with warning signs
 - A website downloader that follows `robots.txt`, off by default
   (`finance.filings.scrape-enabled`)
-- Screening rules and saved shortlists (migration `research/V1`); screening is not
-  connected to real figures or prices and there is no page
+- Screening rules and saved shortlists (migration `research/V1`); no page
 - Share price storage (migration `marketdata/V7`): import of a simple CSV layout,
   held lines that can be accepted or rejected, and adjustment for splits, bonuses and
   other recorded actions
@@ -45,14 +48,20 @@ produced, because company figures are not connected.
 
 ### Report reader (RFC 0006), partly built
 
-Not usable: nothing is saved or shown, and there are no AI calls.
+Not connected: nothing calls it, nothing it reads is saved, and there are no AI
+calls. It has been tried on one company only.
 
 #### Added
 
 - Reading words and positions from saved PDF reports, finding likely statement pages
   and drawing page images, with limits on size, pages and time
-- Reading figures from statement tables by their labels, twice, with checks. Tested
-  on made-up pages only; accuracy on real reports is unknown
+- Reading figures from statement tables by their labels, twice, with checks;
+  accuracy on real reports is unknown
+
+#### Fixed
+
+- Reading of layouts found in a real report
+- Pages not shown to be the company's own statements are refused
 
 #### Decided
 
@@ -74,12 +83,11 @@ Not usable: nothing is saved or shown, and there are no AI calls.
   and `GET /api/v1/research/fund-rankings`
 - Top funds page on the website
 
-#### Not verified
+#### Verified
 
-- The first real five-year download is still running; its time, memory use and
-  database growth are not measured
-- Rankings of real funds have not been checked against the publisher, and the page
-  has not been reviewed with real funds
+- First real five-year download on 2026-12-24; the owner checked the pages with real
+  funds, and one fund matched the fund house
+- Not recorded: the download's time, memory use and database growth
 
 ### Continuous integration
 
@@ -108,6 +116,12 @@ Not usable: nothing is saved or shown, and there are no AI calls.
 - `scripts/backup.ps1` to dump the database to `data/backup/` (not encrypted)
 - Tests comparing XIRR with saved Excel answers, and a kill test of event delivery
 
+#### Fixed
+
+- NAV files that write a price as `16.` or `.1701` are read
+- XIRR counts a purchase on the date of the price that gave its units, not the date it
+  was ordered
+
 #### Changed
 
 - Outbox events are now delivered instead of accumulating
@@ -116,9 +130,8 @@ Not usable: nothing is saved or shown, and there are no AI calls.
 
 #### Not done
 
-- The first real backfill, and comparing computed units with an account statement:
-  no SIP has been entered yet
-- The owner's browser check of the portfolio and held-prices pages
+- The first real backfill, and comparing computed units with an account statement
+- The owner's browser check of the held prices page
 
 ### Phase 1: workflow engine and fund NAV collection
 

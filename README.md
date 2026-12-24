@@ -32,8 +32,9 @@ engine, its step queue and its event delivery are built here.
 
 Built: the workflow engine, daily mutual fund NAV collection, SIP and transaction
 tracking, a website with graphs, fund rankings and a list of companies. There are no
-AI calls. **Stock research is not usable yet**: you can keep a list of companies and
-import share prices, but you cannot get figures, scores or shortlists for them; see
+AI calls. **Stock research works through API requests only**: company figures can be
+loaded and reviewed, and scores and shortlists are worked out from them and the
+imported prices, but there are no pages for this; see
 [Companies and stock research](#companies-and-stock-research).
 
 What exists today:
@@ -50,9 +51,8 @@ What exists today:
 - A website: overview, fund price graph, top funds, investments, companies and held
   prices
 - A list of companies to study, with API requests and a page
-- Share price import and review, as API requests with no page
-- Other parts of stock research that are not connected to each other yet
-  ([listed below](#companies-and-stock-research))
+- As API requests with no page: share prices, company documents and sites, company
+  figures with checks and review, company scores and shortlists
 - A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
@@ -60,34 +60,32 @@ What exists today:
 
 What has been checked, and what has not (as of 2026-12-24):
 
-- **The first real five-year download for the rankings is still running.** Its
-  duration, memory use and database growth have not been measured.
-- **No ranking of real funds has been checked against the publisher.** The
-  calculation is tested on made-up data only, and the Top funds page has not yet
-  been reviewed with real funds.
+- The first real five-year download for the rankings ran on 2026-12-24. The owner
+  has checked the fund pages with real funds, and one fund matched the fund house.
+  The other rankings have not been compared. The download's duration, memory use and
+  database growth are not recorded.
 - **The CI workflow has not yet been confirmed to pass on GitHub.**
 - The first real daily run against the publisher succeeded on 2026-12-23. Stored
   NAVs were compared with the publisher's site the same day and matched.
 - Value and XIRR match a hand-worked example in the tests, using made-up prices.
-- **The backfill for held funds has not been run for real**, because no SIP has been
-  entered yet.
-- **Computed units have not been compared with a real account statement**, for the
-  same reason. The stamp duty rate and the number of unit decimals are therefore
-  unconfirmed. Do not rely on computed units until you have checked them.
-- The owner's check of the portfolio and review pages in a browser is still pending.
-- **The stock and report-reading work has had only a first trial on real data.**
-  Result files of general companies read correctly; banks and finance companies are
-  not supported yet. The report reader has been tried on one company only, and how
-  accurate it is in general is **unknown**.
+- **The backfill for held funds has not been run for real.**
+- **SIP units have not been compared with a real account statement.** The stamp duty
+  rate and the number of unit decimals are therefore unconfirmed. Do not rely on
+  computed units until you have checked them.
+- The owner's browser check of the held prices page is still pending.
+- **Scores and shortlists have not been checked with real companies**, and how often
+  result files are read correctly has not been measured.
+- The PDF report reader has been tried on one company only; its accuracy in general
+  is **unknown**.
 
 | Phase | Result | State |
 |---|---|---|
 | 0 | Project skeleton | Built |
 | 1 | Workflow engine collecting mutual fund NAVs | Built |
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
-| Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run in progress |
-| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Partly built; only the company list and share prices are usable; **no scores or shortlists** |
-| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading only); **not usable**; no AI calls |
+| Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run done |
+| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | API built; only the company list has a page; not accepted with real data |
+| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading only, not connected); no AI calls |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
 ## Prerequisites
@@ -234,7 +232,8 @@ succeed first. A SIP creates one purchase for each month that has fallen due.
 **Units from your statement win.** Entered units are never recalculated. Otherwise
 units are worked out from the NAV, after stamp duty. A purchase whose price is not
 stored, or is not certain, stays "waiting for a price" and counts in neither the
-amount invested nor the value.
+amount invested nor the value. XIRR counts a purchase on the date of the price that
+gave its units; with entered units, on its trade date.
 
 A SIP cannot be deleted, and its fund, day and start date cannot be changed. It can
 be given a new amount or end date, and each of its purchases can be skipped. Check
@@ -325,8 +324,9 @@ needed.
 
 ## Companies and stock research
 
-**Only the company list and share prices can be used.** Scores and shortlists cannot:
-company figures are not stored, so those requests are refused.
+Only the company list has a page. Everything else here is used through the
+[API](docs/api.md#filing-requests); pages for scores, shortlists and review are not
+built.
 
 ### The company list
 
@@ -343,21 +343,45 @@ Bad lines and prices that differ from stored ones are held for you to decide. Sp
 bonuses and similar actions have to be recorded by hand, and prices are then shown
 both as imported and adjusted. Exchange price files are not read.
 
-### Built but not usable yet
+### Documents and figures
 
-| Part | What the code does | What is missing |
-|---|---|---|
-| Typed figure sheet | Reads a CSV of a company's annual figures, each with its page and source document, and checks it: missing items, balance sheet and profit sums, and a change of more than 50 times from the year before | Nothing is saved, and there is no way to submit a sheet |
-| Company scoring | Scores quality, growth, risk and valuation, with banks and NBFCs measured differently and insurers not scored, and raises warnings. An overall score needs all four | No real figures or prices reach it |
-| Screening, shortlists and score requests | [API requests](docs/api.md#scores-and-shortlists). Rule sets can be saved and listed | Not connected to figures: screening, saving a shortlist and asking for a score answer **409**. No page |
-| XBRL reader | Reads annual figures from a company's XBRL result file, for general companies | Nothing calls it and nothing is saved. Banks and insurers are not read. Tested on made-up files |
-| Document and site storage | Keeps company documents, and a register of sites you permit, with a workflow that collects documents from such a site | No requests and no page, so no document or site can be entered and nothing is collected |
-| Website downloader | Fetches a company's pages and documents under `robots.txt`, one request at a time, at least 10 seconds apart. Off by default (`finance.filings.scrape-enabled`). It refuses the NSE and BSE sites | Used only by the site collection above, which cannot be set up yet |
-| PDF reader | Reads the words and positions of saved reports, finds likely statement pages and draws a page as an image. Scanned pages give no words | Nothing calls it. Page finding is not checked on real reports |
-| Table and label reading | Reads figures from statement pages twice, by position and in file order, and checks sums, the unit and earnings per share | Nothing is saved or shown. Tested on made-up pages only; the layout distances are guesses; **accuracy on real reports is unknown** |
+1. Add the company.
+2. Put its files in `data/filings/inbox/`: `.pdf`, `.xml`, `.xbrl` or `.zip`, each
+   name starting with the company's ISIN. Ask for an inbox scan.
+3. Load figures. Either read a stored XBRL result file, or put a typed `.csv` sheet in
+   the same inbox and ask for a sheet import. A sheet names the SHA-256 of a stored
+   document and a page for every figure. (An inbox scan lists a sheet as refused;
+   that does not affect the sheet import.)
+4. A statement that fails a check (a missing item, sums that do not agree, a change of
+   more than 50 times from the year before, another company's ISIN) is **held**. It is
+   not used until you accept it with a note. A changed statement is stored as a new
+   revision; accepted figures are not overwritten.
+
+XBRL result files are read for general companies, banks and NBFCs, in the current
+exchange taxonomy and the older one. Insurers' figures are not mapped.
+
+Documents can also be collected from a site you have entered and permitted. The
+downloader is off by default (`finance.filings.scrape-enabled`), obeys `robots.txt`,
+makes one request at a time at least 10 seconds apart, and refuses the NSE and BSE
+sites.
+
+### Scores and shortlists
+
+[Score, screen and shortlist requests](docs/api.md#scores-and-shortlists) use the
+accepted statements and the stored prices. Quality, growth, risk and valuation are
+scored; banks and NBFCs are measured differently and insurers are not scored. An
+overall score needs all four parts. If capital adequacy is unknown for a bank or
+NBFC, its risk part is worked out without it and the answer says so.
 
 A score or a shortlist orders companies by fixed rules. It is not a probability of
 profit and not investment advice.
+
+### PDF reports: not connected
+
+Code exists to read the words of a saved PDF report, find likely statement pages and
+read figures from them twice, with checks. It refuses a page it cannot show to belong
+to the company. **Nothing calls it and nothing it reads is saved.** It has been tried
+on one company only.
 
 The owner has decided to allow collecting result files from NSE, whose terms forbid
 automated collection, at the owner's risk
@@ -516,7 +540,7 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
   [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md),
   [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
   [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md),
-  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (partly built) and
+  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (pages not all built) and
   [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (partly built)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)

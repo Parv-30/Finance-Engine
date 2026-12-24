@@ -53,10 +53,21 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/companies/{id}/prices` | A company's share prices |
 | `GET`, `POST /api/v1/companies/{id}/actions` | List and record corporate actions |
 | `POST /api/v1/actions/{id}/cancel` | Cancel a corporate action |
-| `GET /api/v1/companies/{id}/score` | Score of a company (answers 409 for now) |
+| `GET`, `PUT /api/v1/companies/{id}/site` | A company's document site |
+| `POST /api/v1/companies/{id}/site/collect` | Collect documents from it |
+| `GET /api/v1/companies/{id}/documents` | A company's documents |
+| `PUT /api/v1/documents/{id}` | Change a document's details |
+| `GET /api/v1/documents/{id}/content` | Download a stored document |
+| `POST /api/v1/filings/inbox-scan` | Store the files in the inbox |
+| `POST /api/v1/filings/sheets-import` | Import typed figure sheets |
+| `POST /api/v1/documents/{id}/read-xbrl` | Read statements from an XBRL file |
+| `GET /api/v1/companies/{id}/statements` | A company's stored statements |
+| `GET /api/v1/statements/held` | Statements held for review |
+| `POST /api/v1/statements/{id}/accept`, `.../reject` | Decide a held statement |
+| `GET /api/v1/companies/{id}/score` | Score of a company |
 | `GET`, `POST /api/v1/research/rule-sets` | List and save screening rules |
-| `POST /api/v1/research/screen` | Screen companies (answers 409 for now) |
-| `GET`, `POST /api/v1/research/shortlists` | List and save shortlists (saving answers 409 for now) |
+| `POST /api/v1/research/screen` | Screen companies |
+| `GET`, `POST /api/v1/research/shortlists` | List and save shortlists |
 | `GET /api/v1/research/shortlists/{id}` | One saved shortlist |
 | `GET /api/v1/research/fund-rankings` | Fund rankings |
 
@@ -69,8 +80,8 @@ login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 Each workflow name once, with its latest version. There are four:
 `marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload` and
-`filings.collect-site`. The last needs a company and a permitted site, which no
-request can give yet; do not start it by name.
+`filings.collect-site`. Start the last with
+[site collection](#filing-requests), not by name: it needs a company.
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
@@ -529,13 +540,98 @@ Other fields are `ratioFrom`, `ratioTo`, `newIsin` and `factor`; which ones are
 accepted depends on the kind (400 with the reason). A different action of the same
 kind on the same date gets 409. `POST /api/v1/actions/{id}/cancel` cancels one.
 
+## Filing requests
+
+Bodies are strict: an unknown field or a wrong JSON type gets 400. `limit` is 1 to
+500, default 50. Errors are 400 for an invalid value, 404 for an unknown company,
+document or statement, and 409 where the current state does not allow the request.
+
+### Sites
+
+`PUT /api/v1/companies/{id}/site` replaces the entry. `GET` returns it, or 404 if
+there is none.
+
+```json
+{"listingUrl": "https://example.com/investors", "documentHosts": ["example.com"],
+ "termsUrl": "https://example.com/terms", "termsReadOn": "2026-12-01",
+ "termsNote": null, "verdict": "ALLOWED", "riskAcceptedOn": null}
+```
+
+All seven fields must be present; the four from `termsUrl` to `verdict` and
+`riskAcceptedOn` may be null. Addresses are HTTPS, and there are at most 10 hosts.
+`verdict` is `ALLOWED` (needs the terms address and date read), `UNCLEAR` or
+`FORBIDDEN`; a risk can be accepted only for `UNCLEAR`. Changing the listing address
+or hosts of a stored entry clears its verdict and accepted risk. The answer adds
+`companyId`, `state` (`ACTIVE` or `BLOCKED`) and `blockedReason`. A site that refuses
+a request is blocked until a `PUT` with `"reactivate": true`.
+
+`POST .../site/collect` answers 202 with `{"runId": "..."}`. It gets 409 if there is
+no entry, scraping is off (`finance.filings.scrape-enabled`), or the entry is not
+active with terms `ALLOWED`, or `UNCLEAR` with the risk accepted, or the fetcher
+otherwise refuses it.
+
+### Documents
+
+`GET /api/v1/companies/{id}/documents` returns `id`, `companyId`, `sha256`, `source`
+(`SITE` or `INBOX`), `url`, `originalName`, `kind`, `status` (`LISTED` or `STORED`),
+`publishedOn`, `firstSeenAt`, `storedAt` and `problem`.
+
+`PUT /api/v1/documents/{id}` takes `kind` (`UNKNOWN`, `ANNUAL_REPORT`,
+`FINANCIAL_RESULTS` or `OTHER`), `publishedOn` (required, may be null) and optionally
+`url`, which can change only on a `LISTED` document and must be on a host of the
+company's site entry.
+
+`GET .../content` downloads a stored file as an attachment; 409 if not stored.
+
+`POST /api/v1/filings/inbox-scan` stores the `.pdf`, `.xml`, `.xbrl` and `.zip` files
+of `data/filings/inbox/` whose names start with a company's ISIN and a space, `_`, `.`
+or `-`. It answers `added`, `alreadyStored` and `refused` (`file`, `reason`).
+
+### Statements
+
+`POST /api/v1/filings/sheets-import` reads every `.csv` in `data/filings/inbox/`. The
+first line is:
+
+```
+isin,period_end,basis,audited,unit_scale,item,value,page,document_sha256,published_on
+```
+
+`basis` is `STANDALONE` or `CONSOLIDATED`, `audited` is `true`, `false` or `unknown`,
+`unit_scale` is a power of ten up to 1000000000, `item` is a lower-case item name such
+as `profit_before_tax`, and only `published_on` may be empty. A file is taken whole or
+not at all. The answer has `added`, `unchanged`, `held` and `rejected` (`file`,
+`problems`).
+
+`POST /api/v1/documents/{id}/read-xbrl` (no body) reads a stored XBRL file of general
+companies, banks or NBFCs and returns the statements newly stored; one already stored
+is left out. A file that cannot be read gets 400.
+
+`GET /api/v1/companies/{id}/statements` and `GET /api/v1/statements/held` return
+statements with `id`, `companyId`, `periodEnd`, `months`, `basis`, `revision`,
+`audited`, `currency`, `unitScale`, `documentId`, `origin` (`SHEET` or `XBRL`),
+`publishedOn`, `recordedAt`, `status` (`ACCEPTED`, `HELD` or `REJECTED`),
+`holdReasons`, `decisionNote` and `figures` (`item`, `value`, `page`, `tag`,
+`context`). `page` comes from a sheet; `tag` and `context` come from XBRL.
+
+`POST /api/v1/statements/{id}/accept` needs `{"note": "..."}`; `reject` may have one.
+Both answer with the statement, and only a held one can be decided (409).
+
 ## Scores and shortlists
 
-**Company figures are not connected.** `GET /api/v1/companies/{id}/score?asOf=`,
-`POST /api/v1/research/screen` and `POST /api/v1/research/shortlists` answer 409 to a
-valid request.
+Scores use accepted statements and stored prices. For a past `asOf`, statements are
+those known on that date; prices and corporate actions are as recorded now.
 
-`GET` and `POST /api/v1/research/rule-sets` work. The body of a new rule set:
+`GET /api/v1/companies/{id}/score?asOf=2026-12-24` returns `industry`, `basis`,
+`periodEnd`, `statementIds`, `price`, `metrics`, `components`, `overall` (null unless
+all four components are known), `knownMetrics`, `totalMetrics`, `warnings`,
+`staleFigures`, `stalePrice` and `capitalNotIncluded` (a lender's risk score was
+worked out without capital adequacy). 404 if there is no such company.
+
+`POST /api/v1/research/screen` returns companies as `passed`, `failed` and
+`notJudged`, each with reasons and its score. `POST /api/v1/research/shortlists` saves
+that result (201).
+
+The body of a new rule set (`POST /api/v1/research/rule-sets`):
 
 ```json
 {"name": "Example",
@@ -544,9 +640,8 @@ valid request.
 ```
 
 All four fields of `rules` are required. `screen` takes `asOf` and `rules`; saving a
-shortlist takes `name`, `asOf` and `rules`. `GET /api/v1/research/shortlists` and
-`.../shortlists/{id}` work, but nothing can be saved yet, so the list is empty.
-`limit` is 1 to 100, default 20.
+shortlist takes `name`, `asOf` and `rules`. `GET /api/v1/research/shortlists` lists
+saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 20.
 
 ## Fund rankings
 
