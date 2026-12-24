@@ -546,3 +546,17 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 ### 4.16 OCR trial (no code). Status: Not started
 ### 4.17 OCR reading. Status: Not started
 ### 4.18 Measure OCR (owner). Status: Not started
+
+## Backlog: financial correctness
+
+Recorded 2026-12-24. Not started. Each item is checked against the code before work begins.
+
+### C1 Warn on old prices and mixed price dates in values and totals. Status: Not started
+### C2 XIRR: say why it cannot be shown; handle more than one answer. Status: Not started
+### C3 Check holdings again after a price is corrected; flag what no longer adds up. Status: Not started
+### C4 SIP payments: record confirmed or failed, so a failed payment never counts. Status: Not started
+### C5 History load: check each fund's dates are complete before marking them covered. Status: Not started
+### C6 New scorecard version whenever a scoring rule changes. Status: Not started
+### C7 Fund ranking: add volatility, rolling returns and time to recover from a fall. Status: Not started
+### C8 Restore a backup into a test database to show it works. Status: Not started
+### C9 Compare computed units with a real account statement. Status: Waiting for a first SIP
