@@ -13,7 +13,7 @@ const gate = createGate();
 
 export const useSaving = () => useSyncExternalStore(gate.subscribe, gate.busy);
 
-export function useReloadable<T>(load: (signal: AbortSignal) => Promise<T>): Reloadable<T> {
+export function useReloadable<T>(load: (signal: AbortSignal) => Promise<T>, key?: unknown): Reloadable<T> {
   const [answer, setAnswer] = useState<{ value: T | null; failed: boolean }>({ value: null, failed: false });
   // Every change that ends, however it ends, may have altered what is listed.
   const changes = useSyncExternalStore(gate.subscribe, gate.ended);
@@ -33,7 +33,7 @@ export function useReloadable<T>(load: (signal: AbortSignal) => Promise<T>): Rel
       },
     );
     return () => controller.abort();
-  }, [changes]);
+  }, [changes, key]);
 
   return answer;
 }

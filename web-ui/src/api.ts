@@ -136,6 +136,205 @@ export interface Company extends CompanyDraft {
   id: string;
 }
 
+export type Basis = 'STANDALONE' | 'CONSOLIDATED';
+export type Component = 'QUALITY' | 'GROWTH' | 'RISK' | 'VALUATION';
+export type CompanyWarning =
+  | 'LOSS'
+  | 'EQUITY_NOT_POSITIVE'
+  | 'HIGH_DEBT'
+  | 'LOW_INTEREST_COVER'
+  | 'REVENUE_DOWN'
+  | 'PROFIT_WITHOUT_CASH'
+  | 'HIGH_NPA'
+  | 'STATEMENT_HELD'
+  | 'POSSIBLE_MISSING_ACTION'
+  | 'STALE';
+export type ScoreMetric =
+  | 'ROE'
+  | 'ROCE'
+  | 'ROA'
+  | 'REVENUE_CAGR'
+  | 'PROFIT_CAGR'
+  | 'ADVANCES_CAGR'
+  | 'DEBT_TO_EQUITY'
+  | 'INTEREST_COVER'
+  | 'NET_NPA'
+  | 'CAPITAL_ADEQUACY'
+  | 'PRICE_TO_EARNINGS'
+  | 'PRICE_TO_BOOK';
+
+export interface CompanyScore {
+  industry: Industry;
+  basis: Basis | null;
+  periodEnd: string | null;
+  statementIds: string[];
+  price: { date: string; close: string } | null;
+  metrics: { metric: ScoreMetric; value: string | null; score: string | null }[];
+  /** Null is unknown. */
+  components: Record<Component, string | null>;
+  overall: string | null;
+  knownMetrics: number;
+  totalMetrics: number;
+  warnings: CompanyWarning[];
+  staleFigures: boolean;
+  stalePrice: boolean;
+  capitalNotIncluded: boolean;
+}
+
+export interface Rules {
+  industries: Industry[];
+  minimumScores: Partial<Record<Component, string>>;
+  excludedWarnings: CompanyWarning[];
+  excludeStale: boolean;
+}
+
+export interface ScreenReason {
+  kind: 'INDUSTRY' | 'MINIMUM_SCORE' | 'EXCLUDED_WARNING' | 'STALE_DATA' | 'INSURER' | 'SCORE_UNKNOWN' | 'WARNING_UNKNOWN';
+  component: Component | null;
+  warning: CompanyWarning | null;
+}
+
+export interface ScreenEntry {
+  companyId: string;
+  companyName: string;
+  reasons: ScreenReason[];
+  score: CompanyScore;
+}
+
+export interface Screen {
+  asOf: string;
+  scorecardVersion: string;
+  rules: Rules;
+  passed: ScreenEntry[];
+  failed: ScreenEntry[];
+  notJudged: ScreenEntry[];
+}
+
+export interface RuleSet {
+  id: string;
+  name: string;
+  rules: Rules;
+  createdAt: string;
+}
+
+export interface ShortlistSummary {
+  id: string;
+  name: string;
+  asOf: string;
+  scorecardVersion: string;
+  createdAt: string;
+}
+
+export interface Shortlist {
+  id: string;
+  name: string;
+  createdAt: string;
+  result: Screen;
+}
+
+export interface Statement {
+  id: string;
+  companyId: string;
+  periodEnd: string;
+  months: number;
+  basis: Basis;
+  revision: number;
+  audited: boolean | null;
+  currency: string;
+  unitScale: string;
+  documentId: string;
+  origin: 'XBRL' | 'SHEET';
+  publishedOn: string | null;
+  recordedAt: string;
+  status: 'ACCEPTED' | 'HELD' | 'REJECTED';
+  holdReasons: string[];
+  decisionNote: string | null;
+  figures: { item: string; value: string; page: number | null; tag: string | null; context: string | null }[];
+}
+
+export type DocumentKind = 'UNKNOWN' | 'ANNUAL_REPORT' | 'FINANCIAL_RESULTS' | 'OTHER';
+
+export interface CompanyDocument {
+  id: string;
+  companyId: string;
+  sha256: string | null;
+  source: 'SITE' | 'INBOX';
+  url: string | null;
+  originalName: string;
+  kind: DocumentKind;
+  status: 'LISTED' | 'STORED';
+  publishedOn: string | null;
+  firstSeenAt: string;
+  storedAt: string | null;
+  problem: string | null;
+}
+
+export type SiteVerdict = 'ALLOWED' | 'UNCLEAR' | 'FORBIDDEN';
+
+export interface Site {
+  companyId: string;
+  listingUrl: string;
+  documentHosts: string[];
+  termsUrl: string | null;
+  termsReadOn: string | null;
+  termsNote: string | null;
+  verdict: SiteVerdict | null;
+  riskAcceptedOn: string | null;
+  state: 'ACTIVE' | 'BLOCKED';
+  blockedReason: string | null;
+}
+
+export interface InboxScan {
+  added: number;
+  alreadyStored: number;
+  refused: { file: string; reason: string }[];
+}
+
+export interface SheetImport {
+  added: number;
+  unchanged: number;
+  held: number;
+  rejected: { file: string; problems: string[] }[];
+}
+
+export interface PriceImport {
+  files: { fileName: string; stored: number; unchanged: number; held: number; rejected: string | null }[];
+}
+
+export interface PriceSeries {
+  points: { date: string; close: string; adjustedClose: string | null }[];
+  breakDates: string[];
+  suspectDates: string[];
+}
+
+export interface HeldPrice {
+  id: number;
+  reason: string;
+  fileSha256: string;
+  fileName: string;
+  lineNumber: number;
+  rawLine: string;
+  heldAt: string;
+  resolution: 'ACCEPTED' | 'REJECTED' | null;
+  acceptable: boolean;
+}
+
+export type ActionKind = 'SPLIT' | 'BONUS' | 'RIGHTS' | 'MERGER' | 'DEMERGER' | 'DIVIDEND';
+
+export interface CorporateAction {
+  id: number;
+  isin: string;
+  exDate: string;
+  kind: ActionKind;
+  ratioFrom: string | null;
+  ratioTo: string | null;
+  newIsin: string | null;
+  factor: string | null;
+  sourceUrl: string;
+  recordedAt: string;
+  cancelledAt: string | null;
+}
+
 /** The server said no to a change, and the message says why in words meant for the owner. */
 export class Refused extends Error {}
 
@@ -151,6 +350,9 @@ export class Failed extends Error {
 
 export const HELD_LIMIT = 200;
 export const COMPANY_LIMIT = 500;
+export const STATEMENT_LIMIT = 500;
+export const HELD_PRICE_LIMIT = 200;
+export const SHORTLIST_LIMIT = 100;
 
 const MARKET_DATA = '/api/v1/marketdata';
 const PORTFOLIO = '/api/v1/portfolio';
@@ -231,6 +433,126 @@ export function heldRows(signal?: AbortSignal): Promise<HeldRow[]> {
 
 export function decide(id: number, decision: 'accept' | 'reject'): Promise<void> {
   return post(`${MARKET_DATA}/navs/held/${id}/${decision}`);
+}
+
+const one = (base: string, id: string) => `${base}/${encodeURIComponent(id)}`;
+const FILINGS = '/api/v1/filings';
+const STATEMENTS = '/api/v1/statements';
+const DOCUMENTS = '/api/v1/documents';
+const PRICES = '/api/v1/prices';
+
+export function companyScore(id: string, asOf: string, signal?: AbortSignal): Promise<CompanyScore> {
+  return send(`${one(COMPANIES, id)}/score?asOf=${asOf}`, { signal });
+}
+
+export function companyStatements(id: string, signal?: AbortSignal): Promise<Statement[]> {
+  return send(`${one(COMPANIES, id)}/statements?limit=${STATEMENT_LIMIT}`, { signal });
+}
+
+export function companyDocuments(id: string, signal?: AbortSignal): Promise<CompanyDocument[]> {
+  return send(`${one(COMPANIES, id)}/documents?limit=500`, { signal });
+}
+
+export const documentAddress = (id: string) => `${one(DOCUMENTS, id)}/content`;
+
+export function updateDocument(id: string, body: object): Promise<CompanyDocument> {
+  return change('PUT', one(DOCUMENTS, id), body);
+}
+
+export function readXbrl(id: string): Promise<Statement[]> {
+  return post(`${one(DOCUMENTS, id)}/read-xbrl`);
+}
+
+export async function companySite(id: string, signal?: AbortSignal): Promise<Site | null> {
+  try {
+    return await send<Site>(`${one(COMPANIES, id)}/site`, { signal });
+  } catch (error) {
+    // Only a company already on screen is asked about, so "not found" means it has no entry.
+    if (error instanceof Refused) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function saveSite(id: string, body: object): Promise<Site> {
+  return change('PUT', `${one(COMPANIES, id)}/site`, body);
+}
+
+export function collectDocuments(id: string): Promise<{ runId: string }> {
+  return post(`${one(COMPANIES, id)}/site/collect`);
+}
+
+export function scanInbox(): Promise<InboxScan> {
+  return post(`${FILINGS}/inbox-scan`);
+}
+
+export function importSheets(): Promise<SheetImport> {
+  return post(`${FILINGS}/sheets-import`);
+}
+
+export function importPrices(): Promise<PriceImport> {
+  return post(`${PRICES}/import`);
+}
+
+export function companyPrices(id: string, to: string, signal?: AbortSignal): Promise<PriceSeries> {
+  return send(`${one(COMPANIES, id)}/prices?from=1900-01-01&to=${to}`, { signal });
+}
+
+export function heldStatements(signal?: AbortSignal): Promise<Statement[]> {
+  return send(`${STATEMENTS}/held?limit=${STATEMENT_LIMIT}`, { signal });
+}
+
+export function acceptStatement(id: string, note: string): Promise<Statement> {
+  return post(`${one(STATEMENTS, id)}/accept`, { note });
+}
+
+export function rejectStatement(id: string, note: string | null): Promise<Statement> {
+  return post(`${one(STATEMENTS, id)}/reject`, { note });
+}
+
+export function heldPrices(signal?: AbortSignal): Promise<HeldPrice[]> {
+  return send(`${PRICES}/held?limit=${HELD_PRICE_LIMIT}`, { signal });
+}
+
+export function decidePrice(id: number, decision: 'accept' | 'reject'): Promise<void> {
+  return post(`${PRICES}/held/${id}/${decision}`);
+}
+
+export function companyActions(id: string, signal?: AbortSignal): Promise<CorporateAction[]> {
+  return send(`${one(COMPANIES, id)}/actions?limit=500`, { signal });
+}
+
+export function addAction(id: string, body: object): Promise<CorporateAction> {
+  return post(`${one(COMPANIES, id)}/actions`, body);
+}
+
+export function cancelAction(id: number): Promise<CorporateAction> {
+  return post(`/api/v1/actions/${id}/cancel`);
+}
+
+export function ruleSets(signal?: AbortSignal): Promise<RuleSet[]> {
+  return send(`${RESEARCH}/rule-sets?limit=${SHORTLIST_LIMIT}`, { signal });
+}
+
+export function addRuleSet(name: string, rules: object): Promise<RuleSet> {
+  return post(`${RESEARCH}/rule-sets`, { name, rules });
+}
+
+export function screen(rules: object, asOf: string): Promise<Screen> {
+  return post(`${RESEARCH}/screen`, { asOf, rules });
+}
+
+export function saveShortlist(name: string, rules: object, asOf: string): Promise<Shortlist> {
+  return post(`${RESEARCH}/shortlists`, { name, asOf, rules });
+}
+
+export function shortlists(signal?: AbortSignal): Promise<ShortlistSummary[]> {
+  return send(`${RESEARCH}/shortlists?limit=${SHORTLIST_LIMIT}`, { signal });
+}
+
+export function shortlist(id: string, signal?: AbortSignal): Promise<Shortlist> {
+  return send(one(`${RESEARCH}/shortlists`, id), { signal });
 }
 
 export function post<T>(url: string, body?: unknown): Promise<T> {

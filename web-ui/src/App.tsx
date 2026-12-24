@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { HELD_LIMIT, type Scheme } from './api.ts';
+import { HELD_LIMIT, HELD_PRICE_LIMIT, heldPrices, heldStatements, STATEMENT_LIMIT, type Scheme } from './api.ts';
 import { Companies } from './Companies.tsx';
 import { Funds } from './Funds.tsx';
 import { Investments } from './Investments.tsx';
 import { Overview } from './Overview.tsx';
 import { Review } from './Review.tsx';
 import { TopFunds } from './TopFunds.tsx';
-import { openCount } from './review.ts';
+import { openRows } from './review.ts';
+import { Shortlist } from './Shortlist.tsx';
+import { waitingCount } from './stocks.ts';
 import { useHeld } from './useHeld.ts';
+import { useReloadable } from './usePortfolio.ts';
 
 declare global {
   interface Window {
@@ -21,6 +24,7 @@ const PLACES = [
   { hash: '#/top-funds', name: 'Top funds' },
   { hash: '#/investments', name: 'Investments' },
   { hash: '#/companies', name: 'Companies' },
+  { hash: '#/shortlist', name: 'Shortlist' },
   { hash: '#/review', name: 'Review' },
 ];
 
@@ -29,9 +33,20 @@ export function App() {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'light');
   // Kept here, so that the fund is still open after a visit to another place.
   const [fund, setFund] = useState<Scheme | null>(null);
-  const place = PLACES.find((candidate) => candidate.hash === hash) ?? PLACES[0];
+  const company = /^#\/companies\/([^/]+)$/.exec(hash)?.[1] ?? null;
+  const at = company === null ? hash : '#/companies';
+  const place = PLACES.find((candidate) => candidate.hash === at) ?? PLACES[0];
   const held = useHeld(place.name === 'Review');
-  const waiting = held.rows && openCount(held.rows, HELD_LIMIT);
+  // Asked for again on each move, for the count in the menu.
+  const statements = useReloadable(heldStatements, place.name);
+  const prices = useReloadable(heldPrices, place.name);
+  const openPrices = prices.value?.filter((row) => row.resolution === null) ?? [];
+  const openNavs = held.rows ? openRows(held.rows).length : 0;
+  const waiting = waitingCount([
+    { open: openNavs, full: openNavs >= HELD_LIMIT },
+    { open: statements.value?.length ?? 0, full: statements.value?.length === STATEMENT_LIMIT },
+    { open: openPrices.length, full: openPrices.length >= HELD_PRICE_LIMIT },
+  ]);
 
   return (
     <>
@@ -57,13 +72,15 @@ export function App() {
         ) : place.name === 'Top funds' ? (
           <TopFunds />
         ) : place.name === 'Companies' ? (
-          <Companies />
+          <Companies open={company} heldResults={statements.value?.length ?? null} theme={theme} />
+        ) : place.name === 'Shortlist' ? (
+          <Shortlist />
         ) : place.name === 'Review' ? (
-          <Review held={held} />
+          <Review held={held} statements={statements} prices={prices} />
         ) : place.name === 'Investments' ? (
           <Investments />
         ) : (
-          <Overview waiting={waiting || null} theme={theme} onOpenFund={setFund} />
+          <Overview waiting={waiting} theme={theme} onOpenFund={setFund} />
         )}
       </main>
     </>

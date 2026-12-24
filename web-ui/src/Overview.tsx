@@ -44,7 +44,7 @@ export function Overview({ waiting, theme, onOpenFund }: Props) {
     <>
       {waiting && (
         <div className="strip">
-          <span>{waiting === '1' ? '1 price needs' : `${waiting} prices need`} your decision</span>
+          <span>{waiting === '1' ? '1 item needs' : `${waiting} items need`} your decision</span>
           <a href="#/review">Review &rarr;</a>
         </div>
       )}

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createElement, type ComponentType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer, type ViteDevServer } from 'vite';
+
+// Node cannot read TSX, so the build tool turns the pages into something it can.
+let server: ViteDevServer;
+let scores: Record<string, ComponentType<any>>;
+let history: Record<string, ComponentType<any>>;
+
+before(async () => {
+  server = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    appType: 'custom',
+    logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, watch: null, ws: false },
+  });
+  scores = (await server.ssrLoadModule('/src/ScoreView.tsx')) as typeof scores;
+  history = (await server.ssrLoadModule('/src/CompanyHistory.tsx')) as typeof history;
+});
+
+after(() => server.close());
+
+const score = {
+  industry: 'BANK',
+  basis: 'CONSOLIDATED',
+  periodEnd: '2026-03-31',
+  statementIds: ['s1'],
+  price: null,
+  metrics: [{ metric: 'CAPITAL_ADEQUACY', value: null, score: null }],
+  components: { QUALITY: '60.00', GROWTH: null, RISK: '80.00', VALUATION: '68.75' },
+  overall: null,
+  knownMetrics: 6,
+  totalMetrics: 8,
+  warnings: ['STATEMENT_HELD', 'STALE'],
+  staleFigures: true,
+  stalePrice: true,
+  capitalNotIncluded: true,
+};
+
+const html = (component: ComponentType<any>, props: object) => renderToStaticMarkup(createElement(component, props));
+
+test('unknown, stale, held and the capital note are all on the screen', () => {
+  const page = html(scores.ScoreSummary, { score });
+
+  for (const words of ['Not known', '6 of 8', 'out-of-date figures', 'Price is out of date', 'waiting for your decision', 'leaves out capital strength']) {
+    assert.ok(page.includes(words), words);
+  }
+  assert.ok(!html(scores.ScoreSummary, { score: { ...score, capitalNotIncluded: false } }).includes('capital strength'));
+});
+
+test('an insurer is said not to be scored', () => {
+  assert.match(html(scores.ScoreSummary, { score: { ...score, industry: 'INSURER' } }), /Insurers are not scored/);
+});
+
+test('figures are shown in crore from the statements of the score, and a missing one is unknown', () => {
+  const statement = (id: string, figures: object[]) => ({
+    id,
+    periodEnd: '2026-03-31',
+    revision: 1,
+    audited: true,
+    currency: 'INR',
+    unitScale: '100000',
+    documentId: 'd',
+    publishedOn: null,
+    recordedAt: '2026-05-28T10:00:00Z',
+    holdReasons: [],
+    decisionNote: null,
+    figures,
+  });
+  const statements = [
+    statement('s1', [{ item: 'PROFIT_AFTER_TAX', value: '17280', page: 4, tag: null, context: null }]),
+    statement('other', [{ item: 'PROFIT_AFTER_TAX', value: '99900', page: 4, tag: null, context: null }]),
+  ];
+
+  const table = html(history.Figures, { score, statements, documents: [] });
+  assert.ok(table.includes('172.8'));
+  assert.ok(!table.includes('999'));
+  assert.match(html(history.Business, { score, statements }), /Unknown/);
+});

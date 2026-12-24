@@ -1,241 +1,204 @@
 import { useState } from 'react';
-import { addCompany, companies, COMPANY_LIMIT, updateCompany, type Company } from './api.ts';
-import {
-  companyBody,
-  formValues,
-  INDUSTRIES,
-  newIsinRow,
-  removedCodes,
-  STATUSES,
-  type CompanyValues,
-  type IsinRow,
-} from './companies.ts';
+import { companies, COMPANY_LIMIT, companyScore, importPrices, importSheets, scanInbox, type Company, type InboxScan, type PriceImport, type SheetImport } from './api.ts';
+import { INDUSTRIES } from './companies.ts';
+import { CompanyForm } from './CompanyForm.tsx';
+import { CompanyPage } from './CompanyPage.tsx';
 import { formatDate } from './format.ts';
-import { Shell } from './forms.tsx';
-import { closeOnly } from './saving.ts';
-import { useReloadable, useSaving } from './usePortfolio.ts';
+import { Loaded, Tag } from './parts.tsx';
+import { localDate } from './portfolio.ts';
+import { attention } from './stocks.ts';
+import { useReloadable, useSaving, useSend } from './usePortfolio.ts';
 
-export function Companies() {
+interface Props {
+  /** The company whose page is open, or null for the list. */
+  open: string | null;
+  /** Held company results, or null while not known. */
+  heldResults: number | null;
+  theme: string;
+}
+
+export function Companies({ open, heldResults, theme }: Props) {
   const loaded = useReloadable(companies);
   const saving = useSaving();
-  const [adding, setAdding] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
-  const rows = loaded.value;
+  const [panel, setPanel] = useState<'add' | 'files' | null>(null);
+
+  if (open !== null) {
+    return (
+      <Loaded from={loaded}>
+        {(rows) => {
+          const company = rows.find((row) => row.id === open);
+          return company ? (
+            <CompanyPage key={company.id} company={company} theme={theme} />
+          ) : (
+            <p>
+              There is no such company. <a href="#/companies">All companies</a>
+            </p>
+          );
+        }}
+      </Loaded>
+    );
+  }
 
   return (
     <>
+      {Boolean(heldResults) && (
+        <div className="strip">
+          <span>
+            {heldResults === 1 ? '1 company result is' : `${heldResults} company results are`} waiting for your decision
+          </span>
+          <a href="#/review">Review &rarr;</a>
+        </div>
+      )}
       <h1>Companies</h1>
-      <p className="lab">The companies you chose to study.</p>
+      <p className="lab">The companies you chose to study. Open one to see its business, score and warnings.</p>
       <div className="actions">
-        <button type="button" className="act fill" disabled={saving} onClick={() => setAdding(true)}>
+        <button type="button" className="act fill" disabled={saving} onClick={() => setPanel('add')}>
           Add company
         </button>
+        <button type="button" className="act" onClick={() => setPanel(panel === 'files' ? null : 'files')}>
+          Bring in files
+        </button>
       </div>
-      {adding && <CompanyForm onSaved={() => setAdding(false)} onCancel={() => setAdding(false)} />}
-      {loaded.failed && <p role="alert">The list could not be loaded. Reload the page and try again.</p>}
-      {!loaded.failed && !rows && (
-        <p className="lab" role="status">
-          Loading&hellip;
-        </p>
-      )}
-      {rows?.length === 0 && <p>No company is recorded yet.</p>}
-      {rows?.length === COMPANY_LIMIT && (
-        <p className="lab">Only the first {COMPANY_LIMIT} companies by name are shown.</p>
-      )}
-      {rows && rows.length > 0 && (
-        <section className="list" aria-label="Companies">
-          <div className="row companies head">
-            <span>Company</span>
-            <span>Status</span>
-          </div>
-          {rows.map((company) => (
-            <div key={company.id}>
-              <button
-                type="button"
-                className="row companies"
-                disabled={saving}
-                aria-expanded={open === company.id}
-                onClick={() => {
-                  setOpen(open === company.id ? null : company.id);
-                  setEditing(null);
-                }}
-              >
-                <span>
-                  {company.name}
-                  <span className="lab block">{INDUSTRIES[company.industry]}</span>
-                </span>
-                <span data-name="Status">{STATUSES[company.status]}</span>
-              </button>
-              {open === company.id &&
-                (editing === company.id ? (
-                  <CompanyForm
-                    company={company}
-                    onSaved={() => setEditing(closeOnly(company.id))}
-                    onCancel={() => setEditing(null)}
-                  />
-                ) : (
-                  <Details company={company} disabled={saving} onEdit={() => setEditing(company.id)} />
-                ))}
-            </div>
-          ))}
-        </section>
-      )}
+      {panel === 'add' && <CompanyForm onSaved={() => setPanel(null)} onCancel={() => setPanel(null)} />}
+      {panel === 'files' && <Files />}
+      <Loaded from={loaded}>{(rows) => <List rows={rows} />}</Loaded>
     </>
   );
 }
 
-function Details({ company, disabled, onEdit }: { company: Company; disabled: boolean; onEdit: () => void }) {
+function List({ rows }: { rows: Company[] }) {
+  if (rows.length === 0) {
+    return <p>No company is recorded yet.</p>;
+  }
   return (
-    <div className="more">
-      {company.isins.map(({ isin, fromDate }) => (
-        <p key={isin}>
-          Share code {isin}
-          {fromDate && `, used from ${formatDate(fromDate)}`}
-        </p>
-      ))}
-      {company.symbol && <p>Exchange symbol {company.symbol}</p>}
-      {company.note && <p className="typed">{company.note}</p>}
-      <button type="button" className="act" disabled={disabled} onClick={onEdit}>
-        Change details
-      </button>
+    <>
+      {rows.length === COMPANY_LIMIT && <p className="lab">Only the first {COMPANY_LIMIT} companies by name are shown.</p>}
+      <section className="list" aria-label="Companies">
+        <div className="row companies head">
+          <span>Company</span>
+          <span>Score</span>
+          <span>Figures to</span>
+          <span>Needs attention</span>
+        </div>
+        {rows.map((company) => (
+          <CompanyRow key={company.id} company={company} />
+        ))}
+      </section>
+      <p className="lab">&ldquo;Not known&rdquo; means a figure needed for the score is missing or cannot be used. It never means zero.</p>
+    </>
+  );
+}
+
+function CompanyRow({ company }: { company: Company }) {
+  const loaded = useReloadable((signal) => companyScore(company.id, localDate(new Date()), signal));
+  const score = loaded.value;
+  const waiting = loaded.failed ? 'Could not be loaded' : 'Loading\u2026';
+  return (
+    <a className="row companies" href={`#/companies/${encodeURIComponent(company.id)}`}>
+      <span>
+        {company.name}
+        <span className="lab block">{INDUSTRIES[company.industry]}</span>
+      </span>
+      <span data-name="Score">
+        {!score && waiting}
+        {score && (score.overall ?? <Tag kind="unk">{score.industry === 'INSURER' ? 'Not scored' : 'Not known'}</Tag>)}
+      </span>
+      <span data-name="Figures to">{score && (score.periodEnd ? formatDate(score.periodEnd) : 'Not known')}</span>
+      <span data-name="Needs attention">
+        {score && attention(score).length === 0 && <span className="lab">Nothing flagged</span>}
+        {score &&
+          attention(score).map((text) => (
+            <Tag key={text} kind={text === 'Figure missing' ? 'unk' : 'warn'}>
+              {text}
+            </Tag>
+          ))}
+      </span>
+    </a>
+  );
+}
+
+type Report = { sheets: SheetImport } | { documents: InboxScan } | { prices: PriceImport };
+
+function Files() {
+  const [report, setReport] = useState<Report | null>(null);
+  const { blocked, sending, problem, send } = useSend(() => undefined);
+  const button = (label: string, request: () => Promise<Report>) => (
+    <button
+      type="button"
+      className="act"
+      disabled={blocked}
+      onClick={() => {
+        setReport(null);
+        send(() => request().then(setReport));
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="card">
+      <p className="lab">Put files in the folder shown, then press the matching button.</p>
+      <p>
+        {button('Scan documents folder', async () => ({ documents: await scanInbox() }))} <span className="lab">data/filings/inbox</span>
+      </p>
+      <p>
+        {button('Import filled sheet', async () => ({ sheets: await importSheets() }))} <span className="lab">data/filings/inbox</span>
+      </p>
+      <p>
+        {button('Import share prices', async () => ({ prices: await importPrices() }))} <span className="lab">data/prices/inbox</span>
+      </p>
+      {sending && <p role="status">Working&hellip;</p>}
+      {problem && <p role="alert">{problem}</p>}
+      {report && <ReportView report={report} />}
     </div>
   );
 }
 
-interface CompanyFormProps {
-  company?: Company;
-  onSaved: () => void;
-  onCancel: () => void;
-}
-
-function CompanyForm({ company, ...props }: CompanyFormProps) {
-  const [values, setValues] = useState(() => formValues(company));
-  const set = (change: Partial<CompanyValues>) => setValues((last) => ({ ...last, ...change }));
-  const removed = removedCodes(company, values);
-
-  return (
-    <Shell
-      title={company ? 'Change company' : 'Add company'}
-      saveLabel="Save company"
-      check={() => companyBody(values)}
-      save={(body) => (company ? updateCompany(company.id, body) : addCompany(body))}
-      {...props}
-    >
-      <div className="pair">
-        <label className="field">
-          <span className="lab">Company name</span>
-          <input
-            placeholder="Name as in its annual report"
-            maxLength={200}
-            autoComplete="off"
-            value={values.name}
-            onChange={(event) => set({ name: event.target.value })}
-          />
-        </label>
-        <Choice label="Kind of business" choices={INDUSTRIES} value={values.industry} onPick={(industry) => set({ industry })} />
-        <Choice label="Status" choices={STATUSES} value={values.status} onPick={(status) => set({ status })} />
-        <label className="field">
-          <span className="lab">Exchange symbol (optional)</span>
-          <input
-            maxLength={30}
-            autoComplete="off"
-            value={values.symbol}
-            onChange={(event) => set({ symbol: event.target.value })}
-          />
-        </label>
-      </div>
-      <IsinFields rows={values.isins} onChange={(isins) => set({ isins })} />
-      {removed.length > 0 && (
-        <div className="confirm" role="status">
-          <p>
-            Saving removes {removed.length === 1 ? 'the share code' : 'the share codes'} {removed.join(', ')} from this
-            company. Keep earlier codes if the company has had them: prices are found by every code.
+function ReportView({ report }: { report: Report }) {
+  if ('documents' in report) {
+    const { added, alreadyStored, refused } = report.documents;
+    return (
+      <div className="more" role="status">
+        <p>
+          Documents: {added} added, {alreadyStored} already stored, {refused.length} refused.
+        </p>
+        {refused.map((one) => (
+          <p key={one.file}>
+            {one.file}: {one.reason}
           </p>
-        </div>
-      )}
-      <label className="field">
-        <span className="lab">Note (optional)</span>
-        <textarea rows={2} maxLength={2000} value={values.note} onChange={(event) => set({ note: event.target.value })} />
-      </label>
-      <p className="lab">
-        A company cannot be deleted. If it leaves the market, change its status; its history is kept.
-      </p>
-    </Shell>
-  );
-}
-
-interface ChoiceProps<T extends string> {
-  label: string;
-  choices: Record<T, string>;
-  value: T;
-  onPick: (value: T) => void;
-}
-
-function Choice<T extends string>({ label, choices, value, onPick }: ChoiceProps<T>) {
-  return (
-    <label className="field">
-      <span className="lab">{label}</span>
-      <select value={value} onChange={(event) => onPick(event.target.value as T)}>
-        {Object.entries<string>(choices).map(([choice, name]) => (
-          <option key={choice} value={choice}>
-            {name}
-          </option>
         ))}
-      </select>
-    </label>
-  );
-}
-
-function IsinFields({ rows, onChange }: { rows: IsinRow[]; onChange: (rows: IsinRow[]) => void }) {
-  const set = (index: number, change: Partial<IsinRow>) =>
-    onChange(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
-  // A code that was never saved has nothing to lose, so it just goes.
-  const remove = (index: number) =>
-    rows[index].saved ? set(index, { removed: true }) : onChange(rows.filter((_, at) => at !== index));
-
+      </div>
+    );
+  }
+  if ('sheets' in report) {
+    const { added, unchanged, held, rejected } = report.sheets;
+    return (
+      <div className="more" role="status">
+        <p>
+          Statements: {added} accepted, {unchanged} unchanged, {held} held. {held > 0 && <a href="#/review">Review &rarr;</a>}
+        </p>
+        {rejected.map((one) => (
+          <p key={one.file}>
+            <b>{one.file} was rejected whole.</b> Nothing from it was saved. {one.problems.join('; ')}
+          </p>
+        ))}
+      </div>
+    );
+  }
   return (
-    <>
-      {rows.map((row, index) =>
-        row.removed ? (
-          <div key={index} className="isin">
-            <span>
-              <s>{row.isin}</s> will be removed
-            </span>
-            <button type="button" className="linklike" onClick={() => set(index, { removed: false })}>
-              Keep it
-            </button>
-          </div>
-        ) : (
-          <div key={index} className="isin">
-            <label className="field">
-              <span className="lab">Share code (ISIN, 12 characters)</span>
-              <input
-                placeholder="INE000000000"
-                maxLength={12}
-                autoComplete="off"
-                value={row.isin}
-                onChange={(event) => set(index, { isin: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="lab">Used from (optional)</span>
-              <input
-                type="date"
-                data-label="Used from"
-                value={row.fromDate}
-                onChange={(event) => set(index, { fromDate: event.target.value })}
-              />
-            </label>
-            <button type="button" className="linklike" onClick={() => remove(index)}>
-              Remove
-            </button>
-          </div>
-        ),
-      )}
-      <button type="button" className="linklike" onClick={() => onChange([...rows, newIsinRow()])}>
-        Add another share code
-      </button>
-    </>
+    <div className="more" role="status">
+      {report.prices.files.length === 0 && <p>No price file was found in the folder.</p>}
+      {report.prices.files.map((file) => (
+        <p key={file.fileName}>
+          {file.fileName}:{' '}
+          {file.rejected ?? (
+            <>
+              {file.stored} stored, {file.unchanged} unchanged, {file.held} held. {file.held > 0 && <a href="#/review">Review &rarr;</a>}
+            </>
+          )}
+        </p>
+      ))}
+    </div>
   );
 }
