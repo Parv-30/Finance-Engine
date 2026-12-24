@@ -641,6 +641,68 @@ class NavLoaderIT {
                 """);
     }
 
+    @Test
+    void aLoadResolvesARowHeldAsUnreadableOnceItsPriceIsStored() {
+        holdAsUnreadable("900001;16.;21-Dec-2026", "900002;.1701;21-Dec-2026");
+
+        load("aa", NavLayout.HISTORY, history("900001;16.;21-Dec-2026", "900002;.1701;21-Dec-2026"));
+
+        assertThat(navs()).containsExactly("900001 2026-12-21 16 aa 2", "900002 2026-12-21 0.1701 aa 3");
+        assertThat(resolutions()).containsExactly(
+                "900001 ACCEPTED 2026-12-22 20:00", "900002 ACCEPTED 2026-12-22 20:00");
+    }
+
+    @Test
+    void aRowHeldAsUnreadableStaysOpenWhileTheStoredPriceDiffers() {
+        load("aa", NavLayout.HISTORY, history("900001;17;21-Dec-2026"));
+        holdAsUnreadable("900001;16.;21-Dec-2026");
+
+        load("bb", NavLayout.HISTORY, history("900001;16.;21-Dec-2026"));
+
+        assertThat(navs()).containsExactly("900001 2026-12-21 17 aa 2");
+        // The new load holds the line a second time, as differing. A price is stored, so that row names no gap.
+        assertThat(rows("""
+                select concat_ws(' | ', reason, gap_scheme_code, coalesce(resolution, 'open'))
+                from marketdata.nav_held order by id
+                """)).containsExactly(
+                "NAV is not a decimal of zero or more | 900001 | open",
+                "differs from the stored NAV | open");
+    }
+
+    @Test
+    void aRowHeldForAnotherReasonOrAlreadyDecidedIsLeftAsItIs() {
+        holdAsUnreadable("900001;16.;21-Dec-2026");
+        jdbc.update("update marketdata.nav_held set resolution = 'REJECTED', resolved_at = '2026-12-01T00:00:00Z'");
+        holdAsUnreadable("900002;16.;21-Dec-2026");
+        jdbc.update("update marketdata.nav_held set reason = 'date does not parse' where resolution is null");
+
+        load("aa", NavLayout.HISTORY, history("900001;16.;21-Dec-2026", "900002;16.;21-Dec-2026"));
+
+        assertThat(resolutions()).containsExactly("900001 REJECTED 2026-12-01 00:00", "900002 open");
+    }
+
+    /** As a load by the earlier parser left them. */
+    private void holdAsUnreadable(String... rows) {
+        load("old", NavLayout.HISTORY, history("999999;1;20-Dec-2026"));
+        for (String line : history(rows).lines().skip(1).toList()) {
+            String[] fields = line.split(";");
+            jdbc.update("""
+                    insert into marketdata.nav_held
+                        (file_sha256, line_number, raw_line, reason, held_at, gap_scheme_code, gap_date)
+                    values ('old', 2, ?, 'NAV is not a decimal of zero or more', '2026-12-01T00:00:00Z', ?, ?)
+                    """, line, Integer.parseInt(fields[0]), LocalDate.of(2026, 12, 21));
+        }
+        jdbc.update("delete from marketdata.nav where scheme_code = 999999");
+    }
+
+    private List<String> resolutions() {
+        return rows("""
+                select gap_scheme_code || ' ' || coalesce(resolution || ' '
+                    || to_char(resolved_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI'), 'open')
+                from marketdata.nav_held order by gap_scheme_code, id
+                """);
+    }
+
     private NavLoad load(String sha256, NavLayout layout, String text) {
         NavLoad load = prepare(sha256, layout, text);
         apply(load);

@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -125,6 +126,17 @@ final class NavTables {
                     .ifPresent(line -> add.accept(key, line.nav()));
         });
         return values;
+    }
+
+    /** The open rows held for an unreadable NAV that say they leave one of the keys without a price. */
+    List<HeldEntry> openUnreadableNavs(Collection<NavKey> keys) {
+        List<HeldEntry> entries = new ArrayList<>();
+        queryByKey(HELD_ENTRIES + """
+                join unnest(?::integer[], ?::date[]) as wanted (gap_scheme_code, gap_date)
+                    using (gap_scheme_code, gap_date)
+                where held.resolution is null and held.reason = '%s'
+                """.formatted(HoldReason.BAD_NAV.text()), keys, row -> entries.add(toEntry(row, 0)));
+        return entries;
     }
 
     /** Keeps other writers of held rows out until the transaction ends. Readers are not blocked. */

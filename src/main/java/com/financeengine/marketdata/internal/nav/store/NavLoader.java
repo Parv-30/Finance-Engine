@@ -1,8 +1,10 @@
 package com.financeengine.marketdata.internal.nav.store;
 
 import com.financeengine.engine.api.PermanentStepException;
+import com.financeengine.marketdata.api.Resolution;
 import com.financeengine.marketdata.internal.nav.parse.HeldLine;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
+import com.financeengine.marketdata.internal.nav.parse.NavParser;
 import com.financeengine.marketdata.internal.nav.parse.NavRow;
 import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
 import java.math.BigDecimal;
@@ -96,9 +98,21 @@ public class NavLoader {
             tables.addNavs(sorting.inserts.values(), file.sha256());
             tables.addHeld(held, file.sha256(), now);
             tables.addConflicts(conflicting, file.sha256(), now);
+            resolveStoredSinceHeld(keys, now);
         };
         return new NavLoad(counts, dates.stream().findFirst(),
                 dates.reversed().stream().findFirst(), writes);
+    }
+
+    // ACCEPTED with its time is the record: the owner cannot accept a row held for an unreadable NAV.
+    private void resolveStoredSinceHeld(Set<NavKey> keys, Instant now) {
+        List<HeldEntry> open = tables.openUnreadableNavs(keys);
+        Set<NavKey> heldKeys = open.stream()
+                .flatMap(entry -> NavParser.row(entry.layout(), entry.lineNumber(), entry.rawLine()).stream())
+                .map(NavKey::of)
+                .collect(Collectors.toSet());
+        StoredSinceHeld.ids(open, tables.storedNavs(heldKeys))
+                .forEach(id -> tables.resolve(id, Resolution.ACCEPTED, now));
     }
 
     // Only what is stored is narrowed: the checks are of the whole file.
