@@ -78,10 +78,12 @@ login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 ### `GET /api/v1/workflows`
 
-Each workflow name once, with its latest version. There are four:
-`marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload` and
-`filings.collect-site`. Start the last with
+Each workflow name once, with its latest version. There are five:
+`marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload`,
+`filings.collect-site` and `filings.read-pdf`. Start `filings.collect-site` with
 [site collection](#filing-requests), not by name: it needs a company.
+`filings.read-pdf` (PDF reading, in progress) needs a read that no request creates
+yet, so starting it by name does nothing useful.
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
@@ -305,17 +307,20 @@ A job is a chain of short runs. Only one job can be unfinished at a time.
 {"kind": "RELOAD"}
 ```
 
-`kind` is `RELOAD` or `BACKFILL`. Answer: 202 with `{"jobId": "..."}`.
+`kind` is `RELOAD` or `BACKFILL`. A backfill may also have `"scope":
+"DIRECT_GROWTH"`. Answer: 202 with `{"jobId": "..."}`.
 
 - `RELOAD` loads every stored file again, oldest first, without moving coverage.
 - `BACKFILL` downloads past history back to the start date of the earliest SIP, in
   ranges of at most 31 days, at least 2 minutes apart, stores only the funds held,
   and then starts a reload. The request cannot choose the date.
+- With scope `DIRECT_GROWTH` it goes back five years and 14 days instead, needs no
+  SIP, and also stores every Direct Growth fund (see [Top funds](../README.md#top-funds)).
 
 | Status | When |
 |---|---|
-| 400 | Unreadable body or no `kind` |
-| 409 | A job is unfinished; or, for a backfill, there is no SIP, backfill is switched off, or no NAV history has been collected yet |
+| 400 | Unreadable body, no `kind`, or scope `DIRECT_GROWTH` on a reload |
+| 409 | A job is unfinished; or, for a backfill, there is no SIP (held funds), backfill is switched off, or no NAV history has been collected yet |
 
 ### `GET /api/v1/marketdata/nav-jobs`
 
@@ -608,10 +613,12 @@ is left out. A file that cannot be read gets 400.
 
 `GET /api/v1/companies/{id}/statements` and `GET /api/v1/statements/held` return
 statements with `id`, `companyId`, `periodEnd`, `months`, `basis`, `revision`,
-`audited`, `currency`, `unitScale`, `documentId`, `origin` (`SHEET` or `XBRL`),
-`publishedOn`, `recordedAt`, `status` (`ACCEPTED`, `HELD` or `REJECTED`),
+`audited`, `currency`, `unitScale`, `documentId`, `origin` (`SHEET`, `XBRL` or
+`PDF`), `publishedOn`, `recordedAt`, `status` (`ACCEPTED`, `HELD` or `REJECTED`),
 `holdReasons`, `decisionNote` and `figures` (`item`, `value`, `page`, `tag`,
-`context`). `page` comes from a sheet; `tag` and `context` come from XBRL.
+`context`). `page` comes from a sheet or a PDF reading; `tag` and `context` come
+from XBRL. `PDF` statements belong to the report reader, which is in progress: no
+request starts a PDF read yet.
 
 `POST /api/v1/statements/{id}/accept` needs `{"note": "..."}`; `reject` may have one.
 Both answer with the statement, and only a held one can be decided (409).
@@ -621,15 +628,27 @@ Both answer with the statement, and only a held one can be decided (409).
 Scores use accepted statements and stored prices. For a past `asOf`, statements are
 those known on that date; prices and corporate actions are as recorded now.
 
-`GET /api/v1/companies/{id}/score?asOf=2026-12-24` returns `industry`, `basis`,
-`periodEnd`, `statementIds`, `price`, `metrics`, `components`, `overall` (null unless
-all four components are known), `knownMetrics`, `totalMetrics`, `warnings`,
-`staleFigures`, `stalePrice` and `capitalNotIncluded` (a lender's risk score was
-worked out without capital adequacy). 404 if there is no such company.
+`GET /api/v1/companies/{id}/score?asOf=2026-12-24` (`asOf` is required) returns
+`industry`, `basis`, `periodEnd`, `statementIds`, `price` (`date`, `close`),
+`metrics` (`metric`, `value`, `score`), `components`, `overall` (null unless all
+four components are known), `knownMetrics`, `totalMetrics`, `warnings`,
+`staleFigures`, `stalePrice`, `capitalNotIncluded` (a lender's risk score was worked
+out without capital adequacy), `badLoansCompanyAlone` (a bank's net bad-loan ratio
+came from its standalone statement) and `badLoansStatementId`. Decimals are strings
+and null means unknown. 404 if there is no such company.
 
-`POST /api/v1/research/screen` returns companies as `passed`, `failed` and
-`notJudged`, each with reasons and its score. `POST /api/v1/research/shortlists` saves
-that result (201).
+`components` are `QUALITY`, `GROWTH`, `RISK` and `VALUATION`. `warnings` are `LOSS`,
+`EQUITY_NOT_POSITIVE`, `REVENUE_DOWN`, `HIGH_NPA`, `STATEMENT_HELD`,
+`POSSIBLE_MISSING_ACTION`, `STALE`, `HIGH_DEBT`, `LOW_INTEREST_COVER` and
+`PROFIT_WITHOUT_CASH`.
+
+`POST /api/v1/research/screen` stores nothing. It returns `asOf`,
+`scorecardVersion`, `rules`, and the listed companies as `passed`, `failed` and
+`notJudged`, each with `companyId`, `companyName`, `reasons` and `score`. A reason
+has a `kind` (`INDUSTRY`, `MINIMUM_SCORE`, `EXCLUDED_WARNING`, `STALE_DATA`,
+`INSURER`, `SCORE_UNKNOWN` or `WARNING_UNKNOWN`) and, where it applies, a
+`component` or `warning`. `POST /api/v1/research/shortlists` screens again and saves
+the result (201).
 
 The body of a new rule set (`POST /api/v1/research/rule-sets`):
 
@@ -639,8 +658,9 @@ The body of a new rule set (`POST /api/v1/research/rule-sets`):
            "excludedWarnings": ["LOSS"], "excludeStale": true}}
 ```
 
-All four fields of `rules` are required. `screen` takes `asOf` and `rules`; saving a
-shortlist takes `name`, `asOf` and `rules`. `GET /api/v1/research/shortlists` lists
+All four fields of `rules` are required; an empty `industries` list means all.
+`screen` takes `asOf` and `rules`; saving a shortlist takes `name`, `asOf` and
+`rules`. A name has 1 to 200 characters. `GET /api/v1/research/shortlists` lists
 saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 20.
 
 ## Fund rankings

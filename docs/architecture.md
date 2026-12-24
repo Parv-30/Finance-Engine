@@ -1,7 +1,8 @@
 # Architecture
 
-This describes the code as it stands at the end of phase 2. Anything marked
-"planned" is not built.
+This describes the code on `main` at the end of phase 3. Anything marked "planned"
+is not built. Parts of phase 4 (the AI filing reader) are on `main` and are marked
+"in progress": they are not reachable from the site or from a request of their own.
 
 ## Overview
 
@@ -17,33 +18,44 @@ flowchart LR
   subgraph app["Spring Boot application"]
     web["web: trace ID, security, controllers, static files"]
     engine["engine: scheduler, workers, lease recovery, event relay"]
-    md["marketdata: NAV workflows, parsing, storage, jobs"]
+    md["marketdata: NAVs, share prices, corporate actions, jobs"]
     pf["portfolio: SIPs, transactions, allotment, figures"]
+    fl["filings: companies, sites, documents, statements"]
+    rs["research: fund rankings, company scores, shortlists"]
     web --> engine
     web --> md
     web --> pf
+    web --> fl
+    web --> rs
     engine -->|"step handlers, events"| md
     engine -->|"events"| pf
+    engine -->|"step handlers"| fl
     pf -->|"NavHistory"| md
+    rs -->|"prices, fund catalogue"| md
+    rs -->|"companies, statements"| fl
   end
   engine --> db[("PostgreSQL: finance_engine")]
   md --> db
   pf --> db
+  fl --> db
+  rs --> db
   md -->|"HTTPS"| amfi["AMFI NAV files"]
-  md --> files[("data/nav: raw files, gzip")]
+  fl -->|"HTTPS, off by default"| sites["Company websites the owner permitted"]
+  md --> files[("data/nav, data/prices/inbox")]
+  fl --> docs[("data/filings and its inbox")]
 ```
 
 ## Modules
 
-| Module | Holds today | Planned | Schema |
-|---|---|---|---|
-| engine | Workflows, job queue, run history, outbox, event relay, scheduler | | `engine` |
-| marketdata | Mutual fund NAVs, held rows, reload and backfill jobs | Share prices | `marketdata` |
-| portfolio | SIPs, transactions, allotment, value and XIRR | | `portfolio` |
-| web | REST controllers; the application serves the built site | | none |
-| filings | nothing | Documents and extracted figures | `filings` |
-| research | nothing | Scores and shortlists | `research` |
-| ai | nothing | Model calls, rate limit, repair proposals | `ai` |
+| Module | Holds | Schema |
+|---|---|---|
+| engine | Workflows, job queue, run history, outbox, event relay, scheduler | `engine` |
+| marketdata | Mutual fund NAVs, share prices, corporate actions, held rows, reload and backfill jobs | `marketdata` |
+| portfolio | SIPs, transactions, allotment, value and XIRR | `portfolio` |
+| filings | Companies, site register, downloader, documents, statements, XBRL reader; PDF reader (in progress) | `filings` |
+| research | Fund rankings, company scores, rule sets, saved shortlists | `research` |
+| ai | Language model client (in progress; nothing calls it) | `ai` |
+| web | REST controllers; the application serves the built site | none |
 
 Each module has an `api` package, the only part other modules may use, and an
 `internal` package. `web` has only `internal`. A module hands the engine
@@ -53,7 +65,8 @@ depending on the module ([ADR 0005](adr/0005-modules-register-with-engine.md)).
 ### Allowed dependencies
 
 `A --> B` means code in A may use B's `api` package. These are the rules the tests
-enforce; today only `web`, `marketdata` and `portfolio` use another module.
+enforce. Two allowed arrows are not used yet: `filings` to `ai` and `research` to
+`engine`.
 
 ```mermaid
 flowchart LR
@@ -178,7 +191,8 @@ sequenceDiagram
 
 ### Daily scheduling
 
-There is no time of day ([ADR 0015](adr/0015-daily-run-when-first-online.md)).
+There is no time of day ([ADR 0015](adr/0015-daily-run-when-first-online.md)). Only
+the NAV collection has a schedule.
 
 ```mermaid
 flowchart TD
@@ -226,7 +240,7 @@ sequenceDiagram
 
 The portfolio consumers ignore the payload. Each one creates the SIP purchases that
 have fallen due and allots from what is stored, so a repeated or missed event is made
-up by the next.
+up by the next. `filings` and `research` publish no events.
 
 ## NAV collection
 
@@ -310,7 +324,7 @@ A job is a chain of runs: each run does one file or one range, and writes
 ```mermaid
 flowchart TD
   start["Owner starts a backfill"] --> fetch["fetch-range: at most 31 days before what the files cover"]
-  fetch --> load["load-range: store followed funds only"]
+  fetch --> load["load-range: store the job's funds only"]
   load --> more{"Target date reached?"}
   more -->|No| event["nav-job-advanced"] --> fetch
   more -->|Yes| reload["Reload job: one stored file per run, oldest first"]
@@ -321,15 +335,19 @@ flowchart TD
 - `marketdata.nav-backfill` has the steps `fetch-range` and `load-range`, with the
   same retry settings as the daily fetch and load; `marketdata.nav-reload` has
   `reload-file`
-- The target is the start date of the earliest SIP
+- A backfill has one of two scopes. `HELD` goes back to the start date of the
+  earliest SIP and stores followed funds
   ([ADR 0019](adr/0019-past-navs-for-followed-funds-only.md),
-  [ADR 0021](adr/0021-past-navs-downloaded-at-the-owners-risk.md)). A backfill needs
-  a range of history already loaded by the daily run
+  [ADR 0021](adr/0021-past-navs-downloaded-at-the-owners-risk.md)).
+  `DIRECT_GROWTH` also stores every Direct Growth fund, for the fund rankings, going
+  back five years and 14 days
+  ([ADR 0022](adr/0022-past-navs-for-all-direct-growth-funds.md)). A backfill needs a
+  range of history already loaded by the daily run
 - At least `backfill-gap` (2 minutes) passes between requests; the time is recorded
   before each one, so a restart still waits. Below 2 minutes the application does not
   start unless the history address is on this computer
-- The raw file is kept whole and marked, so that a reload of it also stores followed
-  funds only
+- The raw file is kept whole and marked, so that a reload of it stores the same
+  funds
 - With backfill switched off, a running backfill's next run fails; the job stays
   unfinished until cancelled
 - A failed run stops the chain until that run is retried
@@ -364,20 +382,189 @@ flowchart LR
   Excel XIRR answers for made-up cash flows. They have not been checked against a
   real account statement
 
+## Fund rankings
+
+`research` compares open-ended Direct Growth funds within their category, using
+`marketdata`'s fund catalogue and stored NAVs. The score, the exclusions and the
+limits of the method are described in the [README](../README.md#top-funds). A result
+is worked out on request and kept in memory until the loaded date range changes;
+nothing is stored.
+
+## Companies and documents
+
+`filings` owns the company. `marketdata` knows only ISINs, so `research` and `web`
+pass all of a company's ISINs when asking for prices. A database trigger refuses to
+delete a company.
+
+```mermaid
+flowchart LR
+  site["Permitted company site"] -->|"filings.collect-site"| docs["Documents, named by SHA-256"]
+  inbox["data/filings/inbox"] -->|"inbox scan"| docs
+  docs -->|"read-xbrl request"| xbrl["XBRL reader"]
+  sheet["Typed CSV sheet in the inbox"] -->|"sheets import"| checks
+  xbrl --> checks{"Checks"}
+  checks -->|"pass"| ok["ACCEPTED"]
+  checks -->|"any failure"| held["HELD"]
+  held -->|"accept with a note"| ok
+  held -->|"reject"| no["REJECTED"]
+  docs -.->|"filings.read-pdf, in progress"| pdf["PDF reader"]
+  pdf -.->|"always"| held
+```
+
+### Collecting from a company site
+
+Workflow `filings.collect-site`, version 1, started by the owner for one company. It
+is not scheduled. Scraping is off unless `finance.filings.scrape-enabled` is `true`.
+
+| Step | Does |
+|---|---|
+| `list` | Checks the site entry and `robots.txt`, reads the listing page and records links ending `.pdf`, `.xml`, `.xbrl` or `.zip` as `LISTED` documents |
+| `download` | Fetches listed documents within the run's request limit; the rest wait for the next run |
+
+Each step has 3 attempts and a 40 minute timeout. A failure reported by the
+downloader is not retried. Every request passes through one class (`Fetcher`):
+
+- The entry's verdict must be `ALLOWED`, or `UNCLEAR` with the risk accepted, and
+  its state `ACTIVE`
+- `GET` over HTTPS only, to the listing host and the entry's document hosts, also
+  after a redirect. Hosts that resolve to this computer or a private network are
+  refused
+- `nseindia.com`, `bseindia.com` and their subdomains are refused in code, whatever
+  an entry says
+- `robots.txt` is obeyed; a 404 means no rules, and any other failure to read it
+  means no request to that host
+- One request at a time, at least 10 seconds apart (or the site's `Crawl-delay` up
+  to 60 seconds), at most 6 per run including `robots.txt` and redirects
+- The name sent is `finance-engine/<version> (automated; personal research)`
+- A refusal (401, 403, 429, 503, or a web page where a document was expected) sets
+  the entry to `BLOCKED` until the owner reactivates it
+- A body is written to disk as it arrives and capped at 80 MB
+
+Links that a page builds with JavaScript are not seen.
+
+### Statements
+
+A statement is one company, period end, basis (`STANDALONE` or `CONSOLIDATED`) and
+revision, for 12 months. Every figure has its document and either a page (sheet or
+PDF) or a tag and context (XBRL). An item with no row is unknown; a zero is a row.
+
+A statement is **held** when any of these fails, with a tolerance of 2 units of the
+reported scale:
+
+- every item required for the company's industry is present
+- total assets = equity + minority interest + total liabilities (a bank's may
+  include the minority interest in the liabilities)
+- revenue + other income - total expenses + exceptional items = profit before tax
+- profit before tax - tax + other after tax = profit after tax
+- no money item is more than 50 times, or less than a fiftieth of, the last accepted
+  earlier year
+- for XBRL, the file's ISIN, or its symbol when it names no ISIN, belongs to the
+  company
+
+A different set of values is stored as the next revision; the same statement again
+adds nothing. Database triggers refuse to change or delete a recorded statement or
+its figures: the one change allowed is the owner's decision on a held one. Readers
+asking "as of" a date see the latest accepted revision whose publication date (or,
+without one, the day it was recorded) is not later.
+
+The **XBRL reader** takes the annual periods of a result file of at most 32 MB,
+mapping tags from a resource file. It reads general companies, banks and NBFCs;
+insurers are not mapped. A value it cannot take without guessing is left out or
+holds the statement. It works out the share count as paid-up capital divided by face
+value.
+
+## Share prices and corporate actions
+
+Prices are imported from `.csv` files the owner puts in `data/prices/inbox/`
+(header `isin,trade_date,close,source`); nothing is downloaded, and exchange price
+file layouts are not read. A stored close is never overwritten by an import: a
+different value is held, and only the owner's accept replaces it, keeping the old
+one in `price_change`.
+
+Original closes are stored and adjusted ones are worked out on read:
+
+| Action | Effect on prices before the ex date |
+|---|---|
+| `SPLIT`, `BONUS` | Multiplied by the factor from the recorded ratio |
+| `RIGHTS`, `MERGER`, `DEMERGER` | Multiplied by the owner's factor; without one, nothing earlier is shown adjusted |
+| `DIVIDEND` | Recorded, not adjusted |
+
+A move of more than 40 percent between two stored days with no action recorded is
+flagged. Actions are entered by hand and cancelled, never deleted.
+
+## Scores and shortlists
+
+Scores are calculated by code on each request, from accepted statements and stored
+closes. The scorecard is `research/scorecard-1.properties`, version 1.
+
+```mermaid
+flowchart LR
+  st["filings: accepted annual statements"] --> score["Scorecard"]
+  pr["marketdata: latest close and adjustment factors"] --> score
+  score --> one["Company score"]
+  score --> screen["Screen: passed, failed, not judged"]
+  screen -->|"save"| snap[("research.shortlist, never changed")]
+```
+
+| Component (weight) | General | Banks and NBFCs |
+|---|---|---|
+| Quality (30) | ROE, ROCE | ROA, ROE |
+| Growth (20) | 3-year revenue and profit growth | 3-year advances and profit growth |
+| Risk (25) | Debt to equity, interest cover | Net NPA, capital adequacy |
+| Valuation (25) | P/E, P/B | P/E, P/B |
+
+- Consolidated statements are used if the company has any accepted one, else
+  standalone, never both. The exception: a bank whose consolidated statement has no
+  net NPA ratio takes it from the standalone statement of the same period end
+- A component is unknown if any of its metrics is unknown, except that an unknown
+  capital adequacy is left out and the answer says so. The overall score needs all
+  four components
+- Insurers are not scored
+- Figures are stale after 18 months and a price after 10 days
+- A screen covers companies with status `LISTED`. A rule that certainly fails puts a
+  company in "failed"; otherwise anything unknown that is needed puts it in "not
+  judged"
+- A saved shortlist stores the rules, the scorecard version and each company's
+  result. Database triggers refuse to change it
+
+For a past date, the statements are those known on that date. Prices, corporate
+actions, held statements, company names and status are as recorded now.
+
+A score orders companies by fixed rules. It has not been tested as a predictor and
+is not advice.
+
+## Phase 4, in progress
+
+- **PDF reading.** Code finds the statement pages of a stored PDF, reads labelled
+  rows and checks them. Workflow `filings.read-pdf` (steps `read` and `check`, one
+  unfinished read at a time) stores the lines read in `filings.doc_read` and
+  `filings.read_line`. A reading of a period that already has an accepted sheet or
+  XBRL statement is only compared with it; otherwise it becomes a held statement.
+  Nothing is accepted automatically. No request starts a read, so the running
+  application does not do this yet. Accuracy has not been measured.
+- **Language model client.** `ai.api.LanguageModel` sends a request to the NVIDIA
+  API when `finance.ai.enabled` is `true` (off by default). It limits size and calls
+  per minute and day, records each call in `ai.model_call` without the text sent,
+  and returns the stored reply for an identical request. No other module calls it,
+  and it has not been tried against the real service.
+
 ## Website
 
 React with TypeScript and the uPlot chart library, built by Vite from `web-ui/`
 into `src/main/resources/static/`. No Node.js process runs with the application.
 
-| Page | Data |
+| Page | Shows |
 |---|---|
-| Overview | `portfolio/summary`, `portfolio/history`, SIPs, transactions |
-| Funds | `marketdata/schemes`, `marketdata/navs` |
+| Overview | Portfolio summary and history |
+| Funds | Fund search and NAV graph |
+| Top funds | Fund rankings |
 | Investments | SIPs and transactions, with forms |
-| Review | `marketdata/navs/held`, accept and reject |
+| Companies, and one company | The list with scores; file imports; score, measures, statements with sources, share price, documents and site collection, corporate actions, details |
+| Shortlist | Screening rules, result, save, saved shortlists |
+| Review | Held NAVs, held statements and held share prices |
 
-The site formats figures and does not calculate them. It has no page for runs, jobs
-or dead deliveries.
+The site formats figures and does not calculate scores or portfolio figures. It has
+no page for runs, jobs, dead deliveries or PDF reads.
 
 ## Tables
 
@@ -391,6 +578,16 @@ erDiagram
   nav_file ||--o{ nav_held : "source of"
   nav_held ||--o{ nav_change : "accepted as"
   sip ||--o{ txn : creates
+  price_held ||--o{ price_change : "accepted as"
+  company ||--|{ company_isin : has
+  company ||--o| site : has
+  company ||--o{ document : has
+  company ||--o{ statement : has
+  document ||--o{ statement : "source of"
+  statement ||--o{ figure : has
+  document ||--o{ doc_read : "read in"
+  doc_read ||--o{ read_line : has
+  shortlist ||--o{ shortlist_entry : has
 ```
 
 | Table | Contents |
@@ -401,23 +598,37 @@ erDiagram
 | `engine.outbox` | Events |
 | `engine.event_delivery` | One row per event and consumer |
 | `marketdata.nav_file` | Each loaded file: hash, address, path, size, time |
-| `marketdata.nav_scheme` | Scheme code, ISINs, name, plan, option |
+| `marketdata.nav_scheme` | Scheme code, ISINs, name, plan, option, category |
 | `marketdata.nav` | NAV by scheme and date, with source file and line |
 | `marketdata.nav_held` | Held rows and the decision on each |
 | `marketdata.nav_change` | Prices the owner set, with the old value |
 | `marketdata.nav_coverage` | The dates history and stored files cover |
 | `marketdata.followed_scheme` | Funds in the portfolio and how far back each is complete |
-| `marketdata.nav_job` | Reload and backfill jobs |
+| `marketdata.nav_job` | Reload and backfill jobs, with their scope |
+| `marketdata.price` | Share closes by ISIN and date |
+| `marketdata.price_held`, `marketdata.price_change` | Held price lines; prices the owner set |
+| `marketdata.corporate_action` | Splits, bonuses and other actions |
 | `portfolio.sip` | SIPs |
 | `portfolio.txn` | Purchases and sales, with units and their source |
+| `filings.company`, `filings.company_isin` | Companies and their ISINs |
+| `filings.site` | Site register |
+| `filings.document` | Listed and stored documents |
+| `filings.statement`, `filings.figure` | Statement revisions and their figures |
+| `filings.doc_read`, `filings.read_line` | PDF reads (in progress) |
+| `research.rule_set` | Saved screening rules |
+| `research.shortlist`, `research.shortlist_entry` | Saved shortlists |
+| `ai.model_call` | Model calls (in progress) |
 
-NAVs, amounts and units are `numeric` in the database and `BigDecimal` in Java.
+NAVs, prices, amounts, units and statement figures are `numeric` in the database and
+`BigDecimal` in Java. `research.shortlist_entry` refers to a company by ID without a
+foreign key, because the schemas are kept apart.
 
 ## Database
 
 At startup Flyway runs once for each of the six schemas, with scripts from
 `db/migration/<module>/` and a separate history table. `engine` has two scripts,
-`marketdata` five and `portfolio` one. Data access uses Spring JDBC, not JPA
+`marketdata` seven, `filings` four, `portfolio`, `research` and `ai` one each. Data
+access uses Spring JDBC, not JPA
 ([ADR 0006](adr/0006-jdbc-and-flyway-per-module.md)).
 
 Pool size 5; connection wait and connect timeout 5 s; socket timeout 30 s;
@@ -425,7 +636,7 @@ Pool size 5; connection wait and connect timeout 5 s; socket timeout 30 s;
 `idle_in_transaction_session_timeout` 30 s. These also apply to migrations.
 
 `scripts/backup.ps1` writes an unencrypted `pg_dump` of the database to
-`data/backup/`.
+`data/backup/`. It does not copy the files under `data/`.
 
 ### Test database protection
 
@@ -449,8 +660,10 @@ the result after a restart. The site has its own tests (`npm test` in `web-ui/`)
 
 See the [API reference](api.md). The login is a single in-memory user with a BCrypt
 hash. Only the health endpoints are open. The content security policy is
-`default-src 'self'`. Portfolio values are kept out of paths, events and logs, and
-nothing is sent to an AI model (there are no AI calls).
+`default-src 'self'`. Portfolio values are kept out of paths, events and logs.
+Downloaded and imported files are treated as untrusted: they are stored under their
+hash, served as attachments, and XML is parsed without external entities. No
+module sends anything to a language model.
 
 ## Settings
 
@@ -483,12 +696,32 @@ startup.
 | `finance.marketdata.nav.max-held-percent` | `5` |
 | `finance.marketdata.nav.overlap-days` | `7` |
 | `finance.marketdata.nav.max-range-days` | `31` (at most 31, more than overlap plus 1) |
+| `finance.marketdata.price.inbox-dir` | `data/prices/inbox` |
+| `finance.marketdata.price.jump-percent` | `40` |
+| `finance.marketdata.price.zone` | `Asia/Kolkata` |
 | `finance.portfolio.stamp-duty-percent` | `0.005` (unconfirmed) |
 | `finance.portfolio.stamp-duty-from` | `2020-07-01` (unconfirmed) |
 | `finance.portfolio.unit-decimals` | `3` (unconfirmed) |
 | `finance.portfolio.allotment-max-days` | `10` |
 | `finance.portfolio.zone` | `Asia/Kolkata` |
 | `finance.portfolio.earliest-date` | `1995-01-01` |
+| `finance.filings.scrape-enabled` | `false` |
+| `finance.filings.request-gap` | `10s` (not under 5s) |
+| `finance.filings.max-requests-per-run` | `6` (1 to 6) |
+| `finance.filings.max-bytes` | `80MB` (at most 80MB) |
+| `finance.filings.user-agent-contact` | empty |
+| `finance.filings.data-dir` | `data/filings` |
+| `finance.research.stale-months` | `18` |
+| `finance.research.stale-price-days` | `10` |
+| `finance.ai.enabled` | `false` |
+| `finance.ai.model` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `finance.ai.api-key` | `NVIDIA_API_KEY` |
+| `finance.ai.base-url` | `https://integrate.api.nvidia.com/v1` |
+| `finance.ai.requests-per-minute` | `10` |
+| `finance.ai.max-calls-per-day` | `100` |
+| `finance.ai.max-input-chars` | `60000` |
+| `finance.ai.max-output-tokens` | `4000` |
+| `finance.ai.timeout` | `120s` |
 
 ## Logging and shutdown
 
@@ -502,13 +735,19 @@ startup.
 
 ## Known limitations
 
-- No real backfill has been run, and computed units have not been compared with a
-  statement
+- Computed units have not been compared with a statement
 - A SIP cannot be deleted, and its fund, day and start date cannot be changed
-- The history download's maximum range is not confirmed, and neither catch-up nor
-  backfill has been tried at the full 31 days against the publisher
+- The history download's maximum range is not confirmed
 - There is no check for implausible day-to-day changes in a NAV
 - Dividend payouts, fund switches, tax and statement import are not handled
+- Share prices and corporate actions are only as complete as what the owner imports
+  and records
+- Insurers are not read from XBRL or scored; only annual statements are handled
+- A wrongly accepted statement cannot be withdrawn; only a later revision replaces
+  it
+- The share count from XBRL is approximate and sometimes unknown
+- There is no request to add a single document address by hand, and no download of
+  an empty figure sheet
 - More than a few workers can run short of database connections (pool size 5);
   keep the default count of 2
 - A download killed part way can leave a `download-*.part` file in the cache folder
