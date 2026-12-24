@@ -519,7 +519,7 @@ in the RFC.
 ### 3.7 Prices and actions. Status: Done; simple price layout only, no web requests yet
 ### 3.8 Scoring. Status: Done
 ### 3.9 Screen and shortlists. Status: Rules and shortlists done; real figures and prices not connected
-### 3.10 API. Status: Company requests done; the rest follows 3.4 to 3.7
+### 3.10 API. Status: Company and price requests done; filings and research requests follow
 ### 3.11 Page design with owner. Status: Done
 ### 3.12 Pages. Status: Companies page done; other pages follow the data tasks
 ### 3.13 Load and accept (owner). Status: Not started
