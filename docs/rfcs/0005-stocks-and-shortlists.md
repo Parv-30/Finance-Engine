@@ -508,3 +508,5 @@ Amendment 2026-12-24 (bank safety): result files do not give a bank's total capi
 adequacy. When it is unknown, a lender's Safety score is worked out from the bad-loan
 ratios alone, and the site says that capital strength is not included. If no bad-loan
 ratio is known either, Safety stays unknown.
+
+Amendment 2026-12-24 (lender warning): "profit without cash" applies to general companies only.
