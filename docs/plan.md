@@ -542,7 +542,7 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 ### 4.12 Model client. Status: Done; not yet tried against the real service
 ### 4.13 Risk notes. Status: Done; not yet tried against the real service
 ### 4.14 Explanations. Status: Done; not yet tried against the real service
-### 4.15 Analysis API and pages. Status: Not started
+### 4.15 Analysis API and pages. Status: Done; not tried in a browser or with the real service
 ### 4.16 OCR trial (no code). Status: Not started
 ### 4.17 OCR reading. Status: Not started
 ### 4.18 Measure OCR (owner). Status: Not started
