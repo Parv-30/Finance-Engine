@@ -1,6 +1,8 @@
 # Report layouts (task 4.1)
 
-Checked 2026-12-24 with the reader at version `2-3acfd73ccf08`.
+Checked 2026-12-24. The Reliance and results filing sections below were written with the reader
+at version `2-3acfd73ccf08`; the ICICI Bank annual report and the Reliance re-check used
+`5-ed355483222e`.
 
 ## What was looked at first
 Reliance Industries, annual report 2025-26, two files saved by the owner:
@@ -66,15 +68,13 @@ XBRL gives shares outstanding only as capital divided by face value. It is not a
 figure either.
 
 ## What the reader cannot do, or may not
-1. **A statement that starts on the other side of the spread is refused.** These pages
-   pass the company check only through the footer naming the company, which is on one side
-   of the spread. With the facing page's footer put in its place, pages 13 and 15 of both
-   files fail the check, and the reader would then read nothing ("not shown to be a
-   statement of the company"). Page finding would still find them, and giving pages by
-   hand would not help. It works here because both statements start on the named side.
-   Worth fixing before judging coverage, for example by also accepting the company footer
-   of the other page of the statement. Any such change is a security-relevant change to
-   the company check.
+1. **A statement that starts on the unnamed side of a spread** was refused at version 2. It is
+   now accepted when the facing page's footer names the company with the next page number.
+   Re-checked at version 5: both Reliance files give the same 16 (standalone) and 19
+   (consolidated) items with no problem, and all 70 figures still equal XBRL. With the two
+   footers of each spread swapped in memory, so that pages 13 and 15 start on the unnamed
+   side, both files are still read, with the same items and no problem. No real file that
+   starts on that side has been tried.
 2. **Only balance sheet items are marked as inside a section sum.** No profit and loss
    item is. For automatic acceptance (4.5), condition 4 therefore rests on the statement
    sums or on a second document for those items.
@@ -150,14 +150,98 @@ include it and it has no minority interest of its own. So the stored equity of t
 holds other owners' share, against the rule of the XBRL mapping. This needs a fix or a
 check before consolidated bank equity is used in ratios.
 
+## ICICI Bank annual report 2025-26
+The owner's file: 349 pages, 20,270,758 bytes, text on the statement pages. Company "ICICI Bank
+Limited", bank layout, figures in thousands.
+
+**The app reads nothing from it: no page is found, and with the pages given no figure comes
+out. So no wrong figure reaches the owner today. Behind those refusals the reader picks three
+wrong items (six figures).**
+
+| Statement | Standalone page | Consolidated page |
+|---|---|---|
+| Balance sheet | 145 | 271 |
+| Profit and loss | 146 | 272 |
+| Cash flow (not read by the app) | 147, 148 | 273, 274 |
+
+Page numbers are the file's. Each balance sheet and profit and loss is a single page.
+
+### What the app does
+| Step | Result |
+|---|---|
+| Open, default limits | accepted |
+| Page finding, both bases | no page |
+| Read, pages 145 and 146, or 271 and 272, given | nothing: "no one unit is named for every statement" |
+| Company check on each of the four pages | fails (not reached by the run above) |
+
+| Cause | Detail |
+|---|---|
+| Unit | The caption is "` in ‘000s" with a curly opening quote. The list has only the straight one, and the line is not reported as an unknown unit either |
+| Unrecognised lines over the figures | "Standalone (or Consolidated) financial statements of ICICI Bank Limited"; "at March 31, 2026" (only "as at" is a period); "At At"; "Year ended Year ended"; "Schedule"; on the profit and loss pages also a navigation bar, "Integrated Report Statutory Reports Financial Statements" |
+| Company check | The same lines, so the title that does name the company is not taken as one. The footer is "146 \| Annual Report 2025-26" and names no company |
+
+Which of these lines must be accepted before pages are found was not tested one at a time.
+
+### If the unit and company checks had passed
+The column reading and label matching were run directly on the four pages, with the unit set to
+thousands. The app does **not** do this. The column reading and the file order reading gave the
+same figures, both found the right two year columns, and neither raised a section sum problem.
+Compared with XBRL (in crore, to two decimals); cash, which XBRL lacks for this bank, with the
+page.
+
+| Basis | Items read | Right, both years | Wrong |
+|---|---|---|---|
+| Standalone | 9 | 8 | total expenses |
+| Consolidated | 9 | 7 | total expenses, total liabilities |
+
+Right: revenue, interest earned, interest expended, other income, total assets, advances, cash
+with the central bank, and standalone total liabilities. One previous year figure differs by
+rounding only (consolidated revenue, 186331.46 printed, 186331.47 in XBRL).
+
+### Wrong figures
+| Basis | Item | Read, 2025-26 / 2024-25 | XBRL | What was picked |
+|---|---|---|---|---|
+| Standalone | Total expenses | 152537.81 / 124604.71 | 134485.23 / 129154.28 | the "TOTAL" under appropriations (profit brought forward plus the year's profit) |
+| Consolidated | Total expenses | 172592.77 / 140854.98 | 235061.03 / 221733.39 | the same line |
+| Consolidated | Total liabilities | 2238427.52 / 2019193.21 | 2534926.60 / 2313498.76 | deposits, borrowings and other liabilities; "Policyholders' funds" (296499.07 / 294305.56) is left out |
+
+**None of the three raised a problem**, and the two readings agree on them.
+
+- **Total expenses:** a bank's label is "total" in the expenditure section, and the headings
+  "III. PROFIT/(LOSS)" and "IV. APPROPRIATIONS/TRANSFERS" do not end that section. The printed
+  "TOTAL EXPENDITURE" (150557.04 standalone) is not the XBRL item either: it includes the tax
+  inside "Provisions and contingencies", and XBRL's figure does not.
+- **Total liabilities:** there is no label for policyholders' funds, and an unmatched line
+  among the liabilities does not stop the sum of the other parts.
+- With equity not read, assets cannot be balanced against liabilities and equity.
+
+### Missing
+| Items | Cause |
+|---|---|
+| Equity (standalone); minority interest (consolidated, XBRL has none) | The schedule numbers "1A" and "2A" are not taken as note numbers (capital letter), so they stay in the label. For equity the reader raised "a line beside its parts matched no label" and gave no figure |
+| Profit after tax | Standalone "Net profit/(loss) for the year" matches no label; consolidated wording wraps over lines |
+| Profit of the owners (consolidated) | The label wraps and the figures sit beside "Group" |
+| Earnings per share, basic and diluted; face value | "Basic (`)": the bracketed rupee sign is not a known remark |
+| Profit before tax, tax, exceptional items | Not printed as lines |
+| Shares outstanding, gross and net NPA percentages | Not on the statement pages |
+| Operating cash flow | Cash flow is not read |
+
+Of the 20 items XBRL holds for each basis, 8 are read and 12 are not.
+
+### Limits
+No limit was hit: 19.3 MB of 80 MB, 349 pages of 1,000, no page refused for its size. Opening
+the file and finding both statements of one basis took about 3 seconds of the 2 minute limit,
+with a 512 MB heap. Page pictures were not drawn and the upload itself was not run.
+
 ## Open
-The task is still not met: only Reliance has been compared.
-
-- **ICICI Bank:** the annual report's statements are needed, saved by the owner; the
-  results filing is a different layout. Whether results filings should be read at all is a
-  separate decision.
+- **Compared so far:** Reliance through the app; ICICI Bank only past the app's checks. No
+  NBFC, and no second general company.
+- **Fix before any bank is read from a PDF, and before the unit or company checks are
+  widened:** total expenses must not come from the appropriations; a liability line that is
+  not matched (policyholders' funds) must not leave a total silently short.
+- **Then, for this layout to be read:** the curly quote in the unit, the title and column
+  heading lines, a company check that fits this report, and capital letters in schedule
+  numbers. The company check change is security relevant.
 - **TCS:** an unprotected copy of the statements is needed.
-- **Fix before any bank is read from a PDF:** the stock options label, and an optional part
-  that is printed but not matched should not pass silently.
 
-No table extraction library is called for on this evidence.
+No table extraction library is called for on this evidence: the columns were read correctly.
