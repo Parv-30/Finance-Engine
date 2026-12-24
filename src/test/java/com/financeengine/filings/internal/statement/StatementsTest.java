@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Company;
+import com.financeengine.filings.api.CompanyAdmin;
+import com.financeengine.filings.api.CompanyDraft;
 import com.financeengine.filings.api.CompanyNotFoundException;
+import com.financeengine.filings.api.CompanyRecord;
 import com.financeengine.filings.api.DocumentContent;
 import com.financeengine.filings.api.DocumentRecord;
 import com.financeengine.filings.api.DocumentUpdate;
@@ -40,6 +43,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.support.TransactionOperations;
 
 /** Made-up companies and figures. */
@@ -64,6 +69,7 @@ class StatementsTest {
     private final MemoryStatementStore store = new MemoryStatementStore();
     private Industry industry = Industry.GENERAL;
     private Path stored;
+    private String symbol = "MADEUP";
     private Statements statements;
 
     @BeforeEach
@@ -86,7 +92,7 @@ class StatementsTest {
                 return all().stream().filter(one -> one.id().equals(id)).findFirst();
             }
         };
-        statements = new Statements(store, companies, new OneFile(), dataDir,
+        statements = new Statements(store, companies, new Symbols(), new OneFile(), dataDir,
                 TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -372,6 +378,40 @@ class StatementsTest {
         assertThat(store.statements).isEmpty();
     }
 
+    // A figure read from the file says where it is from, so it replaces the same one typed into a sheet.
+    @Test
+    void theSameFiguresReadFromXbrlReplaceThoseOfASheet() throws IOException {
+        xbrl(MadeFiling.sound());
+        StatementRecord read = statements.readXbrl(DOCUMENT).get(0);
+        store.statements.set(0, new StatementRecord(read.id(), read.companyId(), read.periodEnd(), read.months(),
+                read.basis(), read.revision(), read.audited(), read.currency(), read.unitScale(), read.documentId(),
+                StatementOrigin.SHEET, read.publishedOn(), read.recordedAt(), read.status(), read.holdReasons(),
+                read.decisionNote(), read.figures()));
+
+        assertThat(statements.readXbrl(DOCUMENT)).singleElement().satisfies(statement -> {
+            assertThat(statement.revision()).isEqualTo(2);
+            assertThat(statement.origin()).isEqualTo(StatementOrigin.XBRL);
+        });
+        assertThat(statements.readXbrl(DOCUMENT)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"MADEUP, ACCEPTED", "madeup, ACCEPTED", "OTHER, HELD", "none, HELD"})
+    void anOlderFileWithoutAnIsinIsMatchedByTheSymbol(String companySymbol, StatementStatus status)
+            throws IOException {
+        symbol = companySymbol;
+        xbrl(MadeFiling.sound()
+                .replace("http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt",
+                        "http://www.bseindia.com/xbrl/fin/2020-03-31/in-bse-fin")
+                .replaceAll("<in-capmkt:ISIN [^\n]*", "<in-capmkt:Symbol contextRef=\"Year\">MADEUP</in-capmkt:Symbol>"));
+
+        assertThat(statements.readXbrl(DOCUMENT)).singleElement().satisfies(statement -> {
+            assertThat(statement.status()).isEqualTo(status);
+            assertThat(statement.holdReasons()).isEqualTo(status == StatementStatus.ACCEPTED ? List.of()
+                    : List.of("the file names no ISIN and its symbol is not the company's"));
+        });
+    }
+
     private void xbrl(String content) throws IOException {
         Files.writeString(stored, content);
     }
@@ -434,6 +474,26 @@ class StatementsTest {
         values.forEach((item, value) -> sheet.append(String.join(",", ISIN, periodEnd, "CONSOLIDATED", "true",
                 "10000000", item, value, "7", SHA, publishedOn)).append('\n'));
         return sheet.toString();
+    }
+
+    /** Only the list is asked for. */
+    private final class Symbols implements CompanyAdmin {
+
+        @Override
+        public List<CompanyRecord> companies(int limit) {
+            return List.of(new CompanyRecord(COMPANY, "Made Up", industry, ListingStatus.LISTED, symbol, null,
+                    List.of()));
+        }
+
+        @Override
+        public CompanyRecord add(CompanyDraft company) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public CompanyRecord update(UUID id, CompanyDraft company) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     /** Only the stored file is asked for. */

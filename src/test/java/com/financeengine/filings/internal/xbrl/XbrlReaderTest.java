@@ -465,6 +465,178 @@ class XbrlReaderTest {
         assertRefused(MadeXbrl.stream(xml), "no supported taxonomy");
     }
 
+    /** The filing of {@link MadeXbrl#consolidated()} under the names of the older general layout. */
+    private static MadeXbrl oldLayout() {
+        MadeXbrl filing = MadeXbrl.consolidated()
+                .without("ProfitLossForPeriod")
+                .without("ProfitOrLossAttributableToOwnersOfParent")
+                .without("ShareOfProfitLossOfAssociatesAndJointVenturesAccountedForUsingEquityMethod")
+                .without("DepreciationDepletionAndAmortisationExpense")
+                .without("EquityAttributableToOwnersOfParent")
+                .without("NonControllingInterest")
+                .without("Liabilities")
+                .without("BorrowingsNoncurrent")
+                .without("BorrowingsCurrent");
+        filing.money("DepreciationAndAmortisationExpense", "Year", 30);
+        filing.money("ProfitLossForPeriodBeforeMinorityInterest", "Year", 180);
+        filing.money("ShareOfProfitLossOfAssociates", "Year", 15);
+        filing.money("ProfitLossOfMinorityInterest", "Year", -25);
+        // Here this is the owners' share, not the whole profit.
+        filing.money("ProfitLossForThePeriod", "Year", 170);
+        filing.money("ShareholdersFunds", "End", 900);
+        filing.money("MinorityInterest", "End", 100);
+        filing.money("CurrentLiabilities", "End", 600);
+        filing.money("NoncurrentLiabilities", "End", 400);
+        filing.money("LongTermBorrowings", "End", 300);
+        filing.money("ShortTermBorrowings", "End", 40);
+        return filing;
+    }
+
+    @Test
+    void readsTheOlderGeneralLayout() throws Exception {
+        XbrlStatement read = read(oldLayout());
+
+        assertFigure(read, Item.DEPRECIATION, "30");
+        assertFigure(read, Item.OTHER_AFTER_TAX, "15");
+        assertFigure(read, Item.PROFIT_AFTER_TAX, "195");
+        assertFigure(read, Item.PROFIT_OWNERS, "170");
+        assertFigure(read, Item.EQUITY, "900");
+        assertFigure(read, Item.MINORITY_INTEREST, "100");
+        assertFigure(read, Item.TOTAL_LIABILITIES, "1000");
+        assertFigure(read, Item.BORROWINGS_LONG, "300");
+        assertFigure(read, Item.BORROWINGS_SHORT, "40");
+        assertThat(read.sources().get(Item.PROFIT_AFTER_TAX)).isEqualTo(new XbrlSource(
+                "ProfitLossForPeriodBeforeMinorityInterest + ShareOfProfitLossOfAssociates", "Year"));
+        assertThat(read.sources().get(Item.PROFIT_OWNERS))
+                .isEqualTo(new XbrlSource("ProfitLossForThePeriod", "Year"));
+        assertThat(read.sources().get(Item.TOTAL_LIABILITIES))
+                .isEqualTo(new XbrlSource("CurrentLiabilities + NoncurrentLiabilities", "End"));
+        assertThat(holds(read)).isEmpty();
+    }
+
+    @Test
+    void takesNeitherProfitWhenTheOlderLinesDoNotAddUp() throws Exception {
+        MadeXbrl filing = oldLayout();
+        filing.money("ProfitLossForThePeriod", "Year", 150);
+
+        XbrlStatement read = read(filing);
+
+        assertThat(read.statement().figures()).doesNotContainKeys(Item.PROFIT_AFTER_TAX, Item.PROFIT_OWNERS);
+        assertThat(read.readHolds()).extracting(Hold::reason)
+                .containsExactly("profit_after_tax and profit_owners do not add up");
+    }
+
+    @Test
+    void addsDiscontinuedOperationsOfTheOlderLayout() throws Exception {
+        MadeXbrl filing = oldLayout();
+        filing.money("ProfitLossFromDiscontinuingOperationAfterTax", "Year", 5);
+        filing.money("ProfitLossForPeriodBeforeMinorityInterest", "Year", 185);
+        filing.money("ProfitLossForThePeriod", "Year", 175);
+
+        XbrlStatement read = read(filing);
+
+        assertFigure(read, Item.OTHER_AFTER_TAX, "20");
+        assertFigure(read, Item.PROFIT_AFTER_TAX, "200");
+        assertThat(holds(read)).isEmpty();
+    }
+
+    @Test
+    void takesNoOwnersShareFromAStandaloneFilingOfTheOlderLayout() throws Exception {
+        MadeXbrl filing = oldLayout().text("NatureOfReportStandaloneConsolidated", "Standalone")
+                .without("ProfitLossOfMinorityInterest").without("ShareOfProfitLossOfAssociates")
+                .without("MinorityInterest");
+        filing.money("ProfitLossForThePeriod", "Year", 180);
+        filing.money("NoncurrentLiabilities", "End", 500);
+
+        XbrlStatement read = read(filing);
+
+        assertFigure(read, Item.PROFIT_AFTER_TAX, "180");
+        assertThat(read.statement().figures()).doesNotContainKey(Item.PROFIT_OWNERS);
+        assertThat(holds(read)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CurrentLiabilities, NoncurrentLiabilities", "FinancialLiabilities, NonFinancialLiabilities"})
+    void addsUpLiabilitiesOnlyWhenTheyAreTheAssetsLessTheEquity(String first, String second) throws Exception {
+        MadeXbrl tied = MadeXbrl.consolidated().without("Liabilities");
+        tied.money(first, "End", 600);
+        tied.money(second, "End", 400);
+        MadeXbrl untied = MadeXbrl.consolidated().without("Liabilities");
+        untied.money(first, "End", 600);
+        untied.money(second, "End", 300);
+
+        assertFigure(read(tied), Item.TOTAL_LIABILITIES, "1000");
+        assertThat(read(untied).statement().figures()).doesNotContainKey(Item.TOTAL_LIABILITIES)
+                .containsKey(Item.EQUITY);
+    }
+
+    @Test
+    void takesTotalEquityOnlyWhenNobodyElseOwnsPartOfIt() throws Exception {
+        MadeXbrl alone = MadeXbrl.consolidated().without("EquityAttributableToOwnersOfParent")
+                .without("NonControllingInterest");
+        alone.money("Equity", "End", 1000);
+        MadeXbrl shared = MadeXbrl.consolidated().without("EquityAttributableToOwnersOfParent")
+                .without("Liabilities");
+        shared.money("Equity", "End", 1000);
+        shared.money("FinancialLiabilities", "End", 600);
+        shared.money("NonFinancialLiabilities", "End", 400);
+
+        assertFigure(read(alone), Item.EQUITY, "1000");
+        assertThat(holds(read(alone))).isEmpty();
+        XbrlStatement read = read(shared);
+        assertThat(read.statement().figures()).doesNotContainKey(Item.EQUITY);
+        // The total already holds the other owners' part.
+        assertFigure(read, Item.TOTAL_LIABILITIES, "1000");
+        assertThat(holds(read)).containsExactly(new Hold(Check.MISSING_ITEM, "equity is missing"));
+    }
+
+    // 10 crore shares of 10 rupees; 180 crore of profit is 18 a share.
+    @ParameterizedTest
+    @CsvSource({"10, 18.00, true", "10, 0, true", "10, 13.00, true", "10, 36.00, false", "10, 9.00, false",
+            "10, -18.00, false", "409.41, 18.00, false", "4, 18.00, false"})
+    void takesAShareCountOnlyWhenFaceValueAndEarningsBearItOut(String faceValue, String eps, boolean taken)
+            throws Exception {
+        MadeXbrl filing = MadeXbrl.consolidated()
+                .fact("BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "Year", "PerShare", eps)
+                .fact("DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "Year", "PerShare", eps)
+                .fact("FaceValueOfEquityShareCapital", "Year", "PerShare", faceValue)
+                .fact("PaidUpValueOfEquityShareCapital", "Year", "INR",
+                        new BigDecimal(faceValue).multiply(BigDecimal.valueOf(100_000_000)).toPlainString());
+
+        XbrlStatement read = read(filing);
+
+        assertThat(read.statement().figures().containsKey(Item.SHARES_OUTSTANDING)).isEqualTo(taken);
+        assertThat(holds(read)).isEmpty();
+    }
+
+    // The exchange's older layout names no ISIN, only the symbol the company trades under.
+    @Test
+    void readsAnOlderFilingThatNamesOnlyTheSymbol() throws Exception {
+        XbrlStatement read = readOlder(MadeXbrl.consolidated().without("ISIN").text("Symbol", "MADEUP"));
+
+        assertThat(read.statement().isin()).isNull();
+        assertThat(read.symbol()).isEqualTo("MADEUP");
+        assertFigure(read, Item.REVENUE, "1000");
+    }
+
+    @Test
+    void takesNoSymbolFromAFilingThatNamesItsIsin() throws Exception {
+        assertThat(readOlder(MadeXbrl.consolidated().text("Symbol", "MADEUP")).symbol()).isNull();
+    }
+
+    @Test
+    void refusesAnOlderFilingThatNamesNeitherOneIsinNorOneSymbol() {
+        assertRefused(older(MadeXbrl.consolidated().without("ISIN")), "ISIN");
+        assertRefused(older(MadeXbrl.consolidated().without("ISIN").text("Symbol", "MADEUP")
+                .with("<in-capmkt:Symbol contextRef=\"Quarter\">OTHER</in-capmkt:Symbol>")), "ISIN");
+        assertRefused(MadeXbrl.consolidated().without("ISIN").text("Symbol", "MADEUP").stream(), "ISIN");
+    }
+
+    private static InputStream older(MadeXbrl filing) {
+        return MadeXbrl.stream(filing.xml().replace("http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt",
+                "http://www.bseindia.com/xbrl/fin/2019-09-30/in-bse-fin"));
+    }
+
     private static XbrlStatement readOlder(MadeXbrl filing) throws Exception {
         return XbrlReader.read(MadeXbrl.stream(filing.xml().replace(
                 "http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt",

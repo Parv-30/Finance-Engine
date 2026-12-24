@@ -2,6 +2,7 @@ package com.financeengine.filings.internal.statement;
 
 import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Company;
+import com.financeengine.filings.api.CompanyAdmin;
 import com.financeengine.filings.api.CompanyNotFoundException;
 import com.financeengine.filings.api.DocumentNotFoundException;
 import com.financeengine.filings.api.Documents;
@@ -63,15 +64,17 @@ class Statements implements Financials, StatementReview {
 
     private final StatementStore store;
     private final Companies companies;
+    private final CompanyAdmin register;
     private final Documents documents;
     private final Path dataDir;
     private final TransactionOperations transaction;
     private final Clock clock;
 
-    Statements(StatementStore store, Companies companies, Documents documents, Path dataDir,
+    Statements(StatementStore store, Companies companies, CompanyAdmin register, Documents documents, Path dataDir,
             TransactionOperations transaction, Clock clock) {
         this.store = store;
         this.companies = companies;
+        this.register = register;
         this.documents = documents;
         this.dataDir = dataDir;
         this.transaction = transaction;
@@ -298,10 +301,20 @@ class Statements implements Financials, StatementReview {
                 statement.publishedOn(), publishedOn(statement.publishedOn(), document, statement.periodEnd()),
                 figures);
         List<Hold> readHolds = new ArrayList<>(read.readHolds());
-        if (!company.isins().contains(statement.isin())) {
+        if (statement.isin() == null) {
+            if (!trades(company, read.symbol())) {
+                readHolds.add(new Hold(Check.COMPANY_MISMATCH,
+                        "the file names no ISIN and its symbol is not the company's"));
+            }
+        } else if (!company.isins().contains(statement.isin())) {
             readHolds.add(new Hold(Check.COMPANY_MISMATCH, "the file is of another company's ISIN"));
         }
         return store(incoming, readHolds);
+    }
+
+    private boolean trades(Company company, String symbol) {
+        return register.companies(Integer.MAX_VALUE).stream()
+                .anyMatch(one -> one.id().equals(company.id()) && symbol.equalsIgnoreCase(one.symbol()));
     }
 
     // The document's date stands in for one the source does not give.
@@ -315,7 +328,8 @@ class Statements implements Financials, StatementReview {
 
     /**
      * Stores the next revision, unless the same statement is there already. An older revision counts
-     * too, so that importing an old file again does not undo a restatement.
+     * too, so that importing an old file again does not undo a restatement. A sheet and an XBRL file
+     * are not the same statement even with equal figures, as only the latter says where each is from.
      */
     private Optional<StatementRecord> store(Incoming incoming, List<Hold> readHolds) {
         List<StatementRecord> all = store.statements(incoming.company().id());
@@ -342,7 +356,8 @@ class Statements implements Financials, StatementReview {
 
     // A source that gives no publication date does not differ in it: the document's may be set later.
     private static boolean same(StatementRecord stored, Incoming incoming) {
-        if (!stored.documentId().equals(incoming.document().id())
+        if (stored.origin() != incoming.origin()
+                || !stored.documentId().equals(incoming.document().id())
                 || !Objects.equals(stored.audited(), incoming.audited())
                 || incoming.givenOn() != null && !incoming.givenOn().equals(stored.publishedOn())
                 || stored.unitScale().compareTo(incoming.unitScale()) != 0

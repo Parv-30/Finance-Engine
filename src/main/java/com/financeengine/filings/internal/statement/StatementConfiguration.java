@@ -1,6 +1,7 @@
 package com.financeengine.filings.internal.statement;
 
 import com.financeengine.filings.api.Companies;
+import com.financeengine.filings.api.CompanyAdmin;
 import com.financeengine.filings.api.Documents;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -16,10 +17,10 @@ class StatementConfiguration {
 
     /** One bean for both interfaces. */
     @Bean
-    Statements statements(JdbcClient jdbc, Companies companies, Documents documents,
+    Statements statements(JdbcClient jdbc, Companies companies, CompanyAdmin register, Documents documents,
             @Value("${finance.filings.data-dir:data/filings}") String dataDir,
             PlatformTransactionManager transactions, Clock clock) {
-        return new Statements(new JdbcStatementStore(jdbc), companies, documents, Path.of(dataDir),
+        return new Statements(new JdbcStatementStore(jdbc), companies, register, documents, Path.of(dataDir),
                 new TransactionTemplate(transactions), clock);
     }
 }

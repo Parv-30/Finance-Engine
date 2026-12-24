@@ -16,8 +16,11 @@ import java.util.Optional;
  *
  * @param statement its figures have page 0, as an XBRL file has no pages; see {@code sources}
  * @param readHolds what could not be read without guessing
+ * @param symbol the exchange symbol of an older file that names no ISIN, else null; the statement's
+ *     ISIN is then null
  */
-public record XbrlStatement(SheetStatement statement, Map<Item, XbrlSource> sources, List<Hold> readHolds) {
+public record XbrlStatement(SheetStatement statement, Map<Item, XbrlSource> sources, List<Hold> readHolds,
+        String symbol) {
 
     public XbrlStatement {
         sources = Map.copyOf(sources);

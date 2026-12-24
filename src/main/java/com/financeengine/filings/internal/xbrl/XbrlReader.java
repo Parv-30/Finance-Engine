@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Reads the annual statements of an XBRL results file, by the tags listed in the mapping resource. */
 public final class XbrlReader {
@@ -36,6 +37,14 @@ public final class XbrlReader {
     private static final String BANK_OWNERS_TAG =
             "ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates";
     private static final BigDecimal EPS_TOLERANCE = new BigDecimal("0.02");
+    // A share count from capital is of the year end; EPS is over the year's average, lower after an issue.
+    private static final BigDecimal SHARES_TOLERANCE = new BigDecimal("1.5");
+    // EPS is rounded to the paisa.
+    private static final BigDecimal HALF_PAISA = new BigDecimal("0.005");
+    // A filed "face value" other than these is some other figure, and would give a nonsense count.
+    private static final Set<BigDecimal> FACE_VALUES = Stream.of(1, 2, 5, 10, 100)
+            .map(BigDecimal::valueOf)
+            .collect(Collectors.toSet());
     private static final BigDecimal RATIO_TOLERANCE = new BigDecimal("0.25");
     // In units of the reported scale, as in the statement checks.
     private static final BigDecimal BALANCE_TOLERANCE = BigDecimal.valueOf(2);
@@ -68,7 +77,7 @@ public final class XbrlReader {
         }
     }
 
-    private record Heading(String isin, Basis basis, BigDecimal unitScale, String sha256) {
+    private record Heading(String isin, String symbol, Basis basis, BigDecimal unitScale, String sha256) {
     }
 
     /**
@@ -96,15 +105,20 @@ public final class XbrlReader {
                     ? "the file uses contexts that it never declares"
                     : "the file has no annual period");
         }
-        Heading heading = heading(document.facts(), sha256(bytes));
+        Heading heading = heading(document, sha256(bytes));
         return yearEnds.stream().map(end -> statement(document, heading, end)).toList();
     }
 
-    private static Heading heading(List<XbrlDocument.Fact> facts, String sha256) {
-        String isin = only(facts, "ISIN", "the file does not name one ISIN");
-        if (!ISIN.matcher(isin).matches()) {
-            throw new XbrlRejectedException("the file does not name one ISIN");
+    private static Heading heading(XbrlDocument document, String sha256) {
+        List<XbrlDocument.Fact> facts = document.facts();
+        String noIsin = "the file does not name one ISIN";
+        // The older layout names no ISIN; its symbol is for the caller to match with a company.
+        boolean bySymbol = document.isOlderLayout() && facts.stream().noneMatch(fact -> fact.tag().equals("ISIN"));
+        String isin = bySymbol ? null : only(facts, "ISIN", noIsin);
+        if (isin != null && !ISIN.matcher(isin).matches()) {
+            throw new XbrlRejectedException(noIsin);
         }
+        String symbol = bySymbol ? only(facts, "Symbol", noIsin) : null;
         String fault = "the file does not say standalone or consolidated";
         Basis basis = switch (only(facts, "NatureOfReportStandaloneConsolidated", fault)) {
             case "Standalone" -> Basis.STANDALONE;
@@ -120,7 +134,7 @@ public final class XbrlReader {
         if (unitScale == null) {
             throw new XbrlRejectedException(noScale);
         }
-        return new Heading(isin, basis, unitScale, sha256);
+        return new Heading(isin, symbol, basis, unitScale, sha256);
     }
 
     private static String only(List<XbrlDocument.Fact> facts, String tag, String fault) {
@@ -183,11 +197,14 @@ public final class XbrlReader {
                 holds.add(new Hold(Check.MISSING_ITEM, item.code() + " " + e.getMessage()));
             }
         });
+        splitOlderProfit(year, heading, figures, sources, holds);
         dropEmptyOwnersShare(figures, sources, holds);
+        dropContradictedShares(heading, figures, sources);
         dropUnprovenOwnersShare(heading.unitScale(), figures, sources, holds);
         dropUnbalancedSums(summed, figures, sources, holds);
+        dropSharedTotalEquity(heading.basis(), figures, sources);
         return new XbrlStatement(new SheetStatement(heading.isin(), end, heading.basis(), audited(year),
-                heading.unitScale(), heading.sha256(), null, figures), sources, holds);
+                heading.unitScale(), heading.sha256(), null, figures), sources, holds, heading.symbol());
     }
 
     /** @throws IllegalArgumentException if a value cannot be taken without guessing */
@@ -285,7 +302,8 @@ public final class XbrlReader {
                 .map(XbrlDocument.Fact::context)
                 .filter(faceValueContexts::contains)
                 .findFirst();
-        if (shared.isEmpty() || capital.signum() <= 0 || perShare.signum() <= 0
+        if (shared.isEmpty() || capital.signum() <= 0
+                || FACE_VALUES.stream().noneMatch(usual -> usual.compareTo(perShare) == 0)
                 || capital.remainder(perShare).signum() != 0) {
             return;
         }
@@ -314,6 +332,118 @@ public final class XbrlReader {
             single = value;
         }
         return single;
+    }
+
+    /*
+     * In the older general layout ProfitLossForThePeriod is the owners' share, not the whole profit. The
+     * whole is the profit before the minority's plus the associates' share, and the minority's line is
+     * filed as a deduction. Unless the lines add up to the owners' share, both profits are unknown.
+     */
+    private static void splitOlderProfit(List<XbrlDocument.Fact> year, Heading heading,
+            Map<Item, SheetFigure> figures, Map<Item, XbrlSource> sources, List<Hold> holds) {
+        String beforeTag = "ProfitLossForPeriodBeforeMinorityInterest";
+        String associatesTag = "ShareOfProfitLossOfAssociates";
+        String periodTag = "ProfitLossForThePeriod";
+        if (year.stream().noneMatch(fact -> fact.tag().equals(beforeTag))) {
+            return;
+        }
+        figures.keySet().removeAll(EnumSet.of(Item.PROFIT_AFTER_TAX, Item.PROFIT_OWNERS));
+        sources.keySet().removeAll(EnumSet.of(Item.PROFIT_AFTER_TAX, Item.PROFIT_OWNERS));
+        try {
+            Optional<BigDecimal> associates = money(associatesTag, year);
+            Optional<BigDecimal> before = money(beforeTag, year);
+            Optional<BigDecimal> period = money(periodTag, year);
+            BigDecimal minority = money("ProfitLossOfMinorityInterest", year).orElse(BigDecimal.ZERO);
+            associates.ifPresent(share -> addAssociates(share.divide(heading.unitScale()), associatesTag,
+                    year, figures, sources));
+            if (before.isEmpty() || period.isEmpty()) {
+                return;
+            }
+            BigDecimal whole = before.get().add(associates.orElse(BigDecimal.ZERO));
+            if (whole.add(minority).subtract(period.get()).abs()
+                    .compareTo(BALANCE_TOLERANCE.multiply(heading.unitScale())) > 0) {
+                holds.add(new Hold(Check.PROFIT_AFTER_TAX, "profit_after_tax and profit_owners do not add up"));
+                return;
+            }
+            figures.put(Item.PROFIT_AFTER_TAX, new SheetFigure(whole.divide(heading.unitScale()), 0));
+            sources.put(Item.PROFIT_AFTER_TAX, new XbrlSource(
+                    associates.isPresent() ? beforeTag + " + " + associatesTag : beforeTag,
+                    context(beforeTag, year)));
+            if (heading.basis() == Basis.CONSOLIDATED) {
+                figures.put(Item.PROFIT_OWNERS, new SheetFigure(period.get().divide(heading.unitScale()), 0));
+                sources.put(Item.PROFIT_OWNERS, new XbrlSource(periodTag, context(periodTag, year)));
+            }
+        } catch (IllegalArgumentException e) {
+            figures.remove(Item.OTHER_AFTER_TAX);
+            sources.remove(Item.OTHER_AFTER_TAX);
+            holds.add(new Hold(Check.MISSING_ITEM, "profit_after_tax " + e.getMessage()));
+        }
+    }
+
+    private static void addAssociates(BigDecimal share, String tag, List<XbrlDocument.Fact> year,
+            Map<Item, SheetFigure> figures, Map<Item, XbrlSource> sources) {
+        SheetFigure other = figures.get(Item.OTHER_AFTER_TAX);
+        XbrlSource source = sources.get(Item.OTHER_AFTER_TAX);
+        figures.put(Item.OTHER_AFTER_TAX,
+                new SheetFigure(other == null ? share : other.value().add(share), 0));
+        sources.put(Item.OTHER_AFTER_TAX, source == null
+                ? new XbrlSource(tag, context(tag, year))
+                : new XbrlSource(source.tag() + " + " + tag, source.context()));
+    }
+
+    /** In rupees. @throws IllegalArgumentException if the value cannot be taken without guessing */
+    private static Optional<BigDecimal> money(String tag, List<XbrlDocument.Fact> year) {
+        List<XbrlDocument.Fact> found = year.stream().filter(fact -> fact.tag().equals(tag)).toList();
+        return found.isEmpty() ? Optional.empty() : Optional.of(single(Item.Kind.MONEY, found));
+    }
+
+    private static String context(String tag, List<XbrlDocument.Fact> facts) {
+        return facts.stream().filter(fact -> fact.tag().equals(tag)).findFirst().orElseThrow().context();
+    }
+
+    // Capital / face value is kept only if profit and earnings per share point to about as many shares.
+    private static void dropContradictedShares(Heading heading, Map<Item, SheetFigure> figures,
+            Map<Item, XbrlSource> sources) {
+        SheetFigure shares = figures.get(Item.SHARES_OUTSTANDING);
+        Item profitItem = heading.basis() == Basis.CONSOLIDATED ? Item.PROFIT_OWNERS : Item.PROFIT_AFTER_TAX;
+        SheetFigure profit = figures.get(profitItem);
+        Optional<BigDecimal> eps = Stream.of(Item.EPS_BASIC, Item.EPS_DILUTED)
+                .map(figures::get)
+                .filter(figure -> figure != null && figure.value().signum() != 0)
+                .map(SheetFigure::value)
+                .findFirst();
+        // A bank's own line for the owners' profit is proven against the shares, not the other way.
+        if (shares == null || profit == null || eps.isEmpty()
+                || sources.get(profitItem).tag().equals(BANK_OWNERS_TAG)) {
+            return;
+        }
+        BigDecimal rupees = profit.value().multiply(heading.unitScale());
+        BigDecimal scaled = rupees.abs().multiply(SHARES_TOLERANCE);
+        BigDecimal perShare = eps.get().abs();
+        boolean bornOut = rupees.signum() * eps.get().signum() >= 0
+                && scaled.compareTo(perShare.subtract(HALF_PAISA).multiply(shares.value())) >= 0
+                && rupees.abs().compareTo(
+                        perShare.add(HALF_PAISA).multiply(SHARES_TOLERANCE).multiply(shares.value())) <= 0;
+        if (!bornOut) {
+            figures.remove(Item.SHARES_OUTSTANDING);
+            sources.remove(Item.SHARES_OUTSTANDING);
+        }
+    }
+
+    // Total equity includes what others own of the subsidiaries; the item is the owners' alone.
+    private static void dropSharedTotalEquity(Basis basis, Map<Item, SheetFigure> figures,
+            Map<Item, XbrlSource> sources) {
+        SheetFigure minority = figures.get(Item.MINORITY_INTEREST);
+        if (basis == Basis.CONSOLIDATED && isTotalEquity(sources) && minority != null
+                && minority.value().signum() != 0) {
+            figures.remove(Item.EQUITY);
+            sources.remove(Item.EQUITY);
+        }
+    }
+
+    private static boolean isTotalEquity(Map<Item, XbrlSource> sources) {
+        XbrlSource equity = sources.get(Item.EQUITY);
+        return equity != null && equity.tag().equals("Equity");
     }
 
     // Some filings leave the split of the profit blank by writing zero.
@@ -351,7 +481,7 @@ public final class XbrlReader {
             Map<Item, XbrlSource> sources, List<Hold> holds) {
         Set<Item> totals = EnumSet.of(Item.EQUITY, Item.TOTAL_LIABILITIES);
         totals.retainAll(summed);
-        if (totals.isEmpty() || balances(figures)) {
+        if (totals.isEmpty() || balances(figures, isTotalEquity(sources))) {
             return;
         }
         figures.keySet().removeAll(totals);
@@ -359,14 +489,14 @@ public final class XbrlReader {
         holds.add(new Hold(Check.BALANCE_SHEET, "total_assets does not bear out the sums of equity and liabilities"));
     }
 
-    private static boolean balances(Map<Item, SheetFigure> figures) {
+    private static boolean balances(Map<Item, SheetFigure> figures, boolean totalEquity) {
         SheetFigure assets = figures.get(Item.TOTAL_ASSETS);
         SheetFigure equity = figures.get(Item.EQUITY);
         SheetFigure liabilities = figures.get(Item.TOTAL_LIABILITIES);
         if (assets == null || equity == null || liabilities == null) {
             return false;
         }
-        SheetFigure minority = figures.get(Item.MINORITY_INTEREST);
+        SheetFigure minority = totalEquity ? null : figures.get(Item.MINORITY_INTEREST);
         BigDecimal sum = equity.value().add(liabilities.value())
                 .add(minority == null ? BigDecimal.ZERO : minority.value());
         return assets.value().subtract(sum).abs().compareTo(BALANCE_TOLERANCE) <= 0;

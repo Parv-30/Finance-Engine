@@ -73,6 +73,8 @@ final class XbrlDocument {
     private final Map<String, String> units = new HashMap<>();
     private final List<Fact> facts = new ArrayList<>();
 
+    private boolean older;
+
     private XbrlDocument() {
     }
 
@@ -82,6 +84,11 @@ final class XbrlDocument {
 
     boolean hasNoFigures() {
         return facts.isEmpty();
+    }
+
+    /** Whether the file uses the exchange's older taxonomy. */
+    boolean isOlderLayout() {
+        return older;
     }
 
     boolean usesUndeclaredContexts() {
@@ -188,6 +195,7 @@ final class XbrlDocument {
             takeUnit(node);
         } else if (node.namespace() != null && TAXONOMY.matcher(node.namespace()).matches()) {
             String context = node.attributes().get("contextRef");
+            older |= node.namespace().endsWith("/in-bse-fin");
             // An empty or nil element reports nothing.
             if (context != null && !node.value().isEmpty()) {
                 String unit = node.attributes().get("unitRef");
