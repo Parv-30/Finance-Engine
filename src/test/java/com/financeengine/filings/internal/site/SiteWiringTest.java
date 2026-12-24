@@ -3,6 +3,7 @@ package com.financeengine.filings.internal.site;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.financeengine.engine.api.EngineRuns;
 import com.financeengine.engine.api.WorkflowDefinition;
 import com.financeengine.engine.api.WorkflowLauncher;
 import com.financeengine.filings.api.Documents;
@@ -29,15 +30,18 @@ class SiteWiringTest {
     }
 
     @Test
-    void publishesTheRegisterTheDocumentsAndTheWorkflow() {
+    void publishesTheRegisterTheDocumentsAndTheWorkflows() {
         new ApplicationContextRunner()
                 .withUserConfiguration(Filings.class)
                 .withBean(JdbcClient.class, () -> mock(JdbcClient.class))
                 .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
                 .withBean(WorkflowLauncher.class, () -> mock(WorkflowLauncher.class))
+                .withBean(EngineRuns.class, () -> mock(EngineRuns.class))
                 .run(context -> {
                     assertThat(context).hasSingleBean(SiteRegister.class).hasSingleBean(Documents.class);
-                    assertThat(context.getBean(WorkflowDefinition.class).name()).isEqualTo("filings.collect-site");
+                    assertThat(context.getBeansOfType(WorkflowDefinition.class).values())
+                            .extracting(WorkflowDefinition::name)
+                            .containsExactlyInAnyOrder("filings.collect-site", "filings.read-pdf");
                 });
     }
 }

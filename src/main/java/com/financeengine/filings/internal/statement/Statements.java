@@ -53,7 +53,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * Storing, deciding and reading statements. A stored revision is never changed, except that a held
  * one is decided once. Each sheet file, XBRL document or decision is one transaction.
  */
-class Statements implements Financials, StatementReview {
+class Statements implements Financials, StatementReview, PdfStatements {
 
     private static final Logger LOG = LoggerFactory.getLogger(Statements.class);
     private static final int ANNUAL = 12;
@@ -156,6 +156,98 @@ class Statements implements Financials, StatementReview {
                     .flatMap(Optional::stream)
                     .toList();
         });
+    }
+
+    @Override
+    public PdfOutcome offer(PdfReading reading) {
+        SourceDocument document = store.document(reading.documentId())
+                .orElseThrow(() -> new DocumentNotFoundException(reading.documentId()));
+        Company company = company(document.companyId());
+        store.lock(company.id());
+        Incoming incoming = incoming(company, document, reading);
+        List<StatementRecord> all = store.statements(company.id());
+        Optional<StatementRecord> accepted = Optional.ofNullable(latestAccepted(all.stream()
+                .filter(one -> one.basis() == incoming.basis() && one.origin() != StatementOrigin.PDF))
+                .get(incoming.periodEnd()));
+        if (accepted.isPresent()) {
+            return new PdfOutcome(PdfOutcome.Kind.COMPARED, differences(reading, accepted.get()));
+        }
+        List<StatementRecord> revisions = revisions(all, incoming);
+        if (revisions.stream().anyMatch(one -> same(one, incoming)
+                && store.readBy(one.id(), reading.readerVersion()))) {
+            return new PdfOutcome(PdfOutcome.Kind.UNCHANGED, List.of());
+        }
+        List<String> reasons = new ArrayList<>(StatementChecks
+                .check(ReportingKind.valueOf(company.industry().name()), reading.basis(), incoming.amounts(),
+                        previous(all, incoming))
+                .stream()
+                .map(Hold::reason)
+                .toList());
+        reasons.addAll(reading.reasons());
+        reasons.addAll(previousYearDifferences(reading, all, incoming));
+        reasons.add(OWNER_DECIDES);
+        store.insert(record(incoming, revisions, reasons), reading.readId());
+        return new PdfOutcome(PdfOutcome.Kind.HELD, List.of());
+    }
+
+    private Incoming incoming(Company company, SourceDocument document, PdfReading reading) {
+        List<FigureRecord> figures = reading.figures().stream()
+                .sorted(Comparator.comparing(PdfReading.Figure::item))
+                .map(figure -> new FigureRecord(published(figure.item()), figure.value(), figure.page(), null, null))
+                .toList();
+        return new Incoming(company, document, StatementOrigin.PDF, reading.periodEnd(),
+                published(reading.basis()), null, reading.unitScale(), null,
+                publishedOn(null, document, reading.periodEnd()), figures);
+    }
+
+    private static List<String> differences(PdfReading reading, StatementRecord accepted) {
+        return reading.figures().stream()
+                .filter(figure -> differs(figure.item(), figure.value(), reading.unitScale(), accepted))
+                .map(figure -> figure.item().code() + " differs from the accepted figures")
+                .toList();
+    }
+
+    private static List<String> previousYearDifferences(PdfReading reading, List<StatementRecord> all,
+            Incoming incoming) {
+        StatementRecord before = latestAccepted(all.stream().filter(one -> one.basis() == incoming.basis()))
+                .get(incoming.periodEnd().minusYears(1));
+        if (before == null) {
+            return List.of();
+        }
+        return reading.figures().stream()
+                .filter(figure -> figure.previous() != null
+                        && differs(figure.item(), figure.previous(), reading.unitScale(), before))
+                .map(figure -> figure.item().code()
+                        + ": the previous year column differs from the accepted figures")
+                .toList();
+    }
+
+    // Equal within half of the last printed place; an item the statement lacks cannot differ.
+    private static boolean differs(Item item, BigDecimal printed, BigDecimal unitScale, StatementRecord stored) {
+        BigDecimal scale = item.kind() == Item.Kind.MONEY ? unitScale : BigDecimal.ONE;
+        BigDecimal storedScale = item.kind() == Item.Kind.MONEY ? stored.unitScale() : BigDecimal.ONE;
+        BigDecimal half = printed.ulp().multiply(scale).divide(BigDecimal.valueOf(2));
+        return stored.figures().stream()
+                .filter(figure -> figure.item() == published(item))
+                .anyMatch(figure -> figure.value().multiply(storedScale)
+                        .subtract(printed.multiply(scale)).abs().compareTo(half) > 0);
+    }
+
+    private static List<StatementRecord> revisions(List<StatementRecord> all, Incoming incoming) {
+        return all.stream()
+                .filter(one -> one.basis() == incoming.basis() && one.months() == ANNUAL
+                        && one.periodEnd().equals(incoming.periodEnd()))
+                .toList();
+    }
+
+    // The next revision, held if there is any reason.
+    private StatementRecord record(Incoming incoming, List<StatementRecord> revisions, List<String> reasons) {
+        return new StatementRecord(UUID.randomUUID(), incoming.company().id(), incoming.periodEnd(), ANNUAL,
+                incoming.basis(), revisions.stream().mapToInt(StatementRecord::revision).max().orElse(0) + 1,
+                incoming.audited(), CURRENCY, incoming.unitScale(), incoming.document().id(), incoming.origin(),
+                incoming.publishedOn(), clock.instant().truncatedTo(ChronoUnit.MICROS),
+                reasons.isEmpty() ? StatementStatus.ACCEPTED : StatementStatus.HELD, List.copyOf(reasons), null,
+                incoming.figures());
     }
 
     @Override
@@ -333,24 +425,15 @@ class Statements implements Financials, StatementReview {
      */
     private Optional<StatementRecord> store(Incoming incoming, List<Hold> readHolds) {
         List<StatementRecord> all = store.statements(incoming.company().id());
-        List<StatementRecord> revisions = all.stream()
-                .filter(one -> one.basis() == incoming.basis() && one.months() == ANNUAL
-                        && one.periodEnd().equals(incoming.periodEnd()))
-                .toList();
+        List<StatementRecord> revisions = revisions(all, incoming);
         if (revisions.stream().anyMatch(one -> same(one, incoming))) {
             return Optional.empty();
         }
         List<Hold> holds = new ArrayList<>(readHolds);
         holds.addAll(StatementChecks.check(ReportingKind.valueOf(incoming.company().industry().name()),
                 internal(incoming.basis()), incoming.amounts(), previous(all, incoming)));
-        StatementRecord statement = new StatementRecord(UUID.randomUUID(), incoming.company().id(),
-                incoming.periodEnd(), ANNUAL, incoming.basis(),
-                revisions.stream().mapToInt(StatementRecord::revision).max().orElse(0) + 1, incoming.audited(),
-                CURRENCY, incoming.unitScale(), incoming.document().id(), incoming.origin(),
-                incoming.publishedOn(), clock.instant().truncatedTo(ChronoUnit.MICROS),
-                holds.isEmpty() ? StatementStatus.ACCEPTED : StatementStatus.HELD,
-                holds.stream().map(Hold::reason).toList(), null, incoming.figures());
-        store.insert(statement);
+        StatementRecord statement = record(incoming, revisions, holds.stream().map(Hold::reason).toList());
+        store.insert(statement, null);
         return Optional.of(statement);
     }
 

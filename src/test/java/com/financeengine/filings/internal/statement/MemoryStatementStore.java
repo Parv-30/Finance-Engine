@@ -4,7 +4,9 @@ import com.financeengine.filings.api.StatementRecord;
 import com.financeengine.filings.api.StatementStatus;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -16,6 +18,8 @@ class MemoryStatementStore implements StatementStore {
     final List<String> hashes = new ArrayList<>();
     final List<UUID> locked = new ArrayList<>();
     LocalDate failingPeriod;
+    private final Map<UUID, UUID> readIds = new HashMap<>();
+    final Map<UUID, String> readerVersions = new HashMap<>();
 
     void addDocument(SourceDocument document, String sha256) {
         documents.add(document);
@@ -43,11 +47,17 @@ class MemoryStatementStore implements StatementStore {
     }
 
     @Override
-    public void insert(StatementRecord statement) {
+    public void insert(StatementRecord statement, UUID readId) {
         if (statement.periodEnd().equals(failingPeriod)) {
             throw new DataAccessResourceFailureException("made up");
         }
         statements.add(statement);
+        readIds.put(statement.id(), readId);
+    }
+
+    @Override
+    public boolean readBy(UUID statementId, String readerVersion) {
+        return readerVersion.equals(readerVersions.get(readIds.get(statementId)));
     }
 
     @Override

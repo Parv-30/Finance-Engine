@@ -1,5 +1,5 @@
 package com.financeengine.filings.api;
 
 public enum StatementOrigin {
-    XBRL, SHEET
+    XBRL, SHEET, PDF
 }

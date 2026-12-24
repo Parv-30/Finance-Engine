@@ -76,12 +76,12 @@ class JdbcStatementStore implements StatementStore {
     }
 
     @Override
-    public void insert(StatementRecord statement) {
+    public void insert(StatementRecord statement, UUID readId) {
         jdbc.sql("""
                 insert into filings.statement (id, company_id, period_end, months, basis, revision, audited,
                     currency, unit_scale, document_id, origin, published_on, recorded_at, status, hold_reasons,
-                    decision_note)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    decision_note, read_id)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
                 .params(statement.id(), statement.companyId(), statement.periodEnd(), statement.months(),
                         statement.basis().name(), statement.revision(), statement.audited(), statement.currency(),
@@ -89,7 +89,7 @@ class JdbcStatementStore implements StatementStore {
                         statement.publishedOn(),
                         OffsetDateTime.ofInstant(statement.recordedAt(), ZoneOffset.UTC),
                         statement.status().name(), String.join(SEPARATOR, statement.holdReasons()),
-                        statement.decisionNote())
+                        statement.decisionNote(), readId)
                 .update();
         for (FigureRecord figure : statement.figures()) {
             jdbc.sql("""
@@ -104,9 +104,24 @@ class JdbcStatementStore implements StatementStore {
 
     @Override
     public boolean decide(UUID id, StatementStatus status, String note) {
-        return jdbc.sql("update filings.statement set status = ?, decision_note = ? where id = ? and status = 'HELD'")
-                .params(status.name(), note, id)
+        return jdbc.sql("""
+                update filings.statement set status = ?, decision_note = ?, accepted_by = ?
+                where id = ? and status = 'HELD'
+                """)
+                .params(status.name(), note, status == StatementStatus.ACCEPTED ? "OWNER" : null, id)
                 .update() == 1;
+    }
+
+    @Override
+    public boolean readBy(UUID statementId, String readerVersion) {
+        return jdbc.sql("""
+                select count(*) from filings.statement s
+                join filings.doc_read r on r.id = s.read_id
+                where s.id = ? and r.reader_version = ?
+                """)
+                .params(statementId, readerVersion)
+                .query(Integer.class)
+                .single() > 0;
     }
 
     @Override
