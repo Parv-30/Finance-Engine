@@ -510,3 +510,8 @@ ratios alone, and the site says that capital strength is not included. If no bad
 ratio is known either, Safety stays unknown.
 
 Amendment 2026-12-24 (lender warning): "profit without cash" applies to general companies only.
+
+Amendment 2026-12-24 (bank bad loans): when a bank's consolidated statement has no net
+bad-loan ratio, the ratio of the standalone statement for the same period end is used, if
+accepted and known on the date. The score says the ratio is for the company alone. Other
+figures stay consolidated.
