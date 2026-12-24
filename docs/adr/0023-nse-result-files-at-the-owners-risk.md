@@ -12,7 +12,8 @@ The owner accepts the terms risk for personal use. The application may collect r
 files of listed companies on the owner's list from the NSE feed, under these limits:
 
 - it names itself; no browser identity, cookies, proxies or other way round a block
-- one run a day, at least 30 seconds between requests, at most 20 requests a run
+- at least 30 seconds between requests, at most 400 requests a day (raised by the owner on
+  2026-12-24 from 20 a run, to finish the company list in one day)
 - the first 403, 429 or challenge page switches collection off until the owner turns it
   on again; no automatic retry
 - off by default; files stay on this machine and are not shared or committed
