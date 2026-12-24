@@ -499,3 +499,7 @@ each (`PriceReview`). Accepting replaces the stored price and keeps the old one 
 
 Amendment 2026-12-24 (NSE): ADR 0023 lifts the refusal of NSE for result files only, with
 its limits. BSE stays refused.
+
+Amendment 2026-12-24 (share count): result files do not state the number of shares, so
+`shares_outstanding` is paid-up equity capital divided by face value, both from the same
+file and context. Accepted only if it is a positive whole number; otherwise unknown.
