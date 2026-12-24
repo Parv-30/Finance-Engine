@@ -65,6 +65,7 @@ public final class ReaderRules {
     private final List<String> taxWords = new ArrayList<>();
     private final List<String> blockEnds = new ArrayList<>();
     private final List<String> subheadings = new ArrayList<>();
+    private final List<String> expenditureEnds = new ArrayList<>();
     private Layout layout;
     private String version;
     private Pattern unitCaption;
@@ -190,6 +191,11 @@ public final class ReaderRules {
         return !subheadings.contains(tidied) && tidied.matches(".*(liabilit|\\bcurrent\\b).*");
     }
 
+    /** A bank's profit and its appropriations follow the expenditure and are no part of it. */
+    boolean endsExpenditure(String tidied) {
+        return hasWord(tidied, expenditureEnds);
+    }
+
     boolean isSubheading(String tidied) {
         return subheadings.contains(tidied);
     }
@@ -227,6 +233,7 @@ public final class ReaderRules {
             case "tax-word" -> taxWords.add(fields[1]);
             case "block-end" -> blockEnds.add(fields[1]);
             case "subheading" -> subheadings.add(fields[1]);
+            case "expenditure-end" -> expenditureEnds.add(fields[1]);
             case "section" -> sections.put(fields[2], new Section(fields[1], fields.length > 3));
             case "label" -> labels.add(label(fields));
             default -> throw new IllegalStateException("Unknown rule " + fields[0]);

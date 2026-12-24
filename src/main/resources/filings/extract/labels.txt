@@ -1,7 +1,7 @@
 # Labels are compared after lower-casing and after removing numbering, note marks and the
 # bracketed remarks listed under "remark". Nothing else is matched.
 # Raise "version" when the reader's code changes; changes to this file are noticed by themselves.
-version;5
+version;6
 
 unit;crore;10000000
 unit;crores;10000000
@@ -43,6 +43,11 @@ block-end;total income
 block-end;total expenses
 block-end;total comprehensive
 block-end;other comprehensive
+
+# A heading with one of these words ends a bank's expenditure section.
+expenditure-end;profit
+expenditure-end;appropriation
+expenditure-end;appropriations
 
 # A line that may stand between a liabilities heading and its borrowings.
 subheading;financial liabilities

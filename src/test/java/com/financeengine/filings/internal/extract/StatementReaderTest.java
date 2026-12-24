@@ -327,6 +327,75 @@ class StatementReaderTest {
         assertProblem(reading, Problem.Kind.PART_MISSING, EQUITY);
     }
 
+    // A bank's appropriations end in a "TOTAL" too, which is no expense.
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {
+            "TOTAL EXPENDITURE, III. PROFIT/(LOSS), IV. APPROPRIATIONS/TRANSFERS",
+            "TOTAL EXPENDITURE, none, none",
+            "none, III. PROFIT/(LOSS), none",
+            "none, none, IV. APPROPRIATIONS/TRANSFERS"})
+    void takesNoBankExpensesFromTheAppropriations(String total, String profit, String appropriations) {
+        MadePages income = MadePages.profitAndLossHeading()
+                .text("II. EXPENDITURE")
+                .row("Interest expended", "400.00", "350.00")
+                .row("Operating expenses", "200.00", "180.00")
+                .row("Provisions and contingencies", "100.00", "110.00");
+        if (total != null) {
+            income.row(total, "700.00", "640.00");
+        }
+        if (profit != null) {
+            income.text(profit);
+        }
+        income.row("Net profit for the year", "300.00", "240.00")
+                .row("Profit brought forward", "500.00", "400.00");
+        if (appropriations != null) {
+            income.text(appropriations);
+        }
+        income.row("TOTAL", "800.00", "640.00");
+
+        Reading reading = reader.read(ReportingKind.BANK, YEAR_END, COMPANY,
+                List.of(income.page(5, PROFIT_AND_LOSS)));
+
+        assertThat(reading.figures()).containsKey(INTEREST_EXPENDED).doesNotContainKey(TOTAL_EXPENSES);
+    }
+
+    // Left out, the liabilities would be too small and nothing would say so.
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Capital|Reserves and surplus|Deposits|Borrowings|Policyholders' funds|Other liabilities and provisions",
+            "Capital|Reserves and surplus|Deposits|Borrowings|Other liabilities and provisions|Policyholders' funds",
+            "Capital|Reserves and surplus|Policyholders' funds|Deposits|Borrowings|Other liabilities and provisions",
+            "Capital|Reserves and surplus|Policyholders' funds|Minority interest|Deposits|Borrowings"
+                    + "|Other liabilities and provisions",
+            "Capital|Reserves and surplus|Minority interest 2A|Deposits|Borrowings|Other liabilities and provisions"})
+    void leavesABanksLiabilitiesUnknownWithALineAmongThemUnmatched(String lines) {
+        Reading reading = readBank(liabilities(lines));
+
+        assertThat(reading.figures()).doesNotContainKey(TOTAL_LIABILITIES);
+        assertProblem(reading, Problem.Kind.PART_MISSING, TOTAL_LIABILITIES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Capital|Options granted to staff|Reserves and surplus|Deposits|Borrowings|Other liabilities and provisions",
+            "Capital|Reserves and surplus|Minority interest|Deposits|Borrowings|Other liabilities and provisions"})
+    void readsABanksLiabilitiesWithNoLineAmongThemUnmatched(String lines) {
+        Reading reading = readBank(liabilities(lines));
+
+        assertValue(reading, TOTAL_LIABILITIES, "300", "270");
+    }
+
+    private static MadePages liabilities(String lines) {
+        MadePages sheet = MadePages.balanceSheetHeading().text("CAPITAL AND LIABILITIES");
+        for (String line : lines.split("\\|")) {
+            sheet.row(line, "100.00", "90.00");
+        }
+        return sheet.row("TOTAL", "700.00", "630.00")
+                .text("ASSETS")
+                .row("Investments", "700.00", "630.00")
+                .row("TOTAL", "700.00", "630.00");
+    }
+
     private Reading readBank(MadePages sheet) {
         return reader.read(ReportingKind.BANK, YEAR_END, COMPANY, pages(sheet, profitAndLoss()));
     }
@@ -626,7 +695,7 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("5-[0-9a-f]{12}");
+                .matches("6-[0-9a-f]{12}");
     }
 
     @Test

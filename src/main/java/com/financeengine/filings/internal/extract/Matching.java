@@ -59,6 +59,7 @@ final class Matching {
         matching.dropProfitBeforeShare(rows);
         matching.candidates.forEach(matching::decide);
         matching.holdPartlyReadSums(rows);
+        matching.holdBankLiabilities(rows);
         matching.holdTax(rows);
         matching.holdProfitBeforeShare(rows);
         return new Result(matching.figures, matching.figureRows, matching.problems, matching.unmatched);
@@ -78,7 +79,8 @@ final class Matching {
                 if (heading.isPresent()) {
                     section = heading.get().name();
                     headingsSeen.add(section);
-                } else if (rules.mayHeadAnotherSection(label)) {
+                } else if (rules.mayHeadAnotherSection(label)
+                        || section.equals("expenditure") && rules.endsExpenditure(label)) {
                     section = "";
                 }
                 if (!label.isEmpty()) {
@@ -88,8 +90,8 @@ final class Matching {
             }
             take(row, label, section, afterPlainText);
             afterPlainText = false;
-            // A total closes the liabilities it sums; what follows needs a heading of its own.
-            if (section.endsWith("current-liabilities") && rules.isTotal(label)) {
+            // A total closes what it sums; what follows needs a heading of its own.
+            if ((section.endsWith("current-liabilities") || section.equals("expenditure")) && rules.isTotal(label)) {
                 section = "";
             }
         }
@@ -174,6 +176,44 @@ final class Matching {
             figureRows.remove(item);
             problem(Problem.Kind.PART_MISSING, item, "a line beside its parts matched no label");
         }
+    }
+
+    /**
+     * A bank may print liabilities under lines of their own, such as policyholders' funds. Any
+     * unmatched line from the reserves to the total may be one.
+     */
+    private void holdBankLiabilities(List<Row> rows) {
+        List<Row> parts = figureRows.get(Item.TOTAL_LIABILITIES);
+        if (kind == ReportingKind.BANK && parts != null && hasUnmatchedLiability(rows, parts)) {
+            figures.remove(Item.TOTAL_LIABILITIES);
+            figureRows.remove(Item.TOTAL_LIABILITIES);
+            problem(Problem.Kind.PART_MISSING, Item.TOTAL_LIABILITIES, "a line among its parts matched no label");
+        }
+    }
+
+    private boolean hasUnmatchedLiability(List<Row> rows, List<Row> parts) {
+        int first = parts.stream().mapToInt(part -> indexOf(rows, part)).min().orElseThrow();
+        int last = parts.stream().mapToInt(part -> indexOf(rows, part)).max().orElseThrow();
+        Set<Row> reserves = Collections.newSetFromMap(new IdentityHashMap<>());
+        candidates.getOrDefault(Item.EQUITY, List.of()).stream()
+                .filter(candidate -> candidate.label().component().equals("reserves"))
+                .forEach(candidate -> reserves.add(candidate.row()));
+        List<Row> statement = rows.stream()
+                .filter(row -> row.part() == rows.get(first).part() && row.hasFigures())
+                .toList();
+        int from = indexOf(statement, rows.get(first));
+        while (from > 0 && !reserves.contains(statement.get(from - 1)) && !isTotal(statement.get(from - 1))) {
+            from--;
+        }
+        int to = indexOf(statement, rows.get(last));
+        while (to + 1 < statement.size() && !isTotal(statement.get(to + 1))) {
+            to++;
+        }
+        return statement.subList(from, to + 1).stream().anyMatch(unmatchedRows::contains);
+    }
+
+    private boolean isTotal(Row row) {
+        return rules.isTotal(rules.tidy(row.label()));
     }
 
     private boolean mayLackAPart(Item item) {
