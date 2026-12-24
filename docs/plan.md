@@ -513,7 +513,7 @@ in the RFC.
 ### 3.1 Source check (no code). Status: Done, except XBRL tags and price layout (owner files needed)
 ### 3.2 Companies. Status: Done
 ### 3.3 Fetcher and robots. Status: Done; not wired to anything until 3.4
-### 3.4 Sites, documents, collect workflow. Status: Not started
+### 3.4 Sites, documents, collect workflow. Status: Done; no web requests yet; file names must start with the ISIN
 ### 3.5 Statements, sheet import, review. Status: Not started
 ### 3.6 XBRL reader. Status: Reader done for general companies; banks and insurers not mapped; storage follows 3.5
 ### 3.7 Prices and actions. Status: Done; simple price layout only, no web requests yet
