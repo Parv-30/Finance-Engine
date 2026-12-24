@@ -68,6 +68,7 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/filings/reads`, `.../reads/{id}` | PDF reads and their lines |
 | `GET /api/v1/filings/reads/{id}/sheet` | A reading as a sheet |
 | `GET /api/v1/documents/{id}/pages/{n}/image` | Picture of a PDF page |
+| `GET /api/v1/filings/accuracy` | PDF reader against XBRL |
 | `GET /api/v1/companies/{id}/score` | Score of a company |
 | `GET`, `POST /api/v1/research/rule-sets` | List and save screening rules |
 | `POST /api/v1/research/screen` | Screen companies |
@@ -88,12 +89,12 @@ login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 ### `GET /api/v1/workflows`
 
-Each workflow name once, with its latest version. There are five:
+Each workflow name once, with its latest version. There are seven:
 `marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload`,
-`filings.collect-site` and `filings.read-pdf`. Start `filings.collect-site` with
-[site collection](#filing-requests), not by name: it needs a company.
-`filings.read-pdf` (PDF reading, in progress) needs a read that no request creates
-yet, so starting it by name does nothing useful.
+`filings.collect-site`, `filings.read-pdf`, `filings.risk-notes` and
+`research.explain`. The last four need input, so start them with their own requests,
+not by name: [site collection](#sites), [PDF reads](#pdf-reads),
+[risk notes](#risk-notes) and [explanations](#explanations).
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
@@ -681,6 +682,28 @@ jump in scale, a statement page not found); or if there is no figure to give.
 `GET /api/v1/documents/{id}/pages/{n}/image` returns page `n` (from 1) of a stored
 PDF as `image/png`. It gets 404 for a page the file does not have and 409 if the
 document is not a stored PDF or the file is refused (for example, encrypted).
+
+### Accuracy
+
+`GET /api/v1/filings/accuracy` compares stored readings with accepted annual XBRL
+statements. It is worked out on each request and changes nothing. XBRL of the year
+being judged is kept from the acceptance rule.
+
+It returns `currentVersion`, `switchedOnVersion` (empty when automatic acceptance is
+off), `filesNotRead`, `yearsHeldXbrl` and `versions`, the current one first. A version
+with nothing measured is left out. Each has:
+
+| Field | Meaning |
+|---|---|
+| `readerVersion` | Version of the reading rules |
+| `statements`, `statementsAccepted` | Company years read; those accepted, or that would be |
+| `figures`, `figuresAccepted` | Their XBRL figures; those accepted |
+| `figuresJudged` | Figures that could be accepted with any of the files held, in any order |
+| `uncheckedAccepted` | Figures that could be accepted and that XBRL does not give |
+| `filesNotRead` | Files with XBRL for the year that this version has not read |
+| `reading` | `correct`, `wrong`, `missing`, `total`, over every file read |
+| `companies`, `items` | The same counts by company and by figure |
+| `wrongAccepted` | Figures that could be accepted and differ from XBRL: `companyId`, `company`, `periodEnd`, `basis`, `item`, `read`, `readUnitScale`, `xbrl`, `xbrlUnitScale`, `documentId`, `page`, `byChecks` |
 
 ## Scores and shortlists
 

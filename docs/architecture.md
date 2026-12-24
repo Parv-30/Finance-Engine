@@ -1,8 +1,7 @@
 # Architecture
 
-This describes the code on `main` at the end of phase 3. Anything marked "planned"
-is not built. Parts of phase 4 (the AI filing reader) are on `main` and are marked
-"in progress": they are not reachable from the site or from a request of their own.
+This describes the code on `main` at the end of phase 4. Anything marked "planned"
+is not built.
 
 ## Overview
 
@@ -20,8 +19,11 @@ flowchart LR
     engine["engine: scheduler, workers, lease recovery, event relay"]
     md["marketdata: NAVs, share prices, corporate actions, jobs"]
     pf["portfolio: SIPs, transactions, allotment, figures"]
-    fl["filings: companies, sites, documents, statements"]
-    rs["research: fund rankings, company scores, shortlists"]
+    fl["filings: companies, documents, statements, PDF reader, risk notes"]
+    rs["research: fund rankings, company scores, shortlists, explanations"]
+    ai["ai: language model client, off by default"]
+    fl --> ai
+    rs --> ai
     web --> engine
     web --> md
     web --> pf
@@ -30,6 +32,7 @@ flowchart LR
     engine -->|"step handlers, events"| md
     engine -->|"events"| pf
     engine -->|"step handlers"| fl
+    engine -->|"step handlers"| rs
     pf -->|"NavHistory"| md
     rs -->|"prices, fund catalogue"| md
     rs -->|"companies, statements"| fl
@@ -43,6 +46,8 @@ flowchart LR
   fl -->|"HTTPS, off by default"| sites["Company websites the owner permitted"]
   md --> files[("data/nav, data/prices/inbox")]
   fl --> docs[("data/filings and its inbox")]
+  ai --> db
+  ai -.->|"HTTPS, off by default"| nvidia["NVIDIA API"]
 ```
 
 ## Modules
@@ -52,9 +57,9 @@ flowchart LR
 | engine | Workflows, job queue, run history, outbox, event relay, scheduler | `engine` |
 | marketdata | Mutual fund NAVs, share prices, corporate actions, held rows, reload and backfill jobs | `marketdata` |
 | portfolio | SIPs, transactions, allotment, value and XIRR | `portfolio` |
-| filings | Companies, site register, downloader, documents, statements, XBRL reader; PDF reader (in progress) | `filings` |
-| research | Fund rankings, company scores, rule sets, saved shortlists | `research` |
-| ai | Language model client (in progress; nothing calls it) | `ai` |
+| filings | Companies, site register, downloader, documents, statements, XBRL reader, PDF reader, accuracy, risk notes | `filings` |
+| research | Fund rankings, company scores, rule sets, saved shortlists, explanations | `research` |
+| ai | Language model client, limits, call log | `ai` |
 | web | REST controllers; the application serves the built site | none |
 
 Each module has an `api` package, the only part other modules may use, and an
@@ -65,8 +70,7 @@ depending on the module ([ADR 0005](adr/0005-modules-register-with-engine.md)).
 ### Allowed dependencies
 
 `A --> B` means code in A may use B's `api` package. These are the rules the tests
-enforce. Two allowed arrows are not used yet: `filings` to `ai` and `research` to
-`engine`.
+enforce. One allowed arrow is not used: `ai` to `engine`.
 
 ```mermaid
 flowchart LR
@@ -81,13 +85,14 @@ flowchart LR
   portfolio --> engine
   ai --> engine
   filings --> ai
+  research --> ai
   research --> marketdata
   research --> filings
   portfolio --> marketdata
 ```
 
 `engine` depends on no module. `portfolio` and `ai` do not depend on each other, and
-`web` does not use `ai`.
+`web` does not use `ai` ([ADR 0029](adr/0029-research-may-use-ai.md)).
 
 ### Shared code
 
@@ -240,7 +245,7 @@ sequenceDiagram
 
 The portfolio consumers ignore the payload. Each one creates the SIP purchases that
 have fallen due and allots from what is stored, so a repeated or missed event is made
-up by the next. `filings` and `research` publish no events.
+up by the next. `filings`, `research` and `ai` publish no events.
 
 ## NAV collection
 
@@ -407,8 +412,9 @@ flowchart LR
   checks -->|"any failure"| held["HELD"]
   held -->|"accept with a note"| ok
   held -->|"reject"| no["REJECTED"]
-  docs -.->|"filings.read-pdf, in progress"| pdf["PDF reader"]
-  pdf -.->|"always"| held
+  docs -->|"filings.read-pdf"| pdf["PDF reader"]
+  pdf -->|"held, unless switched on and proven"| held
+  pdf -.->|"automatic acceptance, off by default"| ok
 ```
 
 ### Collecting from a company site
@@ -495,7 +501,11 @@ flagged. Actions are entered by hand and cancelled, never deleted.
 ## Scores and shortlists
 
 Scores are calculated by code on each request, from accepted statements and stored
-closes. The scorecard is `research/scorecard-1.properties`, version 1.
+closes. The scorecard in use is `research/scorecard-2.properties`, version 2. Its
+numbers are those of version 1; the new version records that a lender is scored without
+capital adequacy when it is unknown and that a bank's own bad-loan ratio may be used.
+Saved shortlists name the version they were made with. Nothing forces a new version
+when a scoring rule changes later.
 
 ```mermaid
 flowchart LR
@@ -533,20 +543,99 @@ actions, held statements, company names and status are as recorded now.
 A score orders companies by fixed rules. It has not been tested as a predictor and
 is not advice.
 
-## Phase 4, in progress
+## PDF reading
 
-- **PDF reading.** Code finds the statement pages of a stored PDF, reads labelled
-  rows and checks them. Workflow `filings.read-pdf` (steps `read` and `check`, one
-  unfinished read at a time) stores the lines read in `filings.doc_read` and
-  `filings.read_line`. A reading of a period that already has an accepted sheet or
-  XBRL statement is only compared with it; otherwise it becomes a held statement.
-  Nothing is accepted automatically. No request starts a read, so the running
-  application does not do this yet. Accuracy has not been measured.
-- **Language model client.** `ai.api.LanguageModel` sends a request to the NVIDIA
-  API when `finance.ai.enabled` is `true` (off by default). It limits size and calls
-  per minute and day, records each call in `ai.model_call` without the text sent,
-  and returns the stored reply for an identical request. No other module calls it,
-  and it has not been tried against the real service.
+No AI is involved ([ADR 0024](adr/0024-figures-read-by-code-never-by-ai.md)). Workflow
+`filings.read-pdf`, version 1, is started by the owner for one document, year end and
+basis. One read may be unfinished at a time.
+
+```mermaid
+flowchart TD
+  start["Owner starts a read"] --> pages["read: find the statement pages, or take the given ones"]
+  pages --> own{"Each page shown to be the company's?"}
+  own -->|No| nothing["NOTHING: no figure"]
+  own -->|Yes| twice["Read by position and again in the file's order; section sums, earnings per share"]
+  twice --> lines[("doc_read, read_line")]
+  lines --> check{"check: accepted XBRL or sheet statement for this year?"}
+  check -->|Yes| compared["COMPARED only"]
+  check -->|No| stmt["Statement with its reading evidence"]
+  stmt --> auto{"Switched on for this version and all conditions met?"}
+  auto -->|No| held["HELD"]
+  auto -->|Yes| ok["ACCEPTED, by CHECKS"]
+```
+
+- **Limits.** PDFBox, one page at a time with disk scratch space; 80 MB, 1,000 pages,
+  10 pages per statement. Encrypted files are refused, also those that open with an
+  empty password.
+- **Version.** The reader version is the number in the label list plus a hash of the
+  label and layout files, so any change to them gives a new version.
+- **Not read.** Scanned pages (no words) and layouts the rules do not know. At the last
+  recorded check a bank's annual report gave no figure
+  ([report layouts](research/report-layouts.md)).
+- **Review.** Pages are shown as images drawn by the application
+  ([ADR 0026](adr/0026-page-images-instead-of-inline-pdfs.md)).
+
+### Automatic acceptance
+
+Off unless `finance.filings.auto-accept-reader-version` names the version that read the
+statement ([ADR 0025](adr/0025-automatic-acceptance-needs-independent-evidence.md)).
+It accepts only a whole annual statement, never for an insurer or for pages the owner
+gave, and only when:
+
+- the reader reported no problem, both readings agree and the statement checks pass
+- the previous year column agrees with an accepted statement or another file's reading
+- every figure is inside a sum that holds, or equals another file's reading
+- nothing else known of that year disagrees, the year is not already accepted and the
+  owner has not rejected a statement of it
+
+Held statements are judged again after later reads and imports. The evidence is stored
+with the statement, and the owner can reject it.
+
+### Accuracy
+
+`GET /api/v1/filings/accuracy` runs the rule over stored readings with the XBRL of the
+year withheld and counts wrong figures accepted, coverage and reading results. It is
+computed on request and writes nothing. **No measurement has been made**, so the
+accuracy of the reader is unknown.
+
+## AI analysis
+
+Off by default (`finance.ai.enabled=false`). The application has not called the real
+service; tests use a local imitation.
+
+```mermaid
+sequenceDiagram
+  participant O as Owner
+  participant M as filings or research
+  participant A as ai
+  participant N as NVIDIA API
+  O->>M: preview
+  M-->>O: exact text and its hash
+  O->>M: send, with the hash
+  M->>M: start a run (409 if the text changed)
+  M->>A: ask
+  A->>A: enabled, size, stored reply, rate and daily limits
+  A->>N: one chat call over HTTPS, no redirects
+  N-->>A: reply
+  A-->>M: reply
+  M->>M: check the reply; keep it, or discard it and fail the run
+```
+
+| | Risk notes (`filings.risk-notes`) | Explanation (`research.explain`) |
+|---|---|---|
+| Sent | Up to 20 picked pages of an annual report or results file, at most 58,000 characters, which must name the company on them or in the first 5 pages | One company's name, industry, figures, measures, scores and warnings |
+| Kept only if | At most 10 notes, each quote a whole sentence or clause of its page, no number beyond the quote | At most 5 paragraphs, no number that was not sent with the same sign and unit |
+| Stored in | `filings.report_note` | `research.explanation`, marked out of date when the figures change |
+
+The model never sees portfolio data, rule sets or shortlists
+([ADR 0027](adr/0027-report-text-sent-at-the-owners-risk.md),
+[ADR 0028](adr/0028-only-confirmed-public-text-and-code-results-are-sent.md)). Nothing
+reads its text back into figures or scores.
+
+`ai` records each call in `ai.model_call` with a hash of the request, not its text, and
+keeps the reply to reuse for an identical request. A limit, a 429 or a pause defers the
+step without using an attempt. Five failures in a row pause calls for 15 minutes. Other
+failures are retried (3 attempts) or, for a refused request, fail at once.
 
 ## Website
 
@@ -561,10 +650,13 @@ into `src/main/resources/static/`. No Node.js process runs with the application.
 | Investments | SIPs and transactions, with forms |
 | Companies, and one company | The list with scores; file imports; score, measures, statements with sources, share price, documents and site collection, corporate actions, details |
 | Shortlist | Screening rules, result, save, saved shortlists |
-| Review | Held NAVs, held statements and held share prices |
+| Review | Held NAVs, held statements and held share prices; statements accepted by checks |
+| Saved reports, under a company | PDF reads, each figure on a picture of its page |
+| Accuracy, under Review | The PDF reader against XBRL |
+| Explanation and risk notes, under a company | AI text, with the text to be sent shown first |
 
 The site formats figures and does not calculate scores or portfolio figures. It has
-no page for runs, jobs, dead deliveries or PDF reads.
+no page for runs, jobs or dead deliveries.
 
 ## Tables
 
@@ -587,6 +679,9 @@ erDiagram
   statement ||--o{ figure : has
   document ||--o{ doc_read : "read in"
   doc_read ||--o{ read_line : has
+  reading ||--o{ reading_figure : has
+  reading ||--o{ reading_page : has
+  document ||--o{ report_note : "noted in"
   shortlist ||--o{ shortlist_entry : has
 ```
 
@@ -614,10 +709,13 @@ erDiagram
 | `filings.site` | Site register |
 | `filings.document` | Listed and stored documents |
 | `filings.statement`, `filings.figure` | Statement revisions and their figures |
-| `filings.doc_read`, `filings.read_line` | PDF reads (in progress) |
+| `filings.doc_read`, `filings.read_line` | PDF reads and their lines |
+| `filings.reading`, `reading_figure`, `reading_page` | Evidence kept of a reading, never changed |
+| `filings.report_note` | Risk notes |
+| `research.explanation` | Explanations |
 | `research.rule_set` | Saved screening rules |
 | `research.shortlist`, `research.shortlist_entry` | Saved shortlists |
-| `ai.model_call` | Model calls (in progress) |
+| `ai.model_call` | Model calls and replies |
 
 NAVs, prices, amounts, units and statement figures are `numeric` in the database and
 `BigDecimal` in Java. `research.shortlist_entry` refers to a company by ID without a
@@ -627,7 +725,7 @@ foreign key, because the schemas are kept apart.
 
 At startup Flyway runs once for each of the six schemas, with scripts from
 `db/migration/<module>/` and a separate history table. `engine` has two scripts,
-`marketdata` seven, `filings` four, `portfolio`, `research` and `ai` one each. Data
+`marketdata` seven, `filings` six, `portfolio` one, `research` two and `ai` three. Data
 access uses Spring JDBC, not JPA
 ([ADR 0006](adr/0006-jdbc-and-flyway-per-module.md)).
 
@@ -662,8 +760,10 @@ See the [API reference](api.md). The login is a single in-memory user with a BCr
 hash. Only the health endpoints are open. The content security policy is
 `default-src 'self'`. Portfolio values are kept out of paths, events and logs.
 Downloaded and imported files are treated as untrusted: they are stored under their
-hash, served as attachments, and XML is parsed without external entities. No
-module sends anything to a language model.
+hash, served as attachments, and XML is parsed without external entities. PDFs are
+read within size and time limits. Report text is treated as data, not instructions,
+and replies are checked in code. Nothing is sent to a language model unless AI is
+switched on and the owner confirms the text.
 
 ## Settings
 
@@ -711,6 +811,7 @@ startup.
 | `finance.filings.max-bytes` | `80MB` (at most 80MB) |
 | `finance.filings.user-agent-contact` | empty |
 | `finance.filings.data-dir` | `data/filings` |
+| `finance.filings.auto-accept-reader-version` | empty (automatic acceptance off) |
 | `finance.research.stale-months` | `18` |
 | `finance.research.stale-price-days` | `10` |
 | `finance.ai.enabled` | `false` |
@@ -746,6 +847,9 @@ startup.
 - A wrongly accepted statement cannot be withdrawn; only a later revision replaces
   it
 - The share count from XBRL is approximate and sometimes unknown
+- The PDF reader's accuracy is not measured; scanned reports, protected files and bank
+  annual reports are not read
+- AI risk notes and explanations have not been tried against the real service
 - There is no request to add a single document address by hand, and no download of
   an empty figure sheet
 - More than a few workers can run short of database connections (pool size 5);

@@ -58,35 +58,48 @@ Scores have not been checked with real companies.
   split correctly or left unknown; total equity that includes other owners' share is
   not taken as the owners' equity
 
-### Language model client (RFC 0006), not used
+### Filing reader and AI analysis (RFC 0006)
 
-Off by default and nothing calls it.
-
-#### Added
-
-- A client for the language model, with limits on size and on calls per minute and
-  per day, reuse of stored replies and a record of each call (migration `ai/V1`)
-
-### Report reader (RFC 0006), partly built
-
-Not connected: nothing calls it, nothing it reads is saved, and it makes no AI
-calls. It has been tried on one company only.
+Accuracy has not been measured. AI is off by default and has not been tried against the
+real service from the application.
 
 #### Added
 
-- Reading words and positions from saved PDF reports, finding likely statement pages
-  and drawing page images, with limits on size, pages and time
-- Reading figures from statement tables by their labels, twice, with checks;
-  accuracy on real reports is unknown
+- Reading figures from a saved PDF report without AI: page finding, two readings,
+  checks, held statements, a sheet of a reading and page images (migrations
+  `filings/V4`), with requests and website pages
+- Automatic acceptance on independent evidence, **off** until a reader version is named
+  (migration `filings/V5`)
+- An accuracy report against XBRL and its page
+- AI risk notes from chosen report pages (migration `filings/V6`) and plain-words
+  explanations of a score (migration `research/V2`), with a preview of what is sent,
+  checks on the reply, requests and pages
+- A client for the language model, with limits, a pause after failures, reuse of stored
+  replies and a record of each call (migrations `ai/V1` to `V3`)
+
+#### Changed
+
+- The scorecard is version 2: it records that lenders are scored without capital data
+  when it is unknown and that a bank's own bad-loan ratio may be used. The numbers are
+  those of version 1
 
 #### Fixed
 
 - Reading of layouts found in a real report
 - Pages not shown to be the company's own statements are refused
+- A bank's totals are no longer taken from the wrong lines of its report
+
+#### Not done
+
+- Measuring accuracy and switching automatic acceptance on
+- Reading scanned reports: set aside by the owner; an OCR trial read no page
+- Bank annual reports (nothing was read at the last check) and protected files
 
 #### Decided
 
-- Approved designs for the stock pages and the report reader pages
+- Figures are read by code, never by AI
+  ([ADR 0024](docs/adr/0024-figures-read-by-code-never-by-ai.md) to
+  [ADR 0029](docs/adr/0029-research-may-use-ai.md))
 - The NVIDIA terms allow trial and evaluation use only
   ([notes](docs/research/ai-terms-and-models.md))
 

@@ -13,14 +13,18 @@ by SEBI), multiple users, microservices, training a model, drag-and-drop editor,
 creating workflows from plain English (possible later).
 
 ## Flow
-`Scheduler → Collectors → AI reader → Checks → Database → Dashboard, Ask, Alerts`
+`Scheduler → Collectors → Readers (code) → Checks → Database → Dashboard, Ask, Alerts`
+
+Figures are read by code, never by AI
+([ADR 0024](adr/0024-figures-read-by-code-never-by-ai.md)).
 
 ## Features
 - **Stocks:** balance sheet, profit, cash flow, debt, multi-year trends, warning signs
 - **Funds:** returns against benchmark, risk, expense ratio, holdings, manager changes
 - **SIPs:** amount invested, current value, XIRR, overlap between funds
-- **Shortlist:** filter → score (code) → AI reads filings of top names → show
-  why listed, what could go wrong, graphs, data age → save to track later.
+- **Shortlist:** filter → score (code) → optional AI risk notes from a company's
+  report → show why listed, what could go wrong, graphs, data age → save to track
+  later.
   Banks and lenders have their own scorecard; funds are compared within category
 - **Strategy checks:** emergency money, goals, asset mix, rebalancing drift,
   tax holding periods. Thresholds and tax rates are settings, to be verified
@@ -49,8 +53,8 @@ outage delays work and never corrupts stored data.
 
 ## Testing
 Hand-worked examples for calculations. Engine tests kill a worker mid-run.
-AI reader accuracy is measured by comparing PDF extraction with XBRL figures for
-the same company and period.
+PDF reader accuracy is measured by comparing what the code reads with XBRL figures
+for the same company and period.
 
 ## Data sources
 Unverified until used. Check licences and site terms first.
@@ -87,7 +91,9 @@ the points that apply to it.
 
 **AI**
 - Downloaded documents are untrusted data, never instructions
-- Unverified extractions are held for review
+- AI reads and fills in no figure. Figures read from a PDF are held for review unless
+  the owner has switched on automatic acceptance for a measured reader version
+  ([ADR 0025](adr/0025-automatic-acceptance-needs-independent-evidence.md))
 - AI may suggest and test a repair. Changing a source or parser needs the owner's
   approval; AI never overwrites verified records, turns off checks or changes a
   formula or scoring rule

@@ -34,8 +34,9 @@ Built: the workflow engine, daily mutual fund NAV collection, SIP and transactio
 tracking, a website with graphs, fund rankings, and stock research: company figures
 can be loaded and reviewed, and scores and shortlists are worked out from them and
 the imported prices; see [Companies and stock research](#companies-and-stock-research).
-The application makes no AI calls: a client for a language model is built, but it is
-off by default and nothing uses it.
+Saved PDF reports can be read for figures by the application's own code, without AI.
+Optional AI risk notes and score explanations are built but **off by default**, and the
+application has never called the model service.
 
 What exists today:
 
@@ -52,6 +53,10 @@ What exists today:
   each company, shortlist and review
 - A list of companies to study, with share prices, documents and sites, figures with
   checks and review, scores and shortlists
+- Reading figures from a saved PDF report, with a picture of the page behind each
+  figure, and an accuracy report against XBRL
+- AI risk notes from report pages and plain-words explanations of a score (off by
+  default)
 - A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
@@ -74,8 +79,16 @@ What has been checked, and what has not (as of 2026-12-24):
 - The owner's browser check of the held prices page is still pending.
 - **Scores have been spot-checked on only a few real companies**, and how often
   result files are read correctly has not been measured.
-- The PDF report reader has been tried on one company only; its accuracy in general
-  is **unknown**.
+- **The PDF report reader's accuracy has not been measured.** It was compared with
+  XBRL on one company's reports (Reliance, where the figures read matched), and on a
+  bank's annual report it read nothing
+  ([report layouts](docs/research/report-layouts.md)).
+- **Automatic acceptance of PDF readings is off**, and no reader version has been
+  measured for it.
+- **AI is off by default and has never been tried against the real service from the
+  application.**
+- Scanned reports are not read. The owner has set that work aside; an
+  [OCR trial](docs/research/ocr-trial.md) read no page.
 
 | Phase | Result | State |
 |---|---|---|
@@ -84,7 +97,7 @@ What has been checked, and what has not (as of 2026-12-24):
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
 | Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run done |
 | 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Built, with pages; not accepted with real data |
-| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading, and a model client; neither is connected); no AI calls |
+| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Built and reviewed; accuracy not measured; AI off and untried; scanned reports set aside |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
 ## Prerequisites
@@ -139,7 +152,7 @@ Copy `.env.example` to `.env` in the project root and fill it in. Git ignores `.
 |---|---|
 | `DB_PASSWORD` | Password of the `finance` role. Required |
 | `APP_PASSWORD` | Login password for the application. Required |
-| `NVIDIA_API_KEY` | Only for the language model client, which is off and unused. Leave it empty |
+| `NVIDIA_API_KEY` | Only for the optional [AI analysis](#ai-analysis-off-by-default), which is off by default. Leave it empty otherwise |
 
 `.env` is read as a Java properties file:
 
@@ -223,7 +236,10 @@ light and dark modes.
 | Companies | Add a company, bring in files, and see each company's score; see [Companies and stock research](#companies-and-stock-research) |
 | Company page | Score and warnings, each measure, figures with their sources, share price, documents and collection, share changes, company details |
 | Shortlist | Set rules, see which companies pass, and save the rules or the result |
-| Review | Held company results, share prices and fund prices: accept or reject each one |
+| Review | Held company results, share prices and fund prices: accept or reject each one. Lists results accepted by the checks |
+| Saved reports (from a company) | Read figures from a saved PDF and see each line on a picture of its page |
+| Accuracy (under Review) | What the report reader got right and wrong against XBRL |
+| Explanation and risk notes (from a company) | The optional AI text, with a check of what will be sent first |
 
 ### Recording SIPs
 
@@ -369,7 +385,8 @@ companies, banks and NBFCs, in the current exchange taxonomy and the older one.
 Insurers' figures are not mapped. An older file that names no ISIN is checked by the
 company's exchange symbol instead; if the symbol does not match the one recorded for
 the company, the statement is held. A value the reader cannot take without guessing is
-left unknown or the statement is held.
+left unknown or the statement is held. This includes a bank group's equity that
+cannot be shown to leave out other owners' share.
 
 Documents can also be collected from a site you have entered and permitted. The
 downloader is off by default (`finance.filings.scrape-enabled`), obeys `robots.txt`,
@@ -390,26 +407,58 @@ for the same period end is used, and the answer says so.
 A score or a shortlist orders companies by fixed rules. It is not a probability of
 profit and not investment advice.
 
-### PDF reports: not connected
+### Reading a saved PDF report
 
-Code exists to read the words of a saved PDF report, find likely statement pages and
-read figures from them twice, with checks. It refuses a page it cannot show to belong
-to the company. **Nothing calls it and nothing it reads is saved.** It has been tried
-on one company only.
+On a company's saved reports page (or with the [API](docs/api.md#pdf-reads)), choose a
+stored PDF, the year end and whether you want the group or the company alone. The code
+finds the balance sheet and profit and loss pages, or takes the pages you give, and
+reads them in two ways. No AI is used and nothing leaves the computer.
+
+- The result is a **held** statement for you to accept or reject. Each figure links to
+  a picture of its page. A reading can be downloaded as a sheet, corrected and
+  imported.
+- If an accepted XBRL or sheet statement already covers that year, the reading is only
+  compared with it.
+- **Not read:** scanned pages; protected (encrypted) files, including ones that open
+  without a password but forbid copying; and, at the last check, bank annual reports.
+  Layouts the rules do not know are read partly or not at all.
+- The rules were changed after that bank check, and no new check is recorded
+  ([report layouts](docs/research/report-layouts.md)). Compare a reading with its page
+  before accepting it.
+
+**Automatic acceptance** is built and **off** (`finance.filings.auto-accept-reader-version`
+is empty). When switched on for a reader version, a statement is accepted only if
+independent evidence agrees
+([ADR 0025](docs/adr/0025-automatic-acceptance-needs-independent-evidence.md)). Set it
+only after the accuracy page shows measured results for that version. Measuring needs
+XBRL files and reports of the same years, and has not been done.
+
+### Result files from NSE
 
 The owner has decided to allow collecting result files from NSE, whose terms forbid
 automated collection, at the owner's risk
 ([ADR 0023](docs/adr/0023-nse-result-files-at-the-owners-risk.md)). The application
 does not do this, and the collection script is not in this repository.
 
-### Language model client: not used
+### AI analysis: off by default
 
-The AI parts of the report reader are not built. A client for the language model they
-would use exists. It is off (`finance.ai.enabled=false`) and nothing calls it. It
-sends the key only to NVIDIA's service or to this computer, limits the size of a
-request and the number of calls per minute and per day, records each call, and reuses
-the stored reply to an identical request. The NVIDIA terms that were checked allow
-trial and evaluation use only ([notes](docs/research/ai-terms-and-models.md)).
+With `finance.ai.enabled=true` and a key, two things can be asked for, one at a time:
+
+- **Risk notes**: from up to 20 pages you pick of one annual report or results file.
+  A note is kept only if its quote is on the page.
+- **An explanation** of one company's figures and scores in plain words. A reply with
+  a number that was not sent is refused. The code cannot tell whether the words are
+  right, so check them against the figures.
+
+You see the text before it is sent. It goes to NVIDIA, which learns which company you
+are looking into. Portfolio data, shortlists and file names are never sent. The
+checked NVIDIA terms allow trial and evaluation use only, and treat what is sent as
+possibly kept and used for training; read the
+[notes](docs/research/ai-terms-and-models.md) before switching it on.
+
+**Neither has been tried against the real service from the application.** Its tests use
+a local imitation. With AI off, everything else works and text already stored stays
+visible.
 
 ## Past prices: backfill and reload
 
@@ -550,8 +599,7 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
 ## Documentation
 
 - [API reference](docs/api.md) and [Architecture](docs/architecture.md) (with
-  diagrams). The architecture covers phases 0 to 2 only: not fund rankings, and not
-  the stock or report-reading work
+  diagrams)
 - [Design](docs/design.md): the goal of the whole project
 - [Plan](docs/plan.md): phases and acceptance criteria
 - [RFC 0001](docs/rfcs/0001-skeleton-and-engine-contracts.md),
@@ -559,6 +607,6 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
   [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
   [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md),
   [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) and
-  [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (partly built)
+  [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (parts A and B built)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)
