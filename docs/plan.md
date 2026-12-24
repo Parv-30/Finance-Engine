@@ -549,7 +549,7 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 
 ## Backlog: financial correctness
 
-Recorded 2026-12-24. Not started. Each item is checked against the code before work begins.
+Recorded 2026-12-24. Starts only after phase 4. Each item is checked against the code before work begins.
 
 ### C1 Warn on old prices and mixed price dates in values and totals. Status: Not started
 ### C2 XIRR: say why it cannot be shown; handle more than one answer. Status: Not started
