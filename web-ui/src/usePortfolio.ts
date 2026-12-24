@@ -11,12 +11,12 @@ export interface Reloadable<T> {
 // One for the whole site, so that leaving a page does not free its forms to send again.
 const gate = createGate();
 
-export const useSaving = () => useSyncExternalStore(gate.subscribe, gate.busy);
+export const useSaving = () => useSyncExternalStore(gate.subscribe, gate.busy, gate.busy);
 
 export function useReloadable<T>(load: (signal: AbortSignal) => Promise<T>, key?: unknown): Reloadable<T> {
   const [answer, setAnswer] = useState<{ value: T | null; failed: boolean }>({ value: null, failed: false });
   // Every change that ends, however it ends, may have altered what is listed.
-  const changes = useSyncExternalStore(gate.subscribe, gate.ended);
+  const changes = useSyncExternalStore(gate.subscribe, gate.ended, gate.ended);
 
   useEffect(() => {
     const controller = new AbortController();

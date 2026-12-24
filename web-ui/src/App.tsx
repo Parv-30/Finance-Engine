@@ -33,7 +33,7 @@ export function App() {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'light');
   // Kept here, so that the fund is still open after a visit to another place.
   const [fund, setFund] = useState<Scheme | null>(null);
-  const company = /^#\/companies\/([^/]+)$/.exec(hash)?.[1] ?? null;
+  const [, company = null, below] = /^#\/companies\/([^/]+)(?:\/(reports(?:\/.*)?))?$/.exec(hash) ?? [];
   const at = company === null ? hash : '#/companies';
   const place = PLACES.find((candidate) => candidate.hash === at) ?? PLACES[0];
   const held = useHeld(place.name === 'Review');
@@ -72,7 +72,7 @@ export function App() {
         ) : place.name === 'Top funds' ? (
           <TopFunds />
         ) : place.name === 'Companies' ? (
-          <Companies open={company} heldResults={statements.value?.length ?? null} theme={theme} />
+          <Companies open={company} below={below} heldResults={statements.value?.length ?? null} theme={theme} />
         ) : place.name === 'Shortlist' ? (
           <Shortlist />
         ) : place.name === 'Review' ? (

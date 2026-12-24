@@ -6,18 +6,21 @@ import { CompanyPage } from './CompanyPage.tsx';
 import { formatDate } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
+import { Reports } from './Reports.tsx';
 import { attention, BAD_LOANS_NOTE, CAPITAL_SHORT } from './stocks.ts';
 import { useReloadable, useSaving, useSend } from './usePortfolio.ts';
 
 interface Props {
   /** The company whose page is open, or null for the list. */
   open: string | null;
+  /** The part of the address under that company, for its saved reports and their readings. */
+  below?: string;
   /** Held company results, or null while not known. */
   heldResults: number | null;
   theme: string;
 }
 
-export function Companies({ open, heldResults, theme }: Props) {
+export function Companies({ open, below, heldResults, theme }: Props) {
   const loaded = useReloadable(companies);
   const saving = useSaving();
   const [panel, setPanel] = useState<'add' | 'files' | null>(null);
@@ -27,6 +30,9 @@ export function Companies({ open, heldResults, theme }: Props) {
       <Loaded from={loaded}>
         {(rows) => {
           const company = rows.find((row) => row.id === open);
+          if (company && below) {
+            return <Reports key={company.id} company={company} below={below} />;
+          }
           return company ? (
             <CompanyPage key={company.id} company={company} theme={theme} />
           ) : (

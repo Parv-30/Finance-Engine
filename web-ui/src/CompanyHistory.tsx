@@ -4,6 +4,8 @@ import { useChart } from './chart.ts';
 import { formatDate, formatNav } from './format.ts';
 import { localDate } from './portfolio.ts';
 import { Loaded, Tag } from './parts.tsx';
+import { OWNER_DECIDES, pageImageAddress } from './reader.ts';
+import { Evidence } from './Reports.tsx';
 import { figureText, ITEMS } from './stocks.ts';
 import { useReloadable } from './usePortfolio.ts';
 
@@ -135,7 +137,7 @@ function Prices({ series, theme }: { series: PriceSeries; theme: string }) {
 
 export function Figures(props: { score: CompanyScore; statements: Statement[]; documents: CompanyDocument[] }) {
   const { score, statements, documents } = props;
-  const [source, setSource] = useState<string | null>(null);
+  const [source, setSource] = useState<{ words: string; picture: string | null } | null>(null);
   const years = used(score, statements);
   if (years.length === 0) {
     return <p>No accepted figures yet.</p>;
@@ -155,7 +157,10 @@ export function Figures(props: { score: CompanyScore; statements: Statement[]; d
         type="button"
         className="cell"
         onClick={() =>
-          setSource(`${ITEMS[item]}, ${formatDate(statement.periodEnd)}: ${text}, from ${documentName(statement.documentId)}, ${where}`)
+          setSource({
+            words: `${ITEMS[item]}, ${formatDate(statement.periodEnd)}: ${text}, from ${documentName(statement.documentId)}, ${where}`,
+            picture: statement.origin === 'PDF' && figure.page !== null ? pageImageAddress(statement.documentId, figure.page) : null,
+          })
         }
       >
         {text}
@@ -210,19 +215,35 @@ export function Figures(props: { score: CompanyScore; statements: Statement[]; d
         </p>
       )}
       <p className="help" aria-live="polite">
-        {source ?? 'No number selected.'}
+        {source?.words ?? 'No number selected.'}
+        {source?.picture && (
+          <>
+            {' '}
+            <a href={source.picture} target="_blank" rel="noreferrer">
+              See the page
+            </a>
+          </>
+        )}
       </p>
       <p className="lab">
         Latest year: {latest.audited === null ? 'not said whether audited' : latest.audited ? 'audited' : 'not audited'},
         version {latest.revision}, {latest.publishedOn ? `published ${formatDate(latest.publishedOn)}` : `loaded ${formatDate(latest.recordedAt.slice(0, 10))}`}.
       </p>
       {years
-        .filter((statement) => statement.holdReasons.length > 0)
+        .filter((statement) => statement.acceptedBy !== 'CHECKS' && statement.holdReasons.some((reason) => reason !== OWNER_DECIDES))
         .map((statement) => (
           <p key={statement.id} className="lab">
             <Tag kind="warn">Accepted by you</Tag> The year to {formatDate(statement.periodEnd)} failed a check. Your note:{' '}
             {statement.decisionNote}
           </p>
+        ))}
+      {statements
+        .filter((statement) => statement.acceptedBy === 'CHECKS' && score.statementIds.concat(score.badLoansStatementId ?? []).includes(statement.id))
+        .map((statement) => (
+          <div key={statement.id} className="lab">
+            <Tag>Accepted by checks</Tag> Year to {formatDate(statement.periodEnd)}, without your decision.
+            <Evidence statement={statement} />
+          </div>
         ))}
     </>
   );

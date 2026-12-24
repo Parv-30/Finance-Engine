@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HELD_LIMIT, type HeldPrice, type Statement } from './api.ts';
 import { HeldPrices, HeldStatements } from './HeldCompanies.tsx';
 import { HeldCard } from './HeldCard.tsx';
+import { CheckedStatements } from './Reports.tsx';
 import { goneRefusals, openRows, type Refusal } from './review.ts';
 import type { Held } from './useHeld.ts';
 import type { Reloadable } from './usePortfolio.ts';
@@ -59,6 +60,7 @@ export function Review({ held, statements, prices }: Props) {
           onDecided={held.reload}
         />
       ))}
+      <CheckedStatements />
     </>
   );
 }

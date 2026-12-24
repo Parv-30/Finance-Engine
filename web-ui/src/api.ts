@@ -246,13 +246,60 @@ export interface Statement {
   currency: string;
   unitScale: string;
   documentId: string;
-  origin: 'XBRL' | 'SHEET';
+  origin: 'XBRL' | 'SHEET' | 'PDF';
   publishedOn: string | null;
   recordedAt: string;
   status: 'ACCEPTED' | 'HELD' | 'REJECTED';
   holdReasons: string[];
   decisionNote: string | null;
   figures: { item: string; value: string; page: number | null; tag: string | null; context: string | null }[];
+  /** Null if it was accepted on import or never accepted. */
+  acceptedBy: 'OWNER' | 'CHECKS' | null;
+  evidence: string[];
+}
+
+export interface Pages {
+  balanceSheet?: number[];
+  profitAndLoss?: number[];
+}
+
+export interface ReadRequest {
+  periodEnd: string;
+  basis: Basis;
+  pages: Pages | null;
+}
+
+export interface Read {
+  id: string;
+  documentId: string;
+  periodEnd: string;
+  basis: Basis;
+  pages: Pages | null;
+  status: 'QUEUED' | 'READ' | 'HELD' | 'COMPARED' | 'UNCHANGED' | 'NOTHING' | 'FAILED';
+  problems: string[];
+  readerVersion: string;
+  runId: string;
+  createdAt: string;
+  statementId: string | null;
+}
+
+/** A printed line. The text and tokens are the file's own, so untrusted. */
+export interface ReadLine {
+  item: string | null;
+  section: 'BALANCE_SHEET' | 'PROFIT_AND_LOSS';
+  page: number;
+  text: string;
+  currentToken: string | null;
+  previousToken: string | null;
+  value: string | null;
+  unitScale: string | null;
+  problem: string | null;
+}
+
+export interface ReadDetail {
+  read: Read;
+  lines: ReadLine[];
+  unmatched: ReadLine[];
 }
 
 export type DocumentKind = 'UNKNOWN' | 'ANNUAL_REPORT' | 'FINANCIAL_RESULTS' | 'OTHER';
@@ -352,6 +399,7 @@ export class Failed extends Error {
 }
 
 export const HELD_LIMIT = 200;
+export const READ_LIMIT = 500;
 export const COMPANY_LIMIT = 500;
 export const STATEMENT_LIMIT = 500;
 export const HELD_PRICE_LIMIT = 200;
@@ -514,6 +562,24 @@ export function rejectStatement(id: string, note: string | null): Promise<Statem
   return post(`${one(STATEMENTS, id)}/reject`, { note });
 }
 
+export function startRead(documentId: string, body: ReadRequest): Promise<{ readId: string; runId: string }> {
+  return post(`${one(DOCUMENTS, documentId)}/reads`, body);
+}
+
+export function pdfReads(signal?: AbortSignal): Promise<Read[]> {
+  return send(`${FILINGS}/reads?limit=${READ_LIMIT}`, { signal });
+}
+
+export function pdfRead(id: string, signal?: AbortSignal): Promise<ReadDetail> {
+  return send(one(`${FILINGS}/reads`, id), { signal });
+}
+
+/** A file rather than JSON, and fetched so that a refusal can be shown instead of saved. */
+export async function readingSheet(id: string): Promise<Blob> {
+  const response = await answered(`${one(`${FILINGS}/reads`, id)}/sheet`, {});
+  return response.blob();
+}
+
 export function heldPrices(signal?: AbortSignal): Promise<HeldPrice[]> {
   return send(`${PRICES}/held?limit=${HELD_PRICE_LIMIT}`, { signal });
 }
@@ -577,6 +643,12 @@ function csrfToken(): string {
 }
 
 async function send<T>(url: string, init: RequestInit): Promise<T> {
+  const response = await answered(url, init);
+  const text = await response.text();
+  return (text === '' ? undefined : JSON.parse(text)) as T;
+}
+
+async function answered(url: string, init: RequestInit): Promise<Response> {
   const response = await fetch(url, init);
   if (EXPLAINED.includes(response.status)) {
     const problem = (await response.json().catch(() => null)) as { detail?: unknown } | null;
@@ -587,6 +659,5 @@ async function send<T>(url: string, init: RequestInit): Promise<T> {
   if (!response.ok) {
     throw new Failed(response.status);
   }
-  const text = await response.text();
-  return (text === '' ? undefined : JSON.parse(text)) as T;
+  return response;
 }

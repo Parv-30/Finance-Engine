@@ -810,3 +810,17 @@ th {
     display: none;
   }
 }
+
+/* A page of a report is drawn on white in both modes. */
+.picture {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  border: 1px solid var(--border);
+}
+
+a.act {
+  color: inherit;
+  text-decoration: none;
+}

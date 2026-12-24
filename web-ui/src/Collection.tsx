@@ -33,7 +33,10 @@ export function Collection({ companyId }: { companyId: string }) {
     <>
       <Loaded from={site}>{({ entry }) => <SiteEntry companyId={companyId} site={entry} />}</Loaded>
       <Loaded from={documents}>{(rows) => <Documents rows={rows} />}</Loaded>
-      <p className="lab">The engine finds and saves documents. It does not read numbers from PDFs; those you type into a sheet.</p>
+      <p className="lab">
+        The engine finds and saves documents. It can also read the figures out of a saved PDF report; what it cannot read
+        you type into a sheet. <a href={`#/companies/${encodeURIComponent(companyId)}/reports`}>Saved reports &rarr;</a>
+      </p>
     </>
   );
 }
