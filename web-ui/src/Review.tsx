@@ -24,6 +24,9 @@ export function Review({ held, statements, prices }: Props) {
     <>
       <h1>Waiting for you</h1>
       <p className="lab">What the engine would not use without your decision. Your good figures stay as they are meanwhile.</p>
+      <p className="lab">
+        <a href="#/review/accuracy">How accurate is the report reader? &rarr;</a>
+      </p>
       {goneRefusals(refusals, open ?? []).map((refusal) => (
         <p key={refusal.id} role="alert" ref={(element) => element?.scrollIntoView({ block: 'nearest' })}>
           {refusal.title}: {refusal.message}

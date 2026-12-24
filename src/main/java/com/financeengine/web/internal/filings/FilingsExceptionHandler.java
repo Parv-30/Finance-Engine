@@ -35,7 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * the refusals of filings, which are written to be shown.
  */
 @RestControllerAdvice(assignableTypes = {SiteController.class, DocumentController.class, StatementController.class,
-        ReadController.class})
+        ReadController.class, AccuracyController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class FilingsExceptionHandler extends ResponseEntityExceptionHandler {
 

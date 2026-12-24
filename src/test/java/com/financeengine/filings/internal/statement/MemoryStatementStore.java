@@ -1,5 +1,6 @@
 package com.financeengine.filings.internal.statement;
 
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.StatementRecord;
 import com.financeengine.filings.api.StatementStatus;
 import java.time.LocalDate;
@@ -88,7 +89,7 @@ public class MemoryStatementStore implements StatementStore {
 
     @Override
     public boolean acceptByChecks(UUID id, String why) {
-        if (!change(id, StatementStatus.ACCEPTED, null, false)) {
+        if (!change(id, StatementStatus.ACCEPTED, null, false, AcceptedBy.CHECKS)) {
             return false;
         }
         byChecks.add(id);
@@ -103,17 +104,18 @@ public class MemoryStatementStore implements StatementStore {
 
     @Override
     public boolean decide(UUID id, StatementStatus status, String note) {
-        return change(id, status, note, status == StatementStatus.REJECTED && acceptedByChecks(id));
+        return change(id, status, note, status == StatementStatus.REJECTED && acceptedByChecks(id), null);
     }
 
-    private boolean change(UUID id, StatementStatus status, String note, boolean alsoAccepted) {
+    private boolean change(UUID id, StatementStatus status, String note, boolean alsoAccepted,
+            AcceptedBy by) {
         for (int i = 0; i < statements.size(); i++) {
             StatementRecord old = statements.get(i);
             if (old.id().equals(id) && (old.status() == StatementStatus.HELD || alsoAccepted)) {
                 statements.set(i, new StatementRecord(old.id(), old.companyId(), old.periodEnd(), old.months(),
                         old.basis(), old.revision(), old.audited(), old.currency(), old.unitScale(),
                         old.documentId(), old.origin(), old.publishedOn(), old.recordedAt(), status,
-                        old.holdReasons(), note, old.figures()));
+                        old.holdReasons(), note, old.figures(), by == null ? old.acceptedBy() : by, old.evidence()));
                 return true;
             }
         }

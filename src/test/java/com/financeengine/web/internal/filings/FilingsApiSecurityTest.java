@@ -54,6 +54,7 @@ class FilingsApiSecurityTest {
 
     private final StandInFilings filings = new StandInFilings();
     private final StandInReads reads = new StandInReads();
+    private final StandInAccuracy accuracy = new StandInAccuracy();
     private final AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
     private MockMvc mvc;
     @TempDir
@@ -65,7 +66,8 @@ class FilingsApiSecurityTest {
         context.getEnvironment().getPropertySources()
                 .addFirst(new MapPropertySource("made-up", Map.of("APP_PASSWORD", PASSWORD)));
         context.register(Secured.class, SiteController.class, DocumentController.class, StatementController.class,
-                ReadController.class, FilingsExceptionHandler.class);
+                ReadController.class, AccuracyController.class, FilingsExceptionHandler.class);
+        context.addBeanFactoryPostProcessor(beans -> beans.registerSingleton("accuracy", accuracy));
         context.addBeanFactoryPostProcessor(beans -> beans.registerSingleton("filings", filings));
         context.addBeanFactoryPostProcessor(beans -> beans.registerSingleton("reads", reads));
         context.refresh();
@@ -82,7 +84,8 @@ class FilingsApiSecurityTest {
     @ParameterizedTest
     @ValueSource(strings = {OF_COMPANY + "/site", OF_COMPANY + "/documents", OF_COMPANY + "/statements",
         "/api/v1/statements/held", DOCUMENT + "/content", "/api/v1/filings/reads", "/api/v1/filings/reads/" + ID,
-        "/api/v1/filings/reads/" + ID + "/sheet", DOCUMENT + "/pages/1/image"})
+        "/api/v1/filings/reads/" + ID + "/sheet", DOCUMENT + "/pages/1/image",
+        "/api/v1/filings/accuracy"})
     void readingNeedsTheLogin(String path) throws Exception {
         filings.file = Files.writeString(directory.resolve("stored"), "made up");
 
@@ -90,6 +93,7 @@ class FilingsApiSecurityTest {
         assertThat(status(loggedIn(call("GET", path, ""), "wrong"))).isEqualTo(401);
         assertThat(filings.received).isEmpty();
         assertThat(reads.received).isEmpty();
+        assertThat(accuracy.asked).isZero();
 
         assertThat(status(loggedIn(call("GET", path, ""), PASSWORD))).isEqualTo(200);
     }

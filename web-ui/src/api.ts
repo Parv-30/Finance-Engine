@@ -617,6 +617,55 @@ export function startRead(documentId: string, body: ReadRequest): Promise<{ read
   return post(`${one(DOCUMENTS, documentId)}/reads`, body);
 }
 
+export interface AccuracyCounts {
+  correct: number;
+  wrong: number;
+  missing: number;
+  total: number;
+}
+
+export interface WrongFigure {
+  companyId: string;
+  company: string;
+  periodEnd: string;
+  basis: Basis;
+  item: string;
+  read: string;
+  readUnitScale: string;
+  xbrl: string;
+  xbrlUnitScale: string;
+  documentId: string;
+  page: number;
+  byChecks: boolean;
+}
+
+export interface AccuracyVersion {
+  readerVersion: string;
+  statements: number;
+  statementsAccepted: number;
+  figures: number;
+  figuresAccepted: number;
+  figuresJudged: number;
+  uncheckedAccepted: number;
+  filesNotRead: number;
+  reading: AccuracyCounts;
+  companies: { companyId: string; name: string; reading: AccuracyCounts }[];
+  items: { item: string; reading: AccuracyCounts }[];
+  wrongAccepted: WrongFigure[];
+}
+
+export interface AccuracyReport {
+  currentVersion: string;
+  switchedOnVersion: string;
+  filesNotRead: number;
+  yearsHeldXbrl: number;
+  versions: AccuracyVersion[];
+}
+
+export function accuracyReport(signal?: AbortSignal): Promise<AccuracyReport> {
+  return send(`${FILINGS}/accuracy`, { signal });
+}
+
 export function pdfReads(signal?: AbortSignal): Promise<Read[]> {
   return send(`${FILINGS}/reads?limit=${READ_LIMIT}`, { signal });
 }

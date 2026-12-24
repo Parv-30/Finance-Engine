@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Accuracy } from './Accuracy.tsx';
 import { HELD_LIMIT, HELD_PRICE_LIMIT, heldPrices, heldStatements, STATEMENT_LIMIT, type Scheme } from './api.ts';
 import { Companies } from './Companies.tsx';
 import { Funds } from './Funds.tsx';
@@ -34,7 +35,7 @@ export function App() {
   // Kept here, so that the fund is still open after a visit to another place.
   const [fund, setFund] = useState<Scheme | null>(null);
   const [, company = null, below] = /^#\/companies\/([^/]+)(?:\/(explanation|notes|reports(?:\/.*)?))?$/.exec(hash) ?? [];
-  const at = company === null ? hash : '#/companies';
+  const at = company !== null ? '#/companies' : hash === '#/review/accuracy' ? '#/review' : hash;
   const place = PLACES.find((candidate) => candidate.hash === at) ?? PLACES[0];
   const held = useHeld(place.name === 'Review');
   // Asked for again on each move, for the count in the menu.
@@ -75,6 +76,8 @@ export function App() {
           <Companies open={company} below={below} heldResults={statements.value?.length ?? null} theme={theme} />
         ) : place.name === 'Shortlist' ? (
           <Shortlist />
+        ) : hash === '#/review/accuracy' ? (
+          <Accuracy />
         ) : place.name === 'Review' ? (
           <Review held={held} statements={statements} prices={prices} />
         ) : place.name === 'Investments' ? (
