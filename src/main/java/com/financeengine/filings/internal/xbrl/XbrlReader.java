@@ -36,6 +36,8 @@ public final class XbrlReader {
     private static final Map<Item, List<Choice>> TAGS = tags();
     private static final String BANK_OWNERS_TAG =
             "ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates";
+    // A bank's owners' equity as added up here.
+    private static final String BANK_EQUITY_TAGS = "Capital + ReservesAndSurplus";
     private static final BigDecimal EPS_TOLERANCE = new BigDecimal("0.02");
     // A share count from capital is of the year end; EPS is over the year's average, lower after an issue.
     private static final BigDecimal SHARES_TOLERANCE = new BigDecimal("1.5");
@@ -202,6 +204,7 @@ public final class XbrlReader {
         dropContradictedShares(heading, figures, sources);
         dropUnprovenOwnersShare(heading.unitScale(), figures, sources, holds);
         dropUnbalancedSums(summed, figures, sources, holds);
+        dropUnprovenBankEquity(heading.basis(), year, yearEnd, figures, sources, holds);
         dropSharedTotalEquity(heading.basis(), figures, sources);
         return new XbrlStatement(new SheetStatement(heading.isin(), end, heading.basis(), audited(year),
                 heading.unitScale(), heading.sha256(), null, figures), sources, holds, heading.symbol());
@@ -438,6 +441,36 @@ public final class XbrlReader {
                 && minority.value().signum() != 0) {
             figures.remove(Item.EQUITY);
             sources.remove(Item.EQUITY);
+        }
+    }
+
+    /*
+     * Some banks file their reserves with the minority interest inside and no line for it, and the
+     * balance sheet adds up either way. The reserves are the owners' alone if a minority line stands
+     * beside them, or if they equal the reserves the year's results give without revaluation.
+     */
+    private static void dropUnprovenBankEquity(Basis basis, List<XbrlDocument.Fact> year,
+            List<XbrlDocument.Fact> yearEnd, Map<Item, SheetFigure> figures, Map<Item, XbrlSource> sources,
+            List<Hold> holds) {
+        XbrlSource equity = sources.get(Item.EQUITY);
+        SheetFigure minority = figures.get(Item.MINORITY_INTEREST);
+        if (basis != Basis.CONSOLIDATED || equity == null || !equity.tag().equals(BANK_EQUITY_TAGS)
+                || minority != null && minority.value().signum() != 0
+                || holdsOnlyOwnersReserves(year, yearEnd)) {
+            return;
+        }
+        figures.remove(Item.EQUITY);
+        sources.remove(Item.EQUITY);
+        holds.add(new Hold(Check.MISSING_ITEM, "equity may include minority interest"));
+    }
+
+    private static boolean holdsOnlyOwnersReserves(List<XbrlDocument.Fact> year, List<XbrlDocument.Fact> yearEnd) {
+        try {
+            Optional<BigDecimal> filed = money("ReservesAndSurplus", yearEnd);
+            Optional<BigDecimal> owners = money("ReserveExcludingRevaluationReserves", year);
+            return filed.isPresent() && owners.isPresent() && filed.get().compareTo(owners.get()) == 0;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 

@@ -367,6 +367,55 @@ class XbrlReaderTest {
         assertFigure(read(filing), Item.TOTAL_LIABILITIES, "4000");
     }
 
+    // Some banks file their reserves with the minority interest inside, and no line for it.
+    @ParameterizedTest
+    @CsvSource({"700", "900", "0"})
+    void leavesBankEquityUnknownWhenTheOwnersReservesDiffer(long ownersReserves) throws Exception {
+        MadeXbrl filing = MadeXbrl.bank();
+        filing.money("ReserveExcludingRevaluationReserves", "Year", ownersReserves);
+
+        assertEquityNotProven(read(filing));
+    }
+
+    @Test
+    void leavesBankEquityUnknownWithNothingToProveItBy() throws Exception {
+        assertEquityNotProven(read(MadeXbrl.bank().without("ReserveExcludingRevaluationReserves")));
+    }
+
+    // A zero line for the minority may be a placeholder.
+    @Test
+    void takesNoProofFromAZeroMinorityInterest() throws Exception {
+        MadeXbrl filing = MadeXbrl.bank().without("ReserveExcludingRevaluationReserves");
+        filing.money("MinorityInterest", "End", 0);
+
+        assertEquityNotProven(read(filing));
+    }
+
+    private static void assertEquityNotProven(XbrlStatement read) {
+        assertThat(read.statement().figures()).doesNotContainKey(Item.EQUITY);
+        assertThat(read.sources()).doesNotContainKey(Item.EQUITY);
+        assertFigure(read, Item.TOTAL_LIABILITIES, "4100");
+        assertThat(read.readHolds()).containsExactly(
+                new Hold(Check.MISSING_ITEM, "equity may include minority interest"));
+    }
+
+    @Test
+    void takesBankEquityWhenTheMinorityInterestStandsOutsideTheReserves() throws Exception {
+        MadeXbrl filing = MadeXbrl.bank().without("ReserveExcludingRevaluationReserves");
+        filing.money("Deposits", "End", 2900);
+        filing.money("NonControllingInterest", "End", 100);
+
+        assertFigure(read(filing), Item.EQUITY, "900");
+    }
+
+    @Test
+    void takesStandaloneBankEquityWhateverTheRevaluationReserve() throws Exception {
+        MadeXbrl filing = MadeXbrl.bank().text("NatureOfReportStandaloneConsolidated", "Standalone");
+        filing.money("ReserveExcludingRevaluationReserves", "Year", 700);
+
+        assertFigure(read(filing), Item.EQUITY, "900");
+    }
+
     @Test
     void readsLoansAndInterestIncomeOfANonBankLender() throws Exception {
         MadeXbrl filing = MadeXbrl.consolidated();

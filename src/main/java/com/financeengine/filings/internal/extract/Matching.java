@@ -38,6 +38,7 @@ final class Matching {
     private final List<SourceLine> unmatched = new ArrayList<>();
 
     private final Set<Row> unmatchedTaxRows = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Row> unmatchedRows = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Row> profitRows = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private record Candidate(ReaderRules.Label label, Row row) {
@@ -57,6 +58,7 @@ final class Matching {
         matching.sortByLabel(rows);
         matching.dropProfitBeforeShare(rows);
         matching.candidates.forEach(matching::decide);
+        matching.holdPartlyReadSums(rows);
         matching.holdTax(rows);
         matching.holdProfitBeforeShare(rows);
         return new Result(matching.figures, matching.figureRows, matching.problems, matching.unmatched);
@@ -114,6 +116,7 @@ final class Matching {
         }
         if (matched.isEmpty()) {
             unmatched.add(source(row, null));
+            unmatchedRows.add(row);
             if (section.equals("tax") || rules.hasTaxWord(label)) {
                 unmatchedTaxRows.add(row);
             }
@@ -156,6 +159,44 @@ final class Matching {
                 return;
             }
         }
+    }
+
+    /**
+     * A sum with a part that may be absent: an unmatched line among its parts, or following them, may
+     * be that part under other words.
+     */
+    private void holdPartlyReadSums(List<Row> rows) {
+        List<Item> doubtful = figures.keySet().stream()
+                .filter(item -> mayLackAPart(item) && hasUnmatchedLineAmong(rows, figureRows.get(item)))
+                .toList();
+        for (Item item : doubtful) {
+            figures.remove(item);
+            figureRows.remove(item);
+            problem(Problem.Kind.PART_MISSING, item, "a line beside its parts matched no label");
+        }
+    }
+
+    private boolean mayLackAPart(Item item) {
+        return candidates.get(item).stream()
+                .anyMatch(part -> rules.hasOptionalComponents(kind, item, part.label().alternative()));
+    }
+
+    private boolean hasUnmatchedLineAmong(List<Row> rows, List<Row> parts) {
+        int first = parts.stream().mapToInt(part -> indexOf(rows, part)).min().orElseThrow();
+        int last = parts.stream().mapToInt(part -> indexOf(rows, part)).max().orElseThrow();
+        for (int i = first + 1; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            if (row.part() != rows.get(first).part() || !row.hasFigures()) {
+                continue;
+            }
+            if (unmatchedRows.contains(row)) {
+                return true;
+            }
+            if (i > last) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private boolean addsUp(Row before, Row share, Row after, Function<Row, String> year) {

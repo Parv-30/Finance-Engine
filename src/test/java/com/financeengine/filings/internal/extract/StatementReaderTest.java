@@ -18,6 +18,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class StatementReaderTest {
 
@@ -303,6 +306,51 @@ class StatementReaderTest {
         assertThat(reading.figures()).doesNotContainKeys(BORROWINGS_LONG, BORROWINGS_SHORT);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Employees stock options outstanding", "Employees stock options/units outstanding",
+            "Employee stock options/units outstanding"})
+    void addsTheStockOptionsToABanksEquity(String options) {
+        Reading reading = readBank(bankSheet("Capital", options, "Reserves and surplus", "Deposits"));
+
+        assertValue(reading, EQUITY, "1050", "940");
+    }
+
+    // Left out, the sum would be too small and nothing would say so.
+    @ParameterizedTest
+    @CsvSource({"Capital, Options granted to staff, Reserves and surplus, Deposits",
+            "Capital, Reserves and surplus, Options granted to staff, Deposits"})
+    void leavesABanksEquityUnknownWithALineAmongItsPartsUnmatched(String first, String second, String third,
+            String fourth) {
+        Reading reading = readBank(bankSheet(first, second, third, fourth));
+
+        assertThat(reading.figures()).doesNotContainKey(EQUITY);
+        assertProblem(reading, Problem.Kind.PART_MISSING, EQUITY);
+    }
+
+    private Reading readBank(MadePages sheet) {
+        return reader.read(ReportingKind.BANK, YEAR_END, COMPANY, pages(sheet, profitAndLoss()));
+    }
+
+    private static MadePages bankSheet(String... lines) {
+        MadePages sheet = MadePages.balanceSheetHeading().text("CAPITAL AND LIABILITIES");
+        for (String line : lines) {
+            String current = switch (line) {
+                case "Capital" -> "100.00";
+                case "Reserves and surplus" -> "900.00";
+                case "Deposits" -> "8,950.00";
+                default -> "50.00";
+            };
+            String previous = switch (line) {
+                case "Capital" -> "100.00";
+                case "Reserves and surplus" -> "800.00";
+                case "Deposits" -> "7,760.00";
+                default -> "40.00";
+            };
+            sheet.row(line, current, previous);
+        }
+        return sheet.row("Total", "10,000.00", "8,700.00");
+    }
+
     @Test
     void checksEarningsPerShareAgainstTheShareCount() {
         MadePages right = profitAndLoss().row("Number of equity shares outstanding (in crore)", "10.00", "10.00");
@@ -578,7 +626,7 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("3-[0-9a-f]{12}");
+                .matches("4-[0-9a-f]{12}");
     }
 
     @Test

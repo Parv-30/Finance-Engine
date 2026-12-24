@@ -76,6 +76,8 @@ final class MadeXbrl {
         filing.fact("NonPerformingAssets", "Year", "INR", "74000000");
         filing.money("Capital", "End", 100);
         filing.money("ReservesAndSurplus", "End", 800);
+        // Equal to the reserves above: they hold nothing but the owners' share.
+        filing.money("ReserveExcludingRevaluationReserves", "Year", 800);
         filing.money("Deposits", "End", 3000);
         filing.money("Borrowings", "End", 500);
         filing.money("OtherLiabilitiesAndProvisions", "End", 600);

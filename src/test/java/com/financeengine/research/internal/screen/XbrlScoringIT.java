@@ -293,6 +293,8 @@ class XbrlScoringIT {
                 String assets) {
             return money("Capital", "End", "100")
                     .money("ReservesAndSurplus", "End", reserves)
+                    // Equal to the reserves above: they hold nothing but the owners' share.
+                    .money("ReserveExcludingRevaluationReserves", "Year", reserves)
                     .money("Deposits", "End", deposits)
                     .money("Borrowings", "End", borrowings)
                     .money("OtherLiabilitiesAndProvisions", "End", other)

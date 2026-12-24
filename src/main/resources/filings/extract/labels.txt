@@ -1,7 +1,7 @@
 # Labels are compared after lower-casing and after removing numbering, note marks and the
 # bracketed remarks listed under "remark". Nothing else is matched.
 # Raise "version" when the reader's code changes; changes to this file are noticed by themselves.
-version;3
+version;4
 
 unit;crore;10000000
 unit;crores;10000000
@@ -149,6 +149,8 @@ label;GENERAL,NBFC;BS;EQUITY;parts;capital;-;equity share capital
 label;GENERAL,NBFC;BS;EQUITY;parts;reserves;-;other equity
 label;BANK;BS;EQUITY;parts;capital;-;capital
 label;BANK;BS;EQUITY;parts;options?;-;employees stock options outstanding
+label;BANK;BS;EQUITY;parts;options?;-;employees stock options/units outstanding
+label;BANK;BS;EQUITY;parts;options?;-;employee stock options/units outstanding
 label;BANK;BS;EQUITY;parts;reserves;-;reserves and surplus
 label;GENERAL,NBFC,BANK;BS;MINORITY_INTEREST;line;whole;-;non-controlling interests
 label;GENERAL,NBFC,BANK;BS;MINORITY_INTEREST;line;whole;-;non-controlling interest

@@ -133,6 +133,12 @@ public final class ReaderRules {
                 .collect(Collectors.toSet());
     }
 
+    boolean hasOptionalComponents(ReportingKind kind, Item item, String alternative) {
+        return labels.stream()
+                .anyMatch(label -> label.item() == item && label.kinds().contains(kind)
+                        && label.alternative().equals(alternative) && label.optional());
+    }
+
     List<String> alternatives(ReportingKind kind, Item item) {
         return labels.stream()
                 .filter(label -> label.item() == item && label.kinds().contains(kind))
