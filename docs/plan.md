@@ -360,7 +360,7 @@ Owns: main `web/internal/portfolio/**`, `scripts/portfolio.ps1`.
 - the script adds a SIP and starts a backfill, so neither waits for the site; it asks
   for the password and prints no secret
 
-### 2.12 Portfolio pages. Status: Built; browser check by the owner pending
+### 2.12 Portfolio pages. Status: Done; owner checked
 Review: light. Depends: 2.10a, 2.10, 2.11.
 Owns: `web-ui/**` for Home and Transactions.
 
@@ -503,8 +503,8 @@ criteria are in the RFC.
 ### R3 Direct Growth backfill. Status: Done
 ### R4 Ranking calculations. Status: Done
 ### R5 Ranking service and API. Status: Done
-### R6 Top funds page. Status: Built; owner to see it with real funds
-### R7 First real run (owner). Status: Download running
+### R6 Top funds page. Status: Done; owner checked with real funds
+### R7 First real run (owner). Status: Done 2026-12-24; owner checked, one fund matched the fund house
 
 ## Phase 3 stock tasks
 From [RFC 0005](rfcs/0005-stocks-and-shortlists.md), approved. Criteria and owned files are
