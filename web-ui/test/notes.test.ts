@@ -71,12 +71,17 @@ test('a note shows its quote, document and page link, and marks its topic and su
   for (const words of ['Topic and summary written by AI', 'Debt &lt;i&gt;', 'The debt &lt;b&gt; may rise.', 'It may rise.', 'annual.pdf', 'href="/api/v1/documents/d1/pages/3/image"', 'page 3', 'made-up-model', '30 Jun 2026']) {
     assert.ok(page.includes(words), words);
   }
+  assert.ok(!page.includes('not kept'));
+  const some = html(pages.NoteList, { notes: [{ ...note, dropped: 2 }], documents: [report] });
+  assert.match(some, /2 other notes from the same request failed the engine’s checks and were not kept/);
   assert.ok(html(pages.NoteList, { notes: [], documents: [] }).includes('No notes yet'));
 });
 
 test('a run is told of while it works and when it ends', () => {
   assert.ok(html(pages.NotesRunNote, { status: 'RUNNING' }).includes('updates by itself'));
   assert.ok(html(pages.NotesRunNote, { status: 'FAILED' }).includes('No notes were kept'));
+  const cut = html(pages.NotesRunNote, { status: 'FAILED', lastError: 'The model call failed: the reply was cut off at the output token limit' });
+  assert.match(cut, /No notes were kept: the model’s reply was cut off/);
   assert.ok(html(pages.NotesRunNote, { status: 'SUCCEEDED' }).includes('Finished'));
 });
 

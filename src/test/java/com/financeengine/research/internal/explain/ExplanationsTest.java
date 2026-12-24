@@ -328,10 +328,19 @@ class ExplanationsTest {
     }
 
     @Test
+    void asksForOneObjectThatExplainsRatherThanLists() {
+        assertThat(ExplainWorkflow.PROMPT_VERSION).isEqualTo("2");
+        assertThat(ExplainWorkflow.INSTRUCTIONS).contains("exactly one JSON object")
+                .contains("write no amount of money, no year and no yearly figure")
+                .contains("Never call the company or its shares safe");
+    }
+
+    @Test
     void aReplyWithANumberNotSentIsRejectedAndNothingStored() {
         reply = "{\"paragraphs\":[\"Revenue was 9,999 crore.\"]}";
 
-        assertThatThrownBy(this::runStep).isInstanceOf(PermanentStepException.class);
+        assertThatThrownBy(this::runStep).isInstanceOf(PermanentStepException.class)
+                .hasMessageStartingWith("The reply failed the checks: ");
         assertThat(stored).isEmpty();
         // so that asking again asks the model again
         assertThat(discarded).containsExactlyElementsOf(asked);

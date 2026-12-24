@@ -87,6 +87,17 @@ public final class PdfDocument implements AutoCloseable {
         return read(page, () -> stripper(false).lines(document, page));
     }
 
+    /** As {@link #linesInFileOrder}, with the headings the layout shows. */
+    public FileLines linesWithHeadings(int page) {
+        List<PlacedLine> lines = read(page, () -> stripper(false).placedLines(document, page));
+        return new FileLines(lines.stream().map(PlacedLine::text).toList(), Headings.in(lines));
+    }
+
+    /** Whether the page has columns side by side, so that {@link #lines} mixes them. */
+    public boolean hasColumns(int page) {
+        return Columns.sideBySide(words(page));
+    }
+
     /** A picture of the page. */
     public byte[] png(int page) {
         return read(page, () -> {

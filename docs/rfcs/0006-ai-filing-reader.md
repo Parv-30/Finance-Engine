@@ -225,6 +225,23 @@ produced stays visible.
 | Returned | at most 10 notes: topic, exact quote, page, summary of at most two sentences | a few paragraphs in plain words |
 | Code checks | quote is on the page; the summary has no number that is not in the quote | no number that was not sent |
 
+**A failing note** (owner's decision, 24 December 2026). Each note is checked on its own.
+Those that pass every check are kept and the others dropped; each kept note records how
+many of its reply were dropped, and the screen shows that number. The run fails, and
+nothing is stored, if every note fails or the reply is not the asked shape.
+
+**How a page is sent and checked.** Text goes in the order the file draws it, one
+sentence or clause to a line. Nothing is added to it. A bullet mark that is a control
+character at the start of a line is sent as a space, curly apostrophes as straight ones;
+any other control character stays, so a quote across it fails.
+- A quote may also start after a heading the layout shows: at most four bold lines,
+  broken off with room to spare above plain text of the same column that starts with a
+  capital, and following a finished sentence on the same page. The heading is passed to
+  the check beside the text. It never ends a quote.
+- On a page without side-by-side columns a quote must also be part of the text arranged
+  by position. On a page with columns that order mixes them, so only the file's order is
+  checked: a file that draws such a page out of reading order is not caught.
+
 **Never sent:** portfolio, SIP or transaction data, whether a company is owned, rule
 sets, shortlists, whole documents, file names or paths. Sending shows NVIDIA which
 companies are researched.
@@ -264,7 +281,7 @@ version 1, started by the owner, one call per request.
 | Table | Columns |
 |---|---|
 | `ai.model_call` | id, request_hash, purpose, model, prompt_version, requested_at, outcome, http_status, input_tokens, output_tokens, reply |
-| `filings.report_note` | id, document_id, topic, quote, page, summary, model, prompt_version, created_at |
+| `filings.report_note` | id, document_id, topic, quote, page, summary, model, prompt_version, created_at, dropped |
 | `research.explanation` | id, company_id, as_of, facts_hash, text, model, prompt_version, created_at |
 
 A successful reply is reused for the same hash of model, prompt and text, so a retry or

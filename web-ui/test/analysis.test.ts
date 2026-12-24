@@ -63,6 +63,16 @@ test('a run is told of while it works and when it fails', () => {
   assert.equal(html(pages.RunNote, { status: 'SUCCEEDED' }), '');
 });
 
+test('a failed run says whether it was cut off, too slow or did not pass the checks', () => {
+  const failed = (lastError: string | null) => html(pages.RunNote, { status: 'FAILED', lastError });
+  assert.match(failed('x.PermanentStepException: The model call failed: the reply was cut off at the output token limit (HTTP 200)'), /cut off/);
+  assert.match(failed('x.ModelUnavailableException: The model call failed: the model did not answer in time'), /did not answer in time/);
+  assert.match(failed('x.PermanentStepException: The reply failed the checks: it holds a number that is not in the data'), /failed the engine’s checks/);
+  const other = failed('x.ModelUnavailableException: The model call failed: the service failed (HTTP 500)');
+  assert.match(other, /could not answer/);
+  assert.doesNotMatch(other, /cut off|in time|checks/);
+});
+
 test('a changed preview is said in the owner’s words', () => {
   assert.match(plainSendProblem(new Refused('The figures have changed since the preview')), /nothing was sent/);
   assert.equal(plainSendProblem(new Refused('The model is off or not set up')), 'The model is off or not set up');

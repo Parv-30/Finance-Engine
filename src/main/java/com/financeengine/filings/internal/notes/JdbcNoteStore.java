@@ -19,12 +19,12 @@ class JdbcNoteStore implements NoteStore {
     public void save(List<ReportNote> notes) {
         notes.forEach(note -> jdbc.sql("""
                 insert into filings.report_note
-                    (id, document_id, topic, quote, page, summary, model, prompt_version, created_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, document_id, topic, quote, page, summary, model, prompt_version, created_at, dropped)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (document_id, page, quote, prompt_version) do nothing
                 """)
                 .params(note.id(), note.documentId(), note.topic(), note.quote(), note.page(), note.summary(),
-                        note.model(), note.promptVersion(), note.createdAt().atOffset(ZoneOffset.UTC))
+                        note.model(), note.promptVersion(), note.createdAt().atOffset(ZoneOffset.UTC), note.dropped())
                 .update());
     }
 
@@ -41,7 +41,7 @@ class JdbcNoteStore implements NoteStore {
                         rs.getObject("document_id", UUID.class), rs.getString("topic"), rs.getString("quote"),
                         rs.getInt("page"), rs.getString("summary"), rs.getString("model"),
                         rs.getString("prompt_version"),
-                        rs.getObject("created_at", OffsetDateTime.class).toInstant()))
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getInt("dropped")))
                 .list();
     }
 }

@@ -47,7 +47,7 @@ const readingAddress = (companyId: string, readId: string) => `${reportsAddress(
 /** The pages under a company's saved reports: the list, one reading, and one of its figures on its page. */
 export function Reports({ company, below }: { company: Company; below: string }) {
   const [, readId, , figure] = below.split('/');
-  useEffect(() => window.scrollTo(0, 0), [below]);
+  useEffect(toTop, [below]);
   if (!readId) {
     return <SavedReports company={company} />;
   }
@@ -60,6 +60,11 @@ export function Reports({ company, below }: { company: Company; below: string })
     );
   }
   return <Reading key={id} company={company} readId={id} figure={figure === undefined ? null : Number(figure)} />;
+}
+
+/** A block body: an effect must not return what scrollTo does, which in current browsers is a promise. */
+export function toTop(): void {
+  window.scrollTo(0, 0);
 }
 
 /** Null for a hand-typed address that is not one. */

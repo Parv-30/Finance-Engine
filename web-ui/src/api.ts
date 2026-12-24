@@ -432,6 +432,8 @@ export interface ReportNote {
   model: string;
   promptVersion: string;
   createdAt: string;
+  /** Notes of the same request that failed the checks and were not kept. */
+  dropped?: number;
 }
 
 export type RunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
@@ -760,9 +762,15 @@ export function companyNotes(id: string, signal?: AbortSignal): Promise<ReportNo
   return send(`${one(COMPANIES, id)}/notes`, { signal });
 }
 
-export async function runStatus(id: string, signal?: AbortSignal): Promise<RunStatus> {
-  const detail = await send<{ run: { status: RunStatus } }>(one('/api/v1/runs', id), { signal });
-  return detail.run.status;
+export interface RunState {
+  status: RunStatus;
+  /** The server's own record of what went wrong last, or null. */
+  lastError: string | null;
+}
+
+export async function runState(id: string, signal?: AbortSignal): Promise<RunState> {
+  const detail = await send<{ run: { status: RunStatus }; steps: { lastError: string | null }[] }>(one('/api/v1/runs', id), { signal });
+  return { status: detail.run.status, lastError: detail.steps.find((step) => step.lastError)?.lastError ?? null };
 }
 
 export function post<T>(url: string, body?: unknown): Promise<T> {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { modelNotice, plainSendProblem } from './analysis.ts';
+import { modelNotice, plainSendProblem, runFailure } from './analysis.ts';
 import {
   analysisState,
   companyExplanation,
@@ -7,7 +7,7 @@ import {
   explanationPreview,
   Refused,
   requestExplanation,
-  runStatus,
+  runState,
   type Company,
   type Explanation,
   type ExplanationPreview,
@@ -28,7 +28,7 @@ export function ExplanationPage({ company }: { company: Company }) {
   const loaded = useReloadable(
     async (signal) => {
       // The run is asked about first: a text read before it ended could be the earlier one.
-      const run = runId === null ? null : { id: runId, status: await runStatus(runId, signal) };
+      const run = runId === null ? null : { id: runId, ...(await runState(runId, signal)) };
       const [state, explanation] = await Promise.all([analysisState(signal), companyExplanation(company.id, signal)]);
       return { run, state, explanation };
     },
@@ -92,7 +92,7 @@ export function ExplanationPage({ company }: { company: Company }) {
                   <section className="card" aria-label="Explanation">
                     <Written explanation={explanation} />
                   </section>
-                  {status && <RunNote status={status} />}
+                  {status && <RunNote status={status} lastError={run?.lastError} />}
                   <div className="actions">
                     <button type="button" className="act fill" disabled={notice !== null || waiting} onClick={look}>
                       Explain the score
@@ -177,7 +177,7 @@ export function Written({ explanation }: { explanation: Explanation | null }) {
   );
 }
 
-export function RunNote({ status }: { status: RunStatus }) {
+export function RunNote({ status, lastError }: { status: RunStatus; lastError?: string | null }) {
   if (status === 'RUNNING') {
     return (
       <p role="status">
@@ -187,7 +187,7 @@ export function RunNote({ status }: { status: RunStatus }) {
   }
   return status === 'FAILED' ? (
     <p role="alert">
-      No explanation was written: the model could not answer, or its reply failed the engine’s checks. You can try again.
+      No explanation was written: {runFailure(lastError)}. You can try again.
     </p>
   ) : null;
 }

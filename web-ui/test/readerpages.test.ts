@@ -198,3 +198,12 @@ test('a running read is asked about again whether or not the last request was an
   t.mock.timers.tick(9000);
   assert.equal(asked, 3);
 });
+
+test('going to the top gives React nothing back, though the browser answers scrollTo with a promise', (t) => {
+  const calls: unknown[][] = [];
+  Object.assign(globalThis, { window: { scrollTo: (...at: unknown[]) => (calls.push(at), Promise.resolve()) } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'));
+
+  assert.equal((pages.toTop as unknown as () => unknown)(), undefined);
+  assert.deepEqual(calls, [[0, 0]]);
+});

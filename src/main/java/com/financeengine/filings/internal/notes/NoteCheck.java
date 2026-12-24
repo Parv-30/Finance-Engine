@@ -17,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  * What a reply must be to be kept: the asked shape, plain text, each quote a whole sentence or
  * clause of its page, and
  * no number in the model's own words that its quote does not have with the same sign, money mark
- * and unit. One bad note rejects the reply.
+ * and unit. A note that is not so is dropped and counted; a reply of another shape, or with no note
+ * left of those it had, is rejected.
  */
 final class NoteCheck {
 
@@ -57,7 +58,7 @@ final class NoteCheck {
     private static final String BOUNDARIES = ".!?;:,•";
     private static final Pattern CLOSERS = Pattern.compile("[\"”’')\\]]+$");
     // a full stop after one of these, or after a single letter, ends nothing
-    private static final Pattern ENDS_ABBREVIATED = Pattern.compile(
+    static final Pattern ENDS_ABBREVIATED = Pattern.compile(
             "(?i)\\b(rs|ltd|pvt|no|nos|co|inc|mr|mrs|ms|dr|st|vs|e\\.g|i\\.e|approx|viz|\\p{L})\\.$");
     private static final Pattern BOUNDARY_AHEAD = Pattern.compile("^[.!?;:,][\"”’')\\]]*( |$)");
     private static final Pattern MONEY_OR_SIGN_BEHIND =
@@ -70,11 +71,30 @@ final class NoteCheck {
     record Checked(String topic, String quote, int page, String summary) {
     }
 
+    /**
+     * A page as it was sent, with what the check knows of its layout. Nothing here is added to the
+     * text that is quoted and stored.
+     *
+     * @param headingEnds where a heading ends, as lengths of the text with each run of white space
+     *     as one space: a quote may start after one of them
+     * @param shown the text as arranged by position, which a quote must be part of too; null where
+     *     columns stand side by side and this order mixes them
+     */
+    record Page(String text, Set<Integer> headingEnds, String shown) {
+
+        static Page of(String text) {
+            return new Page(text, Set.of(), null);
+        }
+    }
+
+    record Result(List<Checked> notes, int dropped) {
+    }
+
     private NoteCheck() {
     }
 
-    /** @param pages the text of each page that was sent */
-    static List<Checked> notes(String reply, Map<Integer, String> pages) {
+    /** @param pages each page that was sent */
+    static Result notes(String reply, Map<Integer, Page> pages) {
         JsonNode root;
         try {
             root = JsonMapper.shared().readTree(reply);
@@ -85,19 +105,32 @@ final class NoteCheck {
         require(root.isObject() && root.size() == 1 && list.isArray() && list.size() <= MOST_NOTES,
                 "it does not have the asked shape");
         List<Checked> notes = new ArrayList<>();
-        list.forEach(node -> notes.add(note(node, pages)));
-        return notes;
+        List<NoteRejectedException> failed = new ArrayList<>();
+        list.forEach(node -> {
+            try {
+                notes.add(note(node, pages));
+            } catch (NoteRejectedException e) {
+                failed.add(e);
+            }
+        });
+        if (notes.isEmpty() && !failed.isEmpty()) {
+            throw failed.getFirst();
+        }
+        return new Result(notes, failed.size());
     }
 
-    private static Checked note(JsonNode node, Map<Integer, String> pages) {
+    private static Checked note(JsonNode node, Map<Integer, Page> pages) {
         require(node.isObject() && Set.copyOf(node.propertyNames()).equals(FIELDS)
                 && node.path("page").isInt(), "it does not have the asked shape");
         int page = node.path("page").asInt();
         require(pages.containsKey(page), "it cites a page that was not sent");
         String quote = squashed(text(node, "quote", LONGEST_QUOTE));
         require(words(quote.split(" ")) >= FEWEST_QUOTE_WORDS, "a quote is too short");
-        require(stands(quote, squashed(pages.get(page))),
+        Page sent = pages.get(page);
+        require(stands(quote, squashed(sent.text()), sent.headingEnds()),
                 "a quote is not a whole sentence or clause of its page");
+        require(sent.shown() == null || squashed(sent.shown()).contains(quote),
+                "a quote does not read so on the page");
         String topic = text(node, "topic", LONGEST_TOPIC);
         String summary = text(node, "summary", LONGEST_SUMMARY);
         requireAddsNothing(topic, quote);
@@ -115,7 +148,7 @@ final class NoteCheck {
         return value.asString().strip();
     }
 
-    private static String squashed(String text) {
+    static String squashed(String text) {
         return SPACES.matcher(text).replaceAll(" ").strip();
     }
 
@@ -125,11 +158,12 @@ final class NoteCheck {
     }
 
     /** Whether the quote is on the page as a whole sentence or clause. */
-    private static boolean stands(String quote, String page) {
+    private static boolean stands(String quote, String page, Set<Integer> headingEnds) {
         for (int at = page.indexOf(quote); at >= 0; at = page.indexOf(quote, at + 1)) {
             String behind = page.substring(0, at);
             String ahead = page.substring(at + quote.length());
-            if (startsWhole(quote, behind) && endsWhole(quote, ahead)) {
+            if ((startsWhole(quote, behind) || headingEnds.contains(behind.stripTrailing().length()))
+                    && endsWhole(quote, ahead)) {
                 return true;
             }
         }

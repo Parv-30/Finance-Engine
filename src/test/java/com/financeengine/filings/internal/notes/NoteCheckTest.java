@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -29,7 +31,12 @@ class NoteCheckTest {
     }
 
     private static List<NoteCheck.Checked> check(String reply) {
-        return NoteCheck.notes(reply, PAGES);
+        return NoteCheck.notes(reply, pages(PAGES)).notes();
+    }
+
+    private static Map<Integer, NoteCheck.Page> pages(Map<Integer, String> texts) {
+        return texts.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, page -> NoteCheck.Page.of(page.getValue())));
     }
 
     @Test
@@ -98,7 +105,7 @@ class NoteCheckTest {
     }
 
     private static List<NoteCheck.Checked> quoting(String page, String quote, String summary) {
-        return NoteCheck.notes(reply(note("Claims", quote, 1, summary)), Map.of(1, page));
+        return NoteCheck.notes(reply(note("Claims", quote, 1, summary)), pages(Map.of(1, page))).notes();
     }
 
     @ParameterizedTest
@@ -235,6 +242,49 @@ class NoteCheckTest {
             "{\"notes\":[{\"topic\":\"a\",\"quote\":\"Raw material prices\",\"page\":7,\"summary\":\"b\",\"rank\":1}]}"})
     void rejectsAnotherShape(String reply) {
         assertThatThrownBy(() -> check(reply)).isInstanceOf(NoteRejectedException.class);
+    }
+
+    @Test
+    void keepsTheNotesThatPassAndCountsTheRest() {
+        String good = note("Prices", "Raw material prices remain volatile.", 7, "Prices move.");
+        String absent = note("Debt", "The debt of the company may rise.", 7, "Debt rises.");
+        String added = note("Prices", "Raw material prices remain volatile.", 7, "Prices rose 9%.");
+
+        NoteCheck.Result result = NoteCheck.notes(reply(absent, good, added, "1"), pages(PAGES));
+
+        assertThat(result.notes()).extracting(NoteCheck.Checked::topic).containsExactly("Prices");
+        assertThat(result.dropped()).isEqualTo(3);
+    }
+
+    @Test
+    void rejectsAReplyInWhichEveryNoteFails() {
+        String absent = note("Debt", "The debt of the company may rise.", 7, "Debt rises.");
+
+        assertThatThrownBy(() -> check(reply(absent, absent))).isInstanceOf(NoteRejectedException.class)
+                .hasMessageContaining("whole sentence");
+    }
+
+    @Test
+    void aHeadingEndIsAPlaceToStartAndNeverToEnd() {
+        String text = "It is so. Disputed Claims The company does not accept them. More";
+        Map<Integer, NoteCheck.Page> page =
+                Map.of(1, new NoteCheck.Page(text, Set.of("It is so. Disputed Claims".length()), null));
+        String start = note("Claims", "The company does not accept them.", 1, "A claim.");
+        String end = note("Claims", "It is so. Disputed Claims", 1, "A claim.");
+
+        assertThat(NoteCheck.notes(reply(start), page).notes()).hasSize(1);
+        assertThatThrownBy(() -> NoteCheck.notes(reply(end), page)).isInstanceOf(NoteRejectedException.class);
+        assertThatThrownBy(() -> quoting(text, "The company does not accept them.", "A claim."))
+                .isInstanceOf(NoteRejectedException.class);
+    }
+
+    @Test
+    void aQuoteThatThePageDoesNotShowSoIsRejected() {
+        Map<Integer, NoteCheck.Page> page = Map.of(1, new NoteCheck.Page(
+                "The company is liable for it. It is not so.", Set.of(), "It is not so. The company is liable for it."));
+        String across = note("Claims", "The company is liable for it. It is not so.", 1, "A claim.");
+
+        assertThatThrownBy(() -> NoteCheck.notes(reply(across), page)).isInstanceOf(NoteRejectedException.class);
     }
 
     @Test

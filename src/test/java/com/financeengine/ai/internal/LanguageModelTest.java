@@ -86,6 +86,9 @@ class LanguageModelTest {
         assertThat(body.path("model").asString()).isEqualTo("made-up/model");
         assertThat(body.path("temperature").asInt(-1)).isZero();
         assertThat(body.path("max_tokens").asInt()).isEqualTo(500);
+        // Reasoning would be spent out of max_tokens and the time limit.
+        assertThat(body.path("chat_template_kwargs").path("enable_thinking").isBoolean()).isTrue();
+        assertThat(body.path("chat_template_kwargs").path("enable_thinking").asBoolean()).isFalse();
         assertThat(body.path("messages").size()).isEqualTo(2);
         assertThat(body.path("messages").get(0).path("role").asString()).isEqualTo("system");
         assertThat(body.path("messages").get(0).path("content").asString())
@@ -308,9 +311,13 @@ class LanguageModelTest {
                 3, 5, 100, 4000, Duration.ofMillis(500));
 
         server.stall();
-        assertThat(unavailable(model(impatient), "one").retryAfter()).isZero();
+        ModelUnavailableException silent = unavailable(model(impatient), "one");
+        assertThat(silent.retryAfter()).isZero();
+        assertThat(silent).hasMessageContaining("did not answer in time");
         server.stallMidBody();
-        assertThat(unavailable(model(impatient), "two").retryAfter()).isZero();
+        ModelUnavailableException unfinished = unavailable(model(impatient), "two");
+        assertThat(unfinished.retryAfter()).isZero();
+        assertThat(unfinished).hasMessageContaining("did not answer in time");
     }
 
     @ParameterizedTest

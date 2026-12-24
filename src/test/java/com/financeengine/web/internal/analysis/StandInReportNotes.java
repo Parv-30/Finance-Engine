@@ -38,7 +38,7 @@ class StandInReportNotes implements ReportNotes {
     public List<ReportNote> notes(UUID companyId) {
         take(companyId);
         return List.of(new ReportNote(NOTE, DOCUMENT, "Debt", "The made-up debt may rise.", 3,
-                "Debt may rise.", "made-up-model", "1", Instant.parse("2026-06-30T10:15:30Z")));
+                "Debt may rise.", "made-up-model", "1", Instant.parse("2026-06-30T10:15:30Z"), 2));
     }
 
     private void take(Object... values) {

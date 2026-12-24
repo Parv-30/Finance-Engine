@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.pdfbox.contentstream.operator.Operator;
 import org.apache.pdfbox.cos.COSBase;
@@ -19,8 +20,20 @@ final class WordStripper extends PDFTextStripper {
     private record Word(TextPiece piece, float direction) {
     }
 
+    // Put after each printed line, with its number, while the places are wanted.
+    private static final char PLACE = '\u0002';
+
     private final Deadline deadline;
     private final int maxCharacters;
+    private final List<PlacedLine> places = new ArrayList<>();
+    private boolean placing;
+    private boolean letters;
+    private boolean allBold;
+    private boolean startsBold;
+    private boolean firstWordDone;
+    private float left;
+    private float right;
+    private float firstWordRight;
     private final List<Word> words = new ArrayList<>();
     private int characters;
 
@@ -35,6 +48,48 @@ final class WordStripper extends PDFTextStripper {
         setStartPage(page);
         setEndPage(page);
         return getText(document).lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
+    }
+
+    /** The same lines as {@link #lines}, each with where it stands. */
+    List<PlacedLine> placedLines(PDDocument document, int page) throws IOException {
+        placing = true;
+        List<PlacedLine> placed = new ArrayList<>();
+        for (String line : lines(document, page)) {
+            int mark = line.lastIndexOf(PLACE);
+            String text = mark < 0 ? "" : line.substring(0, mark).strip();
+            if (!text.isEmpty()) {
+                PlacedLine place = places.get(Integer.parseInt(line.substring(mark + 1)));
+                placed.add(new PlacedLine(text, place.bold(), place.startsBold(), place.left(), place.right(),
+                        place.firstWordRight()));
+            }
+        }
+        return placed;
+    }
+
+    private void endLine() throws IOException {
+        if (placing && letters) {
+            output.write(PLACE + Integer.toString(places.size()));
+            places.add(new PlacedLine("", allBold, startsBold, left, right, firstWordRight));
+        }
+        letters = false;
+    }
+
+    @Override
+    protected void writeLineSeparator() throws IOException {
+        endLine();
+        super.writeLineSeparator();
+    }
+
+    @Override
+    protected void writeWordSeparator() throws IOException {
+        firstWordDone |= letters;
+        super.writeWordSeparator();
+    }
+
+    @Override
+    protected void writePageEnd() throws IOException {
+        endLine();
+        super.writePageEnd();
     }
 
     /** Words running the way most of the page's text does; others have different coordinates. */
@@ -68,6 +123,7 @@ final class WordStripper extends PDFTextStripper {
     protected void writeString(String text, List<TextPosition> positions) throws IOException {
         List<TextPosition> word = new ArrayList<>();
         for (TextPosition position : positions) {
+            notePlace(position);
             if (position.getUnicode().isBlank()) {
                 keep(word);
                 word.clear();
@@ -77,6 +133,27 @@ final class WordStripper extends PDFTextStripper {
         }
         keep(word);
         super.writeString(text, positions);
+    }
+
+    private void notePlace(TextPosition position) {
+        if (position.getUnicode().isBlank()) {
+            firstWordDone |= letters;
+            return;
+        }
+        String font = position.getFont().getName();
+        boolean bold = font != null && font.toLowerCase(Locale.ROOT).contains("bold");
+        if (!letters) {
+            letters = true;
+            allBold = true;
+            startsBold = bold;
+            firstWordDone = false;
+            left = position.getXDirAdj();
+        }
+        allBold &= bold;
+        right = position.getXDirAdj() + position.getWidthDirAdj();
+        if (!firstWordDone) {
+            firstWordRight = right;
+        }
     }
 
     private void keep(List<TextPosition> letters) {

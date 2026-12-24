@@ -78,7 +78,9 @@ class ReportNotesIT {
         when(model.state()).thenReturn(new ModelState(true, "made-model", 0, 100, null));
         when(model.ask(any())).thenReturn(new ModelReply("""
                 {"notes":[{"topic":"Input prices","quote":"Raw material prices remain volatile.",
-                "page":1,"summary":"Input prices move a lot."}]}""", "made-model", false));
+                "page":1,"summary":"Input prices move a lot."},
+                {"topic":"Debt","quote":"The debt of the company may rise.",
+                "page":1,"summary":"Debt may rise."}]}""", "made-model", false));
         String hash = notes.preview(document, List.of(1)).contentHash();
 
         UUID run = notes.start(document, List.of(1), hash);
@@ -92,6 +94,7 @@ class ReportNotesIT {
         });
         ReportNote stored = notes.notes(company).getFirst();
         assertThat(stored.topic()).isEqualTo("Input prices");
+        assertThat(stored.dropped()).isEqualTo(1);
         verify(model, times(1)).ask(any());
     }
 

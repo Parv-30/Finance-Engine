@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -57,11 +58,15 @@ class ChatClient {
                 .proxy(HttpClient.Builder.NO_PROXY)
                 .build();
         // The request timeout of HttpClient stops counting once the headers arrive.
-        Thread watchdog = Thread.ofVirtual().start(() -> expire(client));
+        AtomicBoolean expired = new AtomicBoolean();
+        Thread watchdog = Thread.ofVirtual().start(() -> expire(client, expired));
         try {
-            return exchange(client, request);
+            Answer answer = exchange(client, request);
+            // A body ended by the watchdog can read as a short one.
+            return expired.get() && answer.outcome() != CallStore.Outcome.OK ? timedOut() : answer;
         } catch (IOException e) {
-            return failed(null, "no complete answer (" + e.getClass().getSimpleName() + ")");
+            return expired.get() ? timedOut()
+                    : failed(null, "no complete answer (" + e.getClass().getSimpleName() + ")");
         } finally {
             watchdog.interrupt();
             client.shutdownNow();
@@ -69,9 +74,10 @@ class ChatClient {
         }
     }
 
-    private void expire(HttpClient client) {
+    private void expire(HttpClient client, AtomicBoolean expired) {
         try {
             Thread.sleep(properties.timeout());
+            expired.set(true);
             client.shutdownNow();
         } catch (InterruptedException e) {
             // The call ended in time.
@@ -101,6 +107,8 @@ class ChatClient {
                 "temperature", 0,
                 "max_tokens", request.maxOutputTokens(),
                 "stream", false,
+                // Reasoning is spent out of max_tokens and the time limit, and left no room for a reply.
+                "chat_template_kwargs", Map.of("enable_thinking", false),
                 "messages", List.of(
                         Map.of("role", "system", "content", request.instructions() + DATA_NOTE),
                         Map.of("role", "user",
@@ -165,6 +173,10 @@ class ChatClient {
     private static Integer tokens(JsonNode root, String name) {
         JsonNode count = root.path("usage").path(name);
         return count.isInt() ? count.asInt() : null;
+    }
+
+    private static Answer timedOut() {
+        return failed(null, "the model did not answer in time");
     }
 
     private static Answer failed(Integer status, String problem) {

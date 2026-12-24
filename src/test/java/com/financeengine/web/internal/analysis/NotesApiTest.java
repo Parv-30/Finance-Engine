@@ -60,7 +60,7 @@ class NotesApiTest {
                 + StandInReportNotes.NOTE + "\",\"documentId\":\"" + StandInReportNotes.DOCUMENT
                 + "\",\"topic\":\"Debt\",\"quote\":\"The made-up debt may rise.\",\"page\":3,"
                 + "\"summary\":\"Debt may rise.\",\"model\":\"made-up-model\","
-                + "\"promptVersion\":\"1\",\"createdAt\":\"2026-06-30T10:15:30Z\"}]");
+                + "\"promptVersion\":\"1\",\"createdAt\":\"2026-06-30T10:15:30Z\",\"dropped\":2}]");
     }
 
     @ParameterizedTest

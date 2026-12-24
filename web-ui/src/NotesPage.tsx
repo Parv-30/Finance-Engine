@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { modelNotice, pickedPages, plainSendProblem, sendableReports } from './analysis.ts';
+import { modelNotice, pickedPages, plainSendProblem, runFailure, sendableReports } from './analysis.ts';
 import {
   analysisState,
   companyDocuments,
@@ -7,7 +7,7 @@ import {
   notesPreview,
   Refused,
   requestNotes,
-  runStatus,
+  runState,
   type Company,
   type CompanyDocument,
   type NotesPreview,
@@ -33,7 +33,7 @@ export function NotesPage({ company }: { company: Company }) {
   const loaded = useReloadable(
     async (signal) => {
       // The run is asked about first: notes read before it ended could miss what it kept.
-      const run = runId === null ? null : { id: runId, status: await runStatus(runId, signal) };
+      const run = runId === null ? null : { id: runId, ...(await runState(runId, signal)) };
       const [state, documents, notes] = await Promise.all([
         analysisState(signal),
         companyDocuments(company.id, signal),
@@ -143,7 +143,7 @@ export function NotesPage({ company }: { company: Company }) {
                       />
                     </label>
                   </div>
-                  {status && <NotesRunNote status={status} />}
+                  {status && <NotesRunNote status={status} lastError={run?.lastError} />}
                   <div className="actions">
                     <button type="button" className="act fill" disabled={notice !== null || waiting} onClick={() => look(chosen.id)}>
                       Show what would be sent
@@ -232,6 +232,12 @@ export function NoteList({ notes, documents }: { notes: ReportNote[]; documents:
             <b>{note.topic}</b> <Tag kind="unk">Topic and summary written by AI</Tag>
           </p>
           <p>{note.summary}</p>
+          {!!note.dropped && (
+            <p className="lab">
+              {note.dropped === 1 ? '1 other note' : `${note.dropped} other notes`} from the same request failed the engine’s
+              checks and {note.dropped === 1 ? 'was' : 'were'} not kept.
+            </p>
+          )}
           <p className="lab">The report’s own words</p>
           <div className="raw">{note.quote}</div>
           <p className="lab">
@@ -247,7 +253,7 @@ export function NoteList({ notes, documents }: { notes: ReportNote[]; documents:
   );
 }
 
-export function NotesRunNote({ status }: { status: RunStatus }) {
+export function NotesRunNote({ status, lastError }: { status: RunStatus; lastError?: string | null }) {
   if (status === 'RUNNING') {
     return (
       <p role="status">
@@ -257,7 +263,7 @@ export function NotesRunNote({ status }: { status: RunStatus }) {
   }
   return status === 'FAILED' ? (
     <p role="alert">
-      No notes were kept: the model could not answer, or its reply failed the engine’s checks. You can try again.
+      No notes were kept: {runFailure(lastError)}. You can try again.
     </p>
   ) : (
     <p role="status">Finished. What was kept is listed below; there may be nothing new.</p>

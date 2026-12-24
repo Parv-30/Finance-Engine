@@ -19,6 +19,18 @@ export function modelNotice(state: AnalysisState, now: Date): string | null {
   return null;
 }
 
+const RUN_FAILURES: [string, string][] = [
+  ['cut off at the output token limit', 'the model’s reply was cut off before it ended'],
+  ['did not answer in time', 'the model did not answer in time'],
+  ['The reply failed the checks', 'the model’s reply failed the engine’s checks'],
+];
+
+/** Why a failed run kept nothing, from the server's record of its last error. */
+export function runFailure(lastError: string | null | undefined): string {
+  const known = RUN_FAILURES.find(([sign]) => lastError?.includes(sign));
+  return known ? known[1] : 'the model could not answer, or the text could no longer be sent';
+}
+
 /** What to say when a confirmed text was not taken. */
 export function plainSendProblem(error: unknown): string {
   if (!(error instanceof Refused)) {

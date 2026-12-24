@@ -28,18 +28,27 @@ import tools.jackson.databind.json.JsonMapper;
 class ExplainWorkflow {
 
     static final String NAME = "research.explain";
-    static final String PROMPT_VERSION = "1";
+    static final String PROMPT_VERSION = "2";
 
     // No digits here: a number in a reply must come from the data.
     static final String INSTRUCTIONS = """
-            Explain in plain words, for one private reader, what the figures, metrics, scores and \
-            warnings about this company say. Give no opinion, forecast, advice or action. Work \
-            nothing out: write no number unless it is in the data, copy each one exactly, in \
-            digits, with its unit, and never round, convert or compare by a number of your own. \
-            Write no number or multiple in words. Use no lists, links, markup, brackets or dashes \
-            between words. Follow a number only with its unit, punctuation or a joining word such as \
-            and, in or while, and end every paragraph with a full stop. Answer with only a JSON object of this shape, with at \
-            most five paragraphs: {"paragraphs": ["..."]}""";
+            Explain in plain words, for one private reader, what the scores and warnings about \
+            this company mean. The reader already sees every figure, so do not repeat them: write \
+            no amount of money, no year and no yearly figure. Write short paragraphs, one each \
+            for quality, growth and risk, and one for what is unknown or warned about. Say what \
+            the measures of each look at, which of their scores are high and which low, and what \
+            that says about the company as it was. A higher score is better, and a higher risk \
+            score means safer. An unknown score cannot be judged. Give no opinion, forecast, \
+            advice or action. Never call the company or its shares safe, cheap, strong to buy or a \
+            good investment. The only numbers you may write are the quality, growth and risk \
+            scores, copied exactly from the data, each once and as the last words of its own \
+            sentence, in this form: The quality score is N. Give no score of a single measure, \
+            only say whether it is high or low. Write no other number, none in words, and do not use the words one, half, double, quarter, basis, \
+            times, percent, crore or rupees. Use no lists, links, markup, brackets or dashes \
+            between words, and end every paragraph with a full stop. Your whole answer is exactly \
+            one JSON object, with nothing before or after it and never a second object. All \
+            paragraphs, at most five, go in its single list: \
+            {"paragraphs": ["first paragraph", "second paragraph"]}""";
     private static final int MOST_OUTPUT_TOKENS = 1500;
     private static final RetryPolicy RETRY =
             new RetryPolicy(3, Duration.ofMinutes(1), 3, Duration.ofMinutes(10));
@@ -117,7 +126,7 @@ class ExplainWorkflow {
             return ReplyCheck.text(reply.text(), facts);
         } catch (ReplyRejectedException e) {
             model.discard(request);
-            throw new PermanentStepException(e.getMessage(), e);
+            throw new PermanentStepException("The reply failed the checks: " + e.getMessage(), e);
         }
     }
 }
