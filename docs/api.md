@@ -47,6 +47,18 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/portfolio/history` | Invested and value by date |
 | `GET`, `POST /api/v1/companies` | List and add companies |
 | `PUT /api/v1/companies/{id}` | Replace a company's details |
+| `POST /api/v1/prices/import` | Import share price files |
+| `GET /api/v1/prices/held` | Price lines held for review |
+| `POST /api/v1/prices/held/{id}/accept`, `.../reject` | Decide a held line |
+| `GET /api/v1/companies/{id}/prices` | A company's share prices |
+| `GET`, `POST /api/v1/companies/{id}/actions` | List and record corporate actions |
+| `POST /api/v1/actions/{id}/cancel` | Cancel a corporate action |
+| `GET /api/v1/companies/{id}/score` | Score of a company (answers 409 for now) |
+| `GET`, `POST /api/v1/research/rule-sets` | List and save screening rules |
+| `POST /api/v1/research/screen` | Screen companies (answers 409 for now) |
+| `GET`, `POST /api/v1/research/shortlists` | List and save shortlists (saving answers 409 for now) |
+| `GET /api/v1/research/shortlists/{id}` | One saved shortlist |
+| `GET /api/v1/research/fund-rankings` | Fund rankings |
 
 The website's files are served at `/` by the same application and also need the
 login. Responses carry `Content-Security-Policy: default-src 'self'`.
@@ -55,8 +67,10 @@ login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 ### `GET /api/v1/workflows`
 
-Each workflow name once, with its latest version. There are three:
-`marketdata.nav-collection`, `marketdata.nav-backfill` and `marketdata.nav-reload`.
+Each workflow name once, with its latest version. There are four:
+`marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload` and
+`filings.collect-site`. The last needs a company and a permitted site, which no
+request can give yet; do not start it by name.
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
@@ -463,6 +477,81 @@ Replaces every detail, including the list of ISINs. `symbol`, `note` and each
 | 400 | Invalid field or value, unreadable body, invalid `limit`, or an ID that is not a UUID |
 | 404 | No such company (`PUT`) |
 | 409 | Another company has one of the ISINs |
+
+## Share prices
+
+Dates are `yyyy-MM-dd`; prices, ratios and factors are strings.
+
+### `POST /api/v1/prices/import`
+
+No body. Reads every `.csv` file in `data/prices/inbox/`, with the header
+`isin,trade_date,close,source`. The answer lists each file:
+
+```json
+{"files": [{"fileName": "example.csv", "stored": 10, "unchanged": 0, "held": 1,
+            "rejected": null}]}
+```
+
+`rejected` says why a whole file was not taken.
+
+### `GET /api/v1/prices/held` and `POST .../held/{id}/accept`, `.../reject`
+
+`limit` is 1 to 200, default 50. Each row has `id`, `reason`, `fileSha256`,
+`fileName`, `lineNumber`, `rawLine`, `heldAt`, `resolution` and `acceptable`.
+Accept and reject answer 204; 404 if there is no such row, 409 if the decision is not
+allowed.
+
+### `GET /api/v1/companies/{id}/prices`
+
+`from` and `to` are required.
+
+```json
+{"points": [{"date": "2026-12-22", "close": "100.00", "adjustedClose": "50.00"}],
+ "breakDates": [], "suspectDates": []}
+```
+
+The values are made up. `adjustedClose` is null where it cannot be worked out. 404 if
+there is no such company.
+
+### Corporate actions
+
+`GET /api/v1/companies/{id}/actions` lists them oldest first; `limit` is 1 to 500,
+default 50, keeping the newest. `POST` to the same path records one and answers 201:
+
+```json
+{"isin": "INE000000000", "exDate": "2026-10-01", "kind": "SPLIT",
+ "ratioFrom": "1", "ratioTo": "2", "sourceUrl": "https://example.com/notice"}
+```
+
+`isin`, `exDate`, `kind` and `sourceUrl` are required; `isin` must be one of the
+company's. `kind` is `SPLIT`, `BONUS`, `RIGHTS`, `MERGER`, `DEMERGER` or `DIVIDEND`.
+Other fields are `ratioFrom`, `ratioTo`, `newIsin` and `factor`; which ones are
+accepted depends on the kind (400 with the reason). A different action of the same
+kind on the same date gets 409. `POST /api/v1/actions/{id}/cancel` cancels one.
+
+## Scores and shortlists
+
+**Company figures are not connected.** `GET /api/v1/companies/{id}/score?asOf=`,
+`POST /api/v1/research/screen` and `POST /api/v1/research/shortlists` answer 409 to a
+valid request.
+
+`GET` and `POST /api/v1/research/rule-sets` work. The body of a new rule set:
+
+```json
+{"name": "Example",
+ "rules": {"industries": ["GENERAL"], "minimumScores": {"QUALITY": "60"},
+           "excludedWarnings": ["LOSS"], "excludeStale": true}}
+```
+
+All four fields of `rules` are required. `screen` takes `asOf` and `rules`; saving a
+shortlist takes `name`, `asOf` and `rules`. `GET /api/v1/research/shortlists` and
+`.../shortlists/{id}` work, but nothing can be saved yet, so the list is empty.
+`limit` is 1 to 100, default 20.
+
+## Fund rankings
+
+`GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. See
+[Top funds](../README.md#top-funds) for the parameters and the method.
 
 ## Actuator
 

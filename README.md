@@ -32,8 +32,8 @@ engine, its step queue and its event delivery are built here.
 
 Built: the workflow engine, daily mutual fund NAV collection, SIP and transaction
 tracking, a website with graphs, fund rankings and a list of companies. There are no
-AI calls. **Stock research is not usable yet**: you can keep a list of companies, but
-you cannot see figures, scores or shortlists for them; see
+AI calls. **Stock research is not usable yet**: you can keep a list of companies and
+import share prices, but you cannot get figures, scores or shortlists for them; see
 [Companies and stock research](#companies-and-stock-research).
 
 What exists today:
@@ -50,7 +50,8 @@ What exists today:
 - A website: overview, fund price graph, top funds, investments, companies and held
   prices
 - A list of companies to study, with API requests and a page
-- Parts of stock research that are not connected to each other or to the website yet
+- Share price import and review, as API requests with no page
+- Other parts of stock research that are not connected to each other yet
   ([listed below](#companies-and-stock-research))
 - A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
@@ -74,10 +75,10 @@ What has been checked, and what has not (as of 2026-12-24):
   same reason. The stamp duty rate and the number of unit decimals are therefore
   unconfirmed. Do not rely on computed units until you have checked them.
 - The owner's check of the portfolio and review pages in a browser is still pending.
-- **Nothing in the stock or report-reading work has been tried on real company data.**
-  Scoring, the figure checks and report reading are tested on made-up figures and
-  made-up pages only. How accurately figures are read from real annual reports is
-  **unknown**.
+- **The stock and report-reading work has had only a first trial on real data.**
+  Result files of general companies read correctly; banks and finance companies are
+  not supported yet. The report reader has been tried on one company only, and how
+  accurate it is in general is **unknown**.
 
 | Phase | Result | State |
 |---|---|---|
@@ -85,7 +86,7 @@ What has been checked, and what has not (as of 2026-12-24):
 | 1 | Workflow engine collecting mutual fund NAVs | Built |
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
 | Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run in progress |
-| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Partly built; **only the company list is usable** |
+| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Partly built; only the company list and share prices are usable; **no scores or shortlists** |
 | 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading only); **not usable**; no AI calls |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
@@ -324,8 +325,8 @@ needed.
 
 ## Companies and stock research
 
-**Only the company list can be used.** The other parts below exist as code with
-tests, but no page, request or job reaches them.
+**Only the company list and share prices can be used.** Scores and shortlists cannot:
+company figures are not stored, so those requests are refused.
 
 ### The company list
 
@@ -334,20 +335,34 @@ name, kind of business (general, bank, NBFC or insurer), status (listed, suspend
 delisted or merged), one to 20 share codes (ISINs), and optionally an exchange symbol
 and a note. An ISIN belongs to one company only. A company cannot be deleted.
 
+### Share prices
+
+There is no page; use the [API](docs/api.md#share-prices). Put `.csv` files with the
+header `isin,trade_date,close,source` in `data/prices/inbox/` and ask for an import.
+Bad lines and prices that differ from stored ones are held for you to decide. Splits,
+bonuses and similar actions have to be recorded by hand, and prices are then shown
+both as imported and adjusted. Exchange price files are not read.
+
 ### Built but not usable yet
 
 | Part | What the code does | What is missing |
 |---|---|---|
 | Typed figure sheet | Reads a CSV of a company's annual figures, each with its page and source document, and checks it: missing items, balance sheet and profit sums, and a change of more than 50 times from the year before | Nothing is saved, and there is no way to submit a sheet |
 | Company scoring | Scores quality, growth, risk and valuation, with banks and NBFCs measured differently and insurers not scored, and raises warnings. An overall score needs all four | No real figures or prices reach it |
-| Screening and shortlists | Filters companies by industry, minimum scores, warnings and old data, and saves a shortlist in the database | Not connected to figures, so screening reports that it is unavailable. No requests and no page |
-| Share prices | Imports `.csv` files with the header `isin,trade_date,close,source` from `data/prices/inbox/`, holds bad and differing lines, adjusts for recorded splits, bonuses and similar actions, and can accept or reject a held price | No requests and no page, so none of this can be run. Exchange price files are not read, only this simple layout |
-| Website downloader | Fetches a company's pages and documents under `robots.txt`, one request at a time, at least 10 seconds apart. Off by default (`finance.filings.scrape-enabled`) | Nothing calls it, and no site has been entered as permitted |
+| Screening, shortlists and score requests | [API requests](docs/api.md#scores-and-shortlists). Rule sets can be saved and listed | Not connected to figures: screening, saving a shortlist and asking for a score answer **409**. No page |
+| XBRL reader | Reads annual figures from a company's XBRL result file, for general companies | Nothing calls it and nothing is saved. Banks and insurers are not read. Tested on made-up files |
+| Document and site storage | Keeps company documents, and a register of sites you permit, with a workflow that collects documents from such a site | No requests and no page, so no document or site can be entered and nothing is collected |
+| Website downloader | Fetches a company's pages and documents under `robots.txt`, one request at a time, at least 10 seconds apart. Off by default (`finance.filings.scrape-enabled`). It refuses the NSE and BSE sites | Used only by the site collection above, which cannot be set up yet |
 | PDF reader | Reads the words and positions of saved reports, finds likely statement pages and draws a page as an image. Scanned pages give no words | Nothing calls it. Page finding is not checked on real reports |
 | Table and label reading | Reads figures from statement pages twice, by position and in file order, and checks sums, the unit and earnings per share | Nothing is saved or shown. Tested on made-up pages only; the layout distances are guesses; **accuracy on real reports is unknown** |
 
 A score or a shortlist orders companies by fixed rules. It is not a probability of
 profit and not investment advice.
+
+The owner has decided to allow collecting result files from NSE, whose terms forbid
+automated collection, at the owner's risk
+([ADR 0023](docs/adr/0023-nse-result-files-at-the-owners-risk.md)). The application
+does not do this, and the collection script is not in this repository.
 
 The AI parts of the report reader are not built. The NVIDIA terms that were checked
 allow trial and evaluation use only
@@ -493,9 +508,8 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
 ## Documentation
 
 - [API reference](docs/api.md) and [Architecture](docs/architecture.md) (with
-  diagrams). The API reference covers phases 0 to 2 and the company requests; the
-  architecture covers phases 0 to 2. Neither covers fund rankings, and the
-  architecture does not cover the stock or report-reading work
+  diagrams). The architecture covers phases 0 to 2 only: not fund rankings, and not
+  the stock or report-reading work
 - [Design](docs/design.md): the goal of the whole project
 - [Plan](docs/plan.md): phases and acceptance criteria
 - [RFC 0001](docs/rfcs/0001-skeleton-and-engine-contracts.md),

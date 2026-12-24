@@ -4,27 +4,44 @@
 
 ### Stocks and shortlists (RFC 0005), partly built
 
-Only the company list is usable. Everything else here has no page, request or job
-that reaches it.
+Only the company list and share prices are usable. No score or shortlist can be
+produced, because company figures are not connected.
 
 #### Added
+
+- Requests to import share prices, decide held ones, read a company's prices and
+  record corporate actions
+- Requests for company scores, screening, rule sets and shortlists. Scoring,
+  screening and saving a shortlist answer 409
+- Reading a company's XBRL result file (general companies; banks not yet). Nothing
+  calls it
+- Storage of company documents and permitted sites, and a workflow to collect a
+  site's documents. No web requests, so it cannot be set up
 
 - A list of companies to study (migration `filings/V1`), the requests under
   `/api/v1/companies` and a Companies page
 - Reading and checking a typed sheet of a company's figures; nothing is saved
 - Company scoring (scorecard version 1) with warning signs
 - A website downloader that follows `robots.txt`, off by default
-  (`finance.filings.scrape-enabled`) and not called by anything
+  (`finance.filings.scrape-enabled`)
 - Screening rules and saved shortlists (migration `research/V1`); screening is not
   connected to real figures or prices and there is no page
 - Share price storage (migration `marketdata/V7`): import of a simple CSV layout,
   held lines that can be accepted or rejected, and adjustment for splits, bonuses and
-  other recorded actions. No web requests
+  other recorded actions
+
+#### Decided
+
+- Result files may be collected from NSE at the owner's risk, although its terms
+  forbid automated collection
+  ([ADR 0023](docs/adr/0023-nse-result-files-at-the-owners-risk.md)). The application
+  does not collect them, and the collection script is not in the repository
 
 #### Fixed
 
 - The price to earnings measure no longer adjusts earnings per share a second time
   for a split or bonus that the published report already reflects
+- Tests that sometimes failed were made more stable
 
 ### Report reader (RFC 0006), partly built
 
