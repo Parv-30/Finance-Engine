@@ -531,7 +531,7 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 ### 4.1 Layout check (no code). Status: Not started
 ### 4.2 PDF text, pages, images. Status: Done; page finding to be checked against real reports (4.1)
 ### 4.3 Table and label reading. Status: Done; labels and layouts to be checked against real reports (4.1)
-### 4.4 Read workflow, held statements. Status: Not started
+### 4.4 Read workflow, held statements. Status: Done; every PDF reading is held
 ### 4.5 Automatic acceptance. Status: Not started
 ### 4.6 Reading API. Status: Not started
 ### 4.7 Accuracy. Status: Not started
