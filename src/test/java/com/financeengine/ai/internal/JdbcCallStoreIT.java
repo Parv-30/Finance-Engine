@@ -60,6 +60,27 @@ class JdbcCallStoreIT {
     }
 
     @Test
+    void aDiscardedReplyIsNotReusedButStaysRecordedEvenIfTheCallerRollsBack() {
+        CallStore store = store();
+        add(store, NOW.minusSeconds(3600), CallStore.Outcome.FAILED);
+        succeed(store, "hash-a", "a reply");
+        succeed(store, "hash-b", "another reply");
+        CallStore.Usage before = store.usage(NOW);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            store.discard("hash-a", NOW);
+            status.setRollbackOnly();
+        });
+
+        assertThat(store.reply("hash-a")).isEmpty();
+        assertThat(store.usage(NOW)).isEqualTo(before);
+        assertThat(store.reply("hash-b")).contains("another reply");
+        succeed(store, "hash-a", "a new reply");
+        assertThat(store.reply("hash-a")).contains("a new reply");
+        assertThat(store.reply("hash-b")).contains("another reply");
+    }
+
+    @Test
     void countsTheDayTheLastMinuteAndTheLatestFinishedCalls() {
         CallStore store = store();
         add(store, NOW.minus(Duration.ofDays(1)), CallStore.Outcome.FAILED);
@@ -149,6 +170,12 @@ class JdbcCallStoreIT {
         assertThatThrownBy(() -> store.finish(call.id(),
                 new CallStore.CallResult(CallStore.Outcome.FAILED, 500, null, null, "a reply", NOW, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private static void succeed(CallStore store, String hash, String reply) {
+        CallStore.NewCall call = call(hash, NOW);
+        store.admit(call, usage -> Optional.empty());
+        store.finish(call.id(), new CallStore.CallResult(CallStore.Outcome.OK, 200, 11, 7, reply, NOW, null));
     }
 
     private void add(CallStore store, Instant at, CallStore.Outcome outcome) {

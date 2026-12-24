@@ -36,7 +36,11 @@ interface CallStore {
     record Usage(int callsToday, List<Instant> lastMinute, List<Finished> latest, Instant retryAt) {
     }
 
+    /** The newest successful reply that was not discarded. */
     Optional<String> reply(String requestHash);
+
+    /** Ends the reuse of every reply so far to this request; the calls still count. */
+    void discard(String requestHash, Instant at);
 
     /**
      * Records the call as pending, unless the rule refuses it for the returned time. No other call

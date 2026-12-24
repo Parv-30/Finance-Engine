@@ -123,6 +123,45 @@ class LanguageModelTest {
     }
 
     @Test
+    void sendsADiscardedRequestAgainAndReusesTheNewReply() {
+        model().ask(request("Report text"));
+        model().discard(request("Report text"));
+        server.reply("a better reply");
+
+        assertThat(model().ask(request("Report text")))
+                .isEqualTo(new ModelReply("a better reply", "made-up/model", false));
+        assertThat(model().ask(request("Report text")))
+                .isEqualTo(new ModelReply("a better reply", "made-up/model", true));
+        assertThat(server.requests()).hasSize(2);
+        assertThat(store.rows).hasSize(2);
+        assertThat(store.rows.getFirst().result().reply()).isEqualTo("a reply");
+    }
+
+    @Test
+    void discardsOnlyTheRepliesOfThatRequest() {
+        model().ask(request("Report text"));
+        model().ask(request("Other text"));
+
+        model().discard(request("Report text"));
+        model().discard(request("never asked"));
+
+        assertThat(model().ask(request("Other text")).fromCache()).isTrue();
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @Test
+    void aDiscardedRequestIsStillUnderTheLimits() {
+        LanguageModelUnderTest model = model(properties(100, 1));
+        model.ask(request("Report text"));
+        model.discard(request("Report text"));
+
+        unavailable(model, "Report text");
+
+        assertThat(model.state().callsToday()).isEqualTo(1);
+        assertThat(server.requests()).hasSize(1);
+    }
+
+    @Test
     void asksAgainWhenTheTextPromptVersionInstructionsOrModelChange() {
         LanguageModelUnderTest model = model(properties(100, 100));
         model.ask(request("Report text"));

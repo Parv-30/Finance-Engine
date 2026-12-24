@@ -26,19 +26,29 @@ class JdbcCallStore implements CallStore {
     JdbcCallStore(JdbcClient jdbc, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
-        // Quota once spent stays recorded, whatever the caller's transaction does.
+        // Quota once spent stays recorded, and a discarded reply discarded, whatever the caller's transaction does.
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
     public Optional<String> reply(String requestHash) {
         return jdbc.sql("""
-                select reply from ai.model_call where request_hash = ? and outcome = 'OK'
+                select reply from ai.model_call where request_hash = ? and outcome = 'OK' and discarded_at is null
                 order by requested_at desc limit 1
                 """)
                 .param(requestHash)
                 .query(String.class)
                 .optional();
+    }
+
+    @Override
+    public void discard(String requestHash, Instant at) {
+        transaction.executeWithoutResult(status -> jdbc.sql("""
+                update ai.model_call set discarded_at = ?
+                where request_hash = ? and outcome = 'OK' and discarded_at is null
+                """)
+                .params(column(at), requestHash)
+                .update());
     }
 
     @Override

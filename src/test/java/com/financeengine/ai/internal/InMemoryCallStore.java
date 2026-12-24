@@ -6,8 +6,10 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -19,11 +21,22 @@ final class InMemoryCallStore implements CallStore {
 
     final List<Row> rows = new ArrayList<>();
 
+    private final Set<UUID> discarded = new HashSet<>();
+
+    @Override
+    public synchronized void discard(String requestHash, Instant at) {
+        rows.stream()
+                .filter(row -> row.call().requestHash().equals(requestHash))
+                .filter(row -> row.result() != null && row.result().outcome() == Outcome.OK)
+                .forEach(row -> discarded.add(row.call().id()));
+    }
+
     @Override
     public synchronized Optional<String> reply(String requestHash) {
         return rows.stream()
                 .filter(row -> row.call().requestHash().equals(requestHash))
                 .filter(row -> row.result() != null && row.result().outcome() == Outcome.OK)
+                .filter(row -> !discarded.contains(row.call().id()))
                 .map(row -> row.result().reply())
                 .reduce((first, second) -> second);
     }

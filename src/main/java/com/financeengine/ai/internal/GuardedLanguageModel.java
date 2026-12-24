@@ -62,6 +62,11 @@ class GuardedLanguageModel implements LanguageModel {
         }
     }
 
+    @Override
+    public void discard(ModelRequest request) {
+        calls.discard(hash(request), clock.instant());
+    }
+
     private Optional<ModelReply> earlier(String hash) {
         return calls.reply(hash).map(text -> new ModelReply(text, properties.model(), true));
     }
