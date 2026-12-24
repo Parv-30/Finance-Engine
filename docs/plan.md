@@ -521,7 +521,7 @@ in the RFC.
 ### 3.9 Screen and shortlists. Status: Done; scores from stored figures and prices
 ### 3.10 API. Status: Done
 ### 3.11 Page design with owner. Status: Done
-### 3.12 Pages. Status: Companies page done; other pages follow the data tasks
+### 3.12 Pages. Status: Built; browser check by the owner pending
 ### 3.13 Load and accept (owner). Status: Not started
 
 ## Phase 4 tasks
