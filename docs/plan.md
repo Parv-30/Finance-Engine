@@ -533,7 +533,7 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 ### 4.3 Table and label reading. Status: Done; labels and layouts to be checked against real reports (4.1)
 ### 4.4 Read workflow, held statements. Status: Done; every PDF reading is held
 ### 4.5 Automatic acceptance. Status: Done; off until measured (4.10)
-### 4.6 Reading API. Status: Not started
+### 4.6 Reading API. Status: Done
 ### 4.7 Accuracy. Status: Not started
 ### 4.8 Page design with owner. Status: Done
 ### 4.9 Reading pages. Status: Not started
