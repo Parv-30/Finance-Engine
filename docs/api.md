@@ -802,7 +802,8 @@ off or not set up.
 `GET /api/v1/companies/{id}/notes` returns the newest first: `id`, `documentId`,
 `topic`, `quote`, `page` (of the file, for
 `GET /api/v1/documents/{id}/pages/{n}/image`), `summary`, `model`, `promptVersion` and
-`createdAt`. It gets 404 if there is no such company.
+`createdAt`, and `dropped`: how many notes of the same reply failed their checks and were
+not kept. It gets 404 if there is no such company.
 
 ## Actuator
 
