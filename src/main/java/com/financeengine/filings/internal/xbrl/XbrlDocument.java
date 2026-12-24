@@ -1,0 +1,219 @@
+package com.financeengine.filings.internal.xbrl;
+
+import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.xml.XMLConstants;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+
+/**
+ * The facts of an XBRL instance with their contexts and units. Contexts with a dimension are
+ * left out, so their facts belong to no period.
+ */
+final class XbrlDocument {
+
+    private static final String INSTANCE = "http://www.xbrl.org/2003/instance";
+    private static final String CURRENCIES = "http://www.xbrl.org/2003/iso4217";
+    private static final Pattern TAXONOMY = Pattern.compile("http://www\\.sebi\\.gov\\.in/xbrl/[0-9-]+/in-capmkt");
+    private static final int MAX_DEPTH = 16;
+
+    /** A duration, or an instant if {@code start} is null. */
+    record Period(LocalDate start, LocalDate end) {
+
+        boolean isYear() {
+            if (start == null) {
+                return false;
+            }
+            long days = ChronoUnit.DAYS.between(start, end);
+            return days >= 350 && days <= 380;
+        }
+    }
+
+    /** @param unit null for a fact without one */
+    record Fact(String tag, String context, String unit, String value) {
+    }
+
+    private record Node(String namespace, String name, Map<String, String> attributes, StringBuilder text,
+            List<Node> children) {
+
+        String value() {
+            return text.toString().strip();
+        }
+
+        List<Node> all(String wanted) {
+            List<Node> found = new ArrayList<>();
+            for (Node child : children) {
+                if (child.name.equals(wanted)) {
+                    found.add(child);
+                }
+                found.addAll(child.all(wanted));
+            }
+            return found;
+        }
+    }
+
+    private final Map<String, Period> contexts = new HashMap<>();
+    private final Map<String, String> units = new HashMap<>();
+    private final List<Fact> facts = new ArrayList<>();
+
+    private XbrlDocument() {
+    }
+
+    Map<String, Period> contexts() {
+        return contexts;
+    }
+
+    /** The facts of the contexts in {@link #contexts()}. Units are given as their measures. */
+    List<Fact> facts() {
+        return facts.stream()
+                .filter(fact -> contexts.containsKey(fact.context()))
+                .map(fact -> new Fact(fact.tag(), fact.context(),
+                        fact.unit() == null ? null : units.get(fact.unit()), fact.value()))
+                .toList();
+    }
+
+    static XbrlDocument parse(byte[] bytes) {
+        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        try {
+            XMLStreamReader reader = factory.createXMLStreamReader(new ByteArrayInputStream(bytes));
+            XbrlDocument document = new XbrlDocument();
+            document.readRoot(reader);
+            // To the end, so that a broken file is not half taken.
+            while (reader.hasNext()) {
+                reader.next();
+            }
+            return document;
+        } catch (XMLStreamException e) {
+            throw new XbrlRejectedException("the file is not well formed XML");
+        }
+    }
+
+    private void readRoot(XMLStreamReader reader) throws XMLStreamException {
+        while (reader.next() != XMLStreamConstants.START_ELEMENT) {
+            if (reader.getEventType() == XMLStreamConstants.DTD) {
+                throw new XbrlRejectedException("the file has a DOCTYPE");
+            }
+        }
+        if (!INSTANCE.equals(reader.getNamespaceURI()) || !"xbrl".equals(reader.getLocalName())) {
+            throw new XbrlRejectedException("the file is not an XBRL instance");
+        }
+        while (reader.hasNext()) {
+            int event = reader.next();
+            if (event == XMLStreamConstants.START_ELEMENT) {
+                take(node(reader, 1));
+            } else if (event == XMLStreamConstants.END_ELEMENT) {
+                return;
+            }
+        }
+    }
+
+    /** The element the reader stands on, with all that is in it. */
+    private static Node node(XMLStreamReader reader, int depth) throws XMLStreamException {
+        if (depth > MAX_DEPTH) {
+            throw new XbrlRejectedException("the file is nested too deeply");
+        }
+        Map<String, String> attributes = new HashMap<>();
+        for (int i = 0; i < reader.getAttributeCount(); i++) {
+            attributes.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+        }
+        Node node = new Node(reader.getNamespaceURI(), reader.getLocalName(), attributes, new StringBuilder(),
+                new ArrayList<>());
+        while (true) {
+            int event = reader.next();
+            if (event == XMLStreamConstants.START_ELEMENT) {
+                node.children().add(node(reader, depth + 1));
+            } else if (event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA) {
+                node.text().append(reader.getText());
+            } else if (event == XMLStreamConstants.END_ELEMENT) {
+                if (node.name().equals("measure")) {
+                    resolve(node, reader);
+                }
+                return node;
+            }
+        }
+    }
+
+    // A measure is a qualified name, whose prefix means what this file says it means.
+    private static void resolve(Node measure, XMLStreamReader reader) {
+        String text = measure.value();
+        int colon = text.indexOf(':');
+        if (colon > 0 && CURRENCIES.equals(reader.getNamespaceContext().getNamespaceURI(text.substring(0, colon)))) {
+            measure.text().setLength(0);
+            measure.text().append("iso4217:").append(text.substring(colon + 1));
+        } else if (text.startsWith("iso4217:")) {
+            measure.text().setLength(0);
+        }
+    }
+
+    private void take(Node node) {
+        if (INSTANCE.equals(node.namespace()) && node.name().equals("context")) {
+            takeContext(node);
+        } else if (INSTANCE.equals(node.namespace()) && node.name().equals("unit")) {
+            takeUnit(node);
+        } else if (node.namespace() != null && TAXONOMY.matcher(node.namespace()).matches()) {
+            String context = node.attributes().get("contextRef");
+            // An empty or nil element reports nothing.
+            if (context != null && !node.value().isEmpty()) {
+                facts.add(new Fact(node.name(), context, node.attributes().get("unitRef"), node.value()));
+            }
+        }
+    }
+
+    private void takeContext(Node context) {
+        if (!context.all("segment").isEmpty() || !context.all("scenario").isEmpty()) {
+            return;
+        }
+        LocalDate instant = date(context, "instant");
+        LocalDate start = date(context, "startDate");
+        LocalDate end = date(context, "endDate");
+        Period period = instant != null ? new Period(null, instant) : new Period(start, end);
+        if (period.end() == null || instant == null && start == null) {
+            return;
+        }
+        if (contexts.put(context.attributes().get("id"), period) != null) {
+            throw new XbrlRejectedException("a context id is used twice");
+        }
+    }
+
+    private static LocalDate date(Node context, String name) {
+        List<Node> found = context.all(name);
+        if (found.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(found.get(0).value());
+        } catch (DateTimeParseException e) {
+            throw new XbrlRejectedException("a context has a date that is not yyyy-mm-dd");
+        }
+    }
+
+    // "iso4217:INR", or "iso4217:INR/xbrli:shares" for a unit with a divisor.
+    private void takeUnit(Node unit) {
+        List<Node> numerator = unit.all("unitNumerator");
+        String measures = numerator.isEmpty()
+                ? measures(unit)
+                : measures(numerator.get(0)) + "/" + unit.all("unitDenominator").stream()
+                        .map(XbrlDocument::measures)
+                        .findFirst()
+                        .orElse("");
+        if (units.put(unit.attributes().get("id"), measures) != null) {
+            throw new XbrlRejectedException("a unit id is used twice");
+        }
+    }
+
+    private static String measures(Node node) {
+        return String.join("*", node.all("measure").stream().map(Node::value).toList());
+    }
+}
