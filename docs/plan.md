@@ -8,7 +8,7 @@ and the owner's approval.
 | 0 | Skeleton and first RFC | `mvn verify` passes, the app starts healthy on the local PostgreSQL, module boundary test exists, RFC 0001 approved | Done |
 | 1 | Engine collecting fund NAVs | Scheduled NAV workflow runs; killing a worker mid-run loses and duplicates nothing | Done; accepted 2026-12-23 |
 | 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | Code done and reviewed; first backfill and statement check wait for a first SIP |
-| 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Not started |
+| 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Built; 15 of about 50 companies loaded |
 | 4 | AI filing reader | Accuracy measured against XBRL; every figure links to its page | Not started |
 | 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Not started |
 
