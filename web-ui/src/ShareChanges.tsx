@@ -113,7 +113,7 @@ function ActionForm({ company, onDone }: { company: Company; onDone: () => void 
         {needsRatio(values.kind) && text(split ? 'New face value' : 'For this many held', 'ratioTo')}
         {takesFactor(values.kind) && text('Multiply earlier prices by (leave empty if not known)', 'factor')}
         {text('New share code (only if it changed)', 'newIsin')}
-        {text('Address of the announcement', 'sourceUrl')}
+        {text('Source web address of the announcement (required)', 'sourceUrl')}
       </div>
     </Shell>
   );

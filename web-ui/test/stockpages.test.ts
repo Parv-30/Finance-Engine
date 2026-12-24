@@ -80,3 +80,45 @@ test('figures are shown in crore from the statements of the score, and a missing
   assert.ok(!table.includes('999'));
   assert.match(html(history.Business, { score, statements }), /Unknown/);
 });
+
+const load = async (path: string) => (await server.ssrLoadModule(path)) as Record<string, ComponentType<any>>;
+
+const entry = { companyId: 'c1', companyName: 'Sample Bank', reasons: [], score: { ...score, overall: '71.00' } };
+
+test('a lender’s total carries the capital note in the company list and the shortlist rows', async () => {
+  const companies = await load('/src/Companies.tsx');
+  const shortlist = await load('/src/Shortlist.tsx');
+  const without = { ...entry.score, capitalNotIncluded: false };
+
+  assert.match(html(companies.ScoreCell, { score: entry.score }), /71\.00.*Capital strength not included/);
+  assert.ok(!html(companies.ScoreCell, { score: without }).includes('Capital strength'));
+  const row = (props: object) => html(shortlist.Entry, props).split('</summary>')[0];
+  assert.match(row({ entry }), /71\.00.*Capital strength not included/);
+  assert.ok(!row({ entry: { ...entry, score: without } }).includes('Capital strength'));
+});
+
+test('a saved shortlist shows the date and the rules that produced it', async () => {
+  const shortlist = await load('/src/Shortlist.tsx');
+  const result = {
+    asOf: '2026-05-28',
+    scorecardVersion: '1',
+    rules: { industries: ['BANK'], minimumScores: { RISK: '60' }, excludedWarnings: ['HIGH_DEBT'], excludeStale: true },
+    passed: [],
+    failed: [],
+    notJudged: [],
+  };
+
+  const page = html(shortlist.SavedView, { result });
+
+  for (const words of ['Judged as of 28 May 2026', 'Included: Bank', 'Safety at least 60', 'Debt is more than twice', 'out-of-date figures or price']) {
+    assert.ok(page.includes(words), words);
+  }
+});
+
+test('no screen input can be changed while a screen runs', async () => {
+  const shortlist = await load('/src/Shortlist.tsx');
+  const inside = createElement('input');
+
+  assert.match(html(shortlist.ScreenInputs, { running: true, children: inside }), /^<fieldset[^>]* disabled=""[^>]*><input\/><\/fieldset>$/);
+  assert.ok(!html(shortlist.ScreenInputs, { running: false, children: inside }).includes('disabled'));
+});

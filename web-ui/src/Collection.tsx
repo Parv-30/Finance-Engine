@@ -16,7 +16,7 @@ import { formatDate } from './format.ts';
 import { Shell } from './forms.tsx';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
-import { canCollect, siteBody, siteValues, VERDICTS, type SiteValues } from './stocks.ts';
+import { canCollect, siteBody, siteValues, VERDICTS, withVerdict, type SiteValues } from './stocks.ts';
 import { useReloadable, useSend } from './usePortfolio.ts';
 
 const KINDS: Record<DocumentKind, string> = {
@@ -124,7 +124,7 @@ function SiteForm(props: { companyId: string; site: Site | null; onSaved: () => 
         <legend className="lab">What do the terms say?</legend>
         {Object.entries(VERDICTS).map(([verdict, name]) => (
           <label key={verdict} className="choice">
-            <input type="radio" name="verdict" checked={values.verdict === verdict} onChange={() => set({ verdict: verdict as SiteValues['verdict'] })} />{' '}
+            <input type="radio" name="verdict" checked={values.verdict === verdict} onChange={() => setValues((last) => withVerdict(last, verdict as keyof typeof VERDICTS))} />{' '}
             {name}
           </label>
         ))}

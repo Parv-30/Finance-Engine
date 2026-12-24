@@ -77,6 +77,10 @@ public final class Fetcher {
         T read(int status, HttpHeaders headers, InputStream body) throws IOException;
     }
 
+    private interface DiskStep<T> {
+        T run() throws IOException;
+    }
+
     private final FilingsProperties properties;
     private final Clock clock;
     private final Network network;
@@ -277,8 +281,10 @@ public final class Fetcher {
             if (document && (isHtml(headers) || looksLikeAPage(start(content)))) {
                 throw stop(new FetchException(REFUSED, "A web page came in place of the document " + url));
             }
-            Files.createDirectories(properties.dataDir());
-            Path file = Files.createTempFile(properties.dataDir(), "download-", ".part");
+            Path file = onDisk(url, () -> {
+                Files.createDirectories(properties.dataDir());
+                return Files.createTempFile(properties.dataDir(), "download-", ".part");
+            });
             boolean complete = false;
             try {
                 MessageDigest digest = sha256();
@@ -288,7 +294,7 @@ public final class Fetcher {
                         headers.firstValue("Content-Type").orElse(null));
             } finally {
                 if (!complete) {
-                    Files.deleteIfExists(file);
+                    onDisk(url, () -> Files.deleteIfExists(file));
                 }
             }
         }
@@ -303,17 +309,38 @@ public final class Fetcher {
         private long copy(URI url, InputStream content, Path file, MessageDigest digest) throws IOException {
             long bytes = 0;
             byte[] buffer = new byte[64 * 1024];
-            try (OutputStream out = Files.newOutputStream(file)) {
+            try (OutputStream out = onDisk(url, () -> Files.newOutputStream(file))) {
                 for (int read = content.read(buffer); read >= 0; read = content.read(buffer)) {
                     bytes += read;
                     if (bytes > properties.maxBytes().toBytes()) {
                         throw new FetchException(FAILED, "Larger than " + properties.maxBytes() + ": " + url);
                     }
                     digest.update(buffer, 0, read);
-                    out.write(buffer, 0, read);
+                    int length = read;
+                    onDisk(url, () -> {
+                        out.write(buffer, 0, length);
+                        return null;
+                    });
                 }
+                // Closed here, so that a failure to finish the file is also told apart from the network's.
+                onDisk(url, () -> {
+                    out.close();
+                    return null;
+                });
             }
             return bytes;
+        }
+
+        /**
+         * A failure of this computer's disk gets a fixed reason and no cause: the reason is stored
+         * and shown, and the cause's message can hold a local path.
+         */
+        private <T> T onDisk(URI url, DiskStep<T> step) throws FetchException {
+            try {
+                return step.run();
+            } catch (IOException e) {
+                throw new FetchException(FAILED, "Could not save the download on this computer: " + url);
+            }
         }
 
         private FetchException stop(FetchException reason) {

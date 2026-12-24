@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   addRuleSet,
   ruleSets,
@@ -12,7 +12,7 @@ import {
 import { formatDate, formatNav } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
-import { CAPITAL_NOTE, COMPONENTS, MEASURES, metricText, PARTS, reasonText, rulesBody, rulesValues, WARNINGS, type RulesValues } from './stocks.ts';
+import { CAPITAL_NOTE, CAPITAL_SHORT, COMPONENTS, MEASURES, metricText, PARTS, reasonText, rulesBody, rulesText, rulesValues, WARNINGS, type RulesValues } from './stocks.ts';
 import { useReloadable, useSend } from './usePortfolio.ts';
 
 interface Shown {
@@ -59,74 +59,76 @@ export function Shortlist() {
       <h1>Shortlist</h1>
       <p className="lab">Say what a company must pass. The result is an ordering by your rules, not a prediction of profit.</p>
       <div className="card">
-        <div className="pair">
-          <label className="field">
-            <span className="lab">Saved rules</span>
-            <select
-              value={chosen}
-              onChange={(event) => {
-                setChosen(event.target.value);
-                set(rulesValues(sets.value?.find((one) => one.id === event.target.value)?.rules));
-              }}
-            >
-              <option value="">New rules</option>
-              {sets.value?.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {one.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="lab">Judge as of (only what was known by then)</span>
-            <input
-              type="date"
-              value={asOf}
-              onChange={(event) => {
-                setAsOf(event.target.value);
-                setShown(null);
-              }}
-            />
-          </label>
-        </div>
-        {sets.failed && <p role="alert">Saved rules could not be loaded.</p>}
-        <div className="pair">
-          <fieldset className="field">
-            <legend className="lab">Include</legend>
-            {check('General businesses', values.general, (general) => set({ general }))}
-            {check('Banks and lenders', values.banks, (banks) => set({ banks }))}
-          </fieldset>
-          <fieldset className="field">
-            <legend className="lab">Leave out companies with</legend>
-            {check('out-of-date figures or price', values.excludeStale, (excludeStale) => set({ excludeStale }))}
-            {excluded.map((warning) => (
-              <div key={warning}>
-                {check(WARNINGS[warning], values.excluded.includes(warning), (on) =>
-                  set({ excluded: on ? [...values.excluded, warning] : values.excluded.filter((one) => one !== warning) }),
-                )}
-              </div>
-            ))}
-          </fieldset>
-        </div>
-        <details>
-          <summary>Minimum scores (optional, 0 to 100)</summary>
+        <ScreenInputs running={sending}>
           <div className="pair">
-            {COMPONENTS.map((part) => (
-              <label key={part} className="field">
-                <span className="lab">{PARTS[part]}</span>
-                <input
-                  inputMode="decimal"
-                  value={values.minimums[part]}
-                  onChange={(event) => set({ minimums: { ...values.minimums, [part]: event.target.value } })}
-                />
-              </label>
-            ))}
+            <label className="field">
+              <span className="lab">Saved rules</span>
+              <select
+                value={chosen}
+                onChange={(event) => {
+                  setChosen(event.target.value);
+                  set(rulesValues(sets.value?.find((one) => one.id === event.target.value)?.rules));
+                }}
+              >
+                <option value="">New rules</option>
+                {sets.value?.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="lab">Judge as of (only what was known by then)</span>
+              <input
+                type="date"
+                value={asOf}
+                onChange={(event) => {
+                  setAsOf(event.target.value);
+                  setShown(null);
+                }}
+              />
+            </label>
           </div>
-        </details>
-        <label className="field">
-          <span className="lab">Name (to save these rules or the result)</span>
-          <input maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
+          {sets.failed && <p role="alert">Saved rules could not be loaded.</p>}
+          <div className="pair">
+            <fieldset className="field">
+              <legend className="lab">Include</legend>
+              {check('General businesses', values.general, (general) => set({ general }))}
+              {check('Banks and lenders', values.banks, (banks) => set({ banks }))}
+            </fieldset>
+            <fieldset className="field">
+              <legend className="lab">Leave out companies with</legend>
+              {check('out-of-date figures or price', values.excludeStale, (excludeStale) => set({ excludeStale }))}
+              {excluded.map((warning) => (
+                <div key={warning}>
+                  {check(WARNINGS[warning], values.excluded.includes(warning), (on) =>
+                    set({ excluded: on ? [...values.excluded, warning] : values.excluded.filter((one) => one !== warning) }),
+                  )}
+                </div>
+              ))}
+            </fieldset>
+          </div>
+          <details>
+            <summary>Minimum scores (optional, 0 to 100)</summary>
+            <div className="pair">
+              {COMPONENTS.map((part) => (
+                <label key={part} className="field">
+                  <span className="lab">{PARTS[part]}</span>
+                  <input
+                    inputMode="decimal"
+                    value={values.minimums[part]}
+                    onChange={(event) => set({ minimums: { ...values.minimums, [part]: event.target.value } })}
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
+          <label className="field">
+            <span className="lab">Name (to save these rules or the result)</span>
+            <input maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+        </ScreenInputs>
         <div className="actions">
           <button
             type="button"
@@ -187,16 +189,35 @@ export function Shortlist() {
   );
 }
 
+/** Holds what a result is made from, so that none of it changes while one is being worked out. */
+export function ScreenInputs({ running, children }: { running: boolean; children: ReactNode }) {
+  return (
+    <fieldset className="plain" disabled={running}>
+      {children}
+    </fieldset>
+  );
+}
+
+export function SavedView({ result }: { result: Screen }) {
+  return (
+    <>
+      <p className="lab">Kept as it was on that day. It is not recalculated.</p>
+      <p>Judged as of {formatDate(result.asOf)} by these rules:</p>
+      <ul>
+        {rulesText(result.rules).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <Result result={result} />
+    </>
+  );
+}
+
 function SavedResult({ id }: { id: string }) {
   const loaded = useReloadable((signal) => shortlist(id, signal));
   return (
     <Loaded from={loaded}>
-      {(saved) => (
-        <>
-          <p className="lab">Kept as it was on that day. It is not recalculated.</p>
-          <Result result={saved.result} />
-        </>
-      )}
+      {(saved) => <SavedView result={saved.result} />}
     </Loaded>
   );
 }
@@ -231,7 +252,7 @@ function Group({ title, entries }: { title: string; entries: ScreenEntry[] }) {
   );
 }
 
-function Entry({ entry, position }: { entry: ScreenEntry; position?: number }) {
+export function Entry({ entry, position }: { entry: ScreenEntry; position?: number }) {
   const { score, reasons } = entry;
   return (
     <details className="entry">
@@ -239,6 +260,7 @@ function Entry({ entry, position }: { entry: ScreenEntry; position?: number }) {
         {position !== undefined && `${position}. `}
         {entry.companyName}
         <span className="lab">{score.overall ?? 'Score not known'}</span>
+        {score.capitalNotIncluded && <span className="lab"> {CAPITAL_SHORT}</span>}
         {(score.staleFigures || score.stalePrice) && <Tag kind="warn">Out of date</Tag>}
         {score.warnings.includes('STATEMENT_HELD') && <Tag kind="warn">Result held</Tag>}
         {reasons.length > 0 && <span className="lab block">{reasons.map(reasonText).join('; ')}</span>}

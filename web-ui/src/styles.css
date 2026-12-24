@@ -497,6 +497,14 @@ button.row:enabled:hover {
   border-bottom: 1px solid var(--line);
 }
 
+/* A fieldset used only to disable what is inside it. */
+.plain {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .field {
   display: block;
   max-width: 440px;

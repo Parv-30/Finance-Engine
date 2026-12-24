@@ -260,6 +260,18 @@ class FetcherTransferTest extends FetchTestSupport {
         assertThat(filesKept()).isEmpty();
     }
 
+    @Test
+    void saysAFixedReasonWhenTheDownloadCannotBeSavedHere() throws Exception {
+        site.serve(PDF, "%PDF-1.7");
+        // A file where the folder should be: creating the folder fails with the path as its message.
+        dataDir = Files.createFile(dataDir.resolve("in-the-way"));
+        Fetcher.Run run = fetcher().start(permit());
+
+        FetchException failure = assertFails(FAILED, () -> run.document(url(PDF_URL)));
+
+        assertThat(failure).hasMessage("Could not save the download on this computer: " + PDF_URL).hasNoCause();
+    }
+
     private boolean waitForBytesOnDisk(long wanted) {
         for (int i = 0; i < 1_000; i++) {
             if (filesKept().stream().mapToLong(file -> file.toFile().length()).sum() >= wanted) {

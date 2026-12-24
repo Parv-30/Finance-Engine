@@ -1,3 +1,4 @@
+import { INDUSTRIES } from './companies.ts';
 import type { ActionKind, CompanyScore, CompanyWarning, Component, Rules, ScoreMetric, ScreenReason, Site, SiteVerdict } from './api.ts';
 import type { Checked } from './portfolio.ts';
 
@@ -20,6 +21,8 @@ export const PART_HELP: Record<Component, string> = {
 export const CAPITAL_NOTE =
   'Safety leaves out capital strength (the spare money kept to absorb losses), which is not known. ' +
   'It is worked out from bad loans alone.';
+/** For list rows, where the whole explanation does not fit. */
+export const CAPITAL_SHORT = 'Capital strength not included';
 
 /** Each measure with the part it belongs to, its plain name and its unit. */
 export const MEASURES: Record<ScoreMetric, { part: Component; name: string; unit: '%' | ' times' | '' }> = {
@@ -220,6 +223,21 @@ export function rulesBody(values: RulesValues): Checked {
   };
 }
 
+/** The rules in words, for a saved result. */
+export function rulesText({ industries, minimumScores, excludedWarnings, excludeStale }: Rules): string[] {
+  const included = industries.map((industry) => INDUSTRIES[industry]).join(', ');
+  const minimums = COMPONENTS.filter((part) => minimumScores[part] !== undefined).map(
+    (part) => `${PARTS[part]} at least ${minimumScores[part]}`,
+  );
+  const excluded = excludedWarnings.map((warning) => WARNINGS[warning]).join(' ');
+  return [
+    `Included: ${included || 'every kind of business'}`,
+    `Minimum scores: ${minimums.join(', ') || 'none'}`,
+    `Left out companies with these warnings: ${excluded || 'none'}`,
+    `Companies with out-of-date figures or price: ${excludeStale ? 'left out' : 'kept'}`,
+  ];
+}
+
 export const VERDICTS: Record<SiteVerdict, string> = {
   ALLOWED: 'The terms allow it',
   UNCLEAR: 'The terms are silent or unclear',
@@ -248,6 +266,11 @@ export function siteValues(site?: Site | null): SiteValues {
     acceptRisk: Boolean(site?.riskAcceptedOn),
     riskAcceptedOn: site?.riskAcceptedOn ?? null,
   };
+}
+
+/** A risk can be accepted only for unclear terms. */
+export function withVerdict(values: SiteValues, verdict: SiteVerdict): SiteValues {
+  return { ...values, verdict, acceptRisk: verdict === 'UNCLEAR' && values.acceptRisk };
 }
 
 export function siteBody(values: SiteValues, today: string, reactivate: boolean): Checked {
@@ -304,6 +327,9 @@ export function actionBody(values: ActionValues): Checked {
   if (values.exDate === '') {
     return { problem: 'Give the date it took effect.' };
   }
+  if (values.sourceUrl.trim() === '') {
+    return { problem: 'Type the source web address: it is required.' };
+  }
   const ratio = needsRatio(values.kind);
   return {
     body: {
@@ -314,7 +340,7 @@ export function actionBody(values: ActionValues): Checked {
       ratioTo: ratio ? values.ratioTo.trim() || null : null,
       factor: takesFactor(values.kind) ? values.factor.trim() || null : null,
       newIsin: values.newIsin.trim().toUpperCase() || null,
-      sourceUrl: values.sourceUrl.trim() || null,
+      sourceUrl: values.sourceUrl.trim(),
     },
   };
 }

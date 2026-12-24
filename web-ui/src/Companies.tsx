@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { companies, COMPANY_LIMIT, companyScore, importPrices, importSheets, scanInbox, type Company, type InboxScan, type PriceImport, type SheetImport } from './api.ts';
+import { companies, COMPANY_LIMIT, companyScore, importPrices, importSheets, scanInbox, type Company, type CompanyScore, type InboxScan, type PriceImport, type SheetImport } from './api.ts';
 import { INDUSTRIES } from './companies.ts';
 import { CompanyForm } from './CompanyForm.tsx';
 import { CompanyPage } from './CompanyPage.tsx';
 import { formatDate } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
-import { attention } from './stocks.ts';
+import { attention, CAPITAL_SHORT } from './stocks.ts';
 import { useReloadable, useSaving, useSend } from './usePortfolio.ts';
 
 interface Props {
@@ -101,7 +101,7 @@ function CompanyRow({ company }: { company: Company }) {
       </span>
       <span data-name="Score">
         {!score && waiting}
-        {score && (score.overall ?? <Tag kind="unk">{score.industry === 'INSURER' ? 'Not scored' : 'Not known'}</Tag>)}
+        {score && <ScoreCell score={score} />}
       </span>
       <span data-name="Figures to">{score && (score.periodEnd ? formatDate(score.periodEnd) : 'Not known')}</span>
       <span data-name="Needs attention">
@@ -114,6 +114,15 @@ function CompanyRow({ company }: { company: Company }) {
           ))}
       </span>
     </a>
+  );
+}
+
+export function ScoreCell({ score }: { score: CompanyScore }) {
+  return (
+    <>
+      {score.overall ?? <Tag kind="unk">{score.industry === 'INSURER' ? 'Not scored' : 'Not known'}</Tag>}
+      {score.capitalNotIncluded && <span className="lab block">{CAPITAL_SHORT}</span>}
+    </>
   );
 }
 

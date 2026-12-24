@@ -27,6 +27,7 @@ import {
   siteBody,
   siteValues,
   waitingCount,
+  withVerdict,
 } from '../src/stocks.ts';
 
 let calls: { url: string; init: RequestInit }[] = [];
@@ -259,4 +260,28 @@ test('the menu counts everything waiting, and says when there may be more', () =
     '3',
   );
   assert.equal(waitingCount([{ open: 200, full: true }]), '200+');
+});
+
+test('accepting the risk is cleared once the verdict is no longer unclear', () => {
+  const accepted = siteValues(SITE);
+
+  assert.equal(withVerdict(accepted, 'ALLOWED').acceptRisk, false);
+  assert.equal(withVerdict(accepted, 'FORBIDDEN').acceptRisk, false);
+  assert.equal(withVerdict(withVerdict(accepted, 'ALLOWED'), 'UNCLEAR').acceptRisk, false);
+  assert.equal(withVerdict(accepted, 'UNCLEAR').acceptRisk, true);
+});
+
+test('a change to the shares needs the source web address', () => {
+  const values = {
+    isin: 'INE000000001',
+    exDate: '2025-08-01',
+    kind: 'DIVIDEND' as const,
+    ratioFrom: '',
+    ratioTo: '',
+    factor: '',
+    newIsin: '',
+    sourceUrl: ' ',
+  };
+
+  assert.equal(actionBody(values).problem, 'Type the source web address: it is required.');
 });
