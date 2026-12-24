@@ -528,7 +528,7 @@ in the RFC.
 
 From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance criteria.
 
-### 4.1 Layout check (no code). Status: Not started
+### 4.1 Layout check (no code). Status: Partly done: one company checked; a bank and one more report needed
 ### 4.2 PDF text, pages, images. Status: Done; page finding to be checked against real reports (4.1)
 ### 4.3 Table and label reading. Status: Done; labels and layouts to be checked against real reports (4.1)
 ### 4.4 Read workflow, held statements. Status: Done; every PDF reading is held
