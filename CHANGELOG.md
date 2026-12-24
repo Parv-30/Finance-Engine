@@ -2,13 +2,19 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
-### Stocks and shortlists (RFC 0005), pages not all built
+### Stocks and shortlists (RFC 0005)
 
-Only the company list has a page. Scores, shortlists and review are API requests.
 Scores have not been checked with real companies.
 
 #### Added
 
+- Website pages for a company's score, figures and sources, share price, documents
+  and share changes, a Shortlist page, and held company results and share prices on
+  the Review page
+- A bank whose group statement gives no net bad-loan ratio is scored with the ratio
+  from its own statement for the same period end, and this is shown
+- XBRL files in the older layout that name no ISIN are read; the statement is held if
+  the file's exchange symbol is not the company's
 - Requests to import share prices, decide held ones, read a company's prices and
   record corporate actions
 - Requests for company scores, screening, rule sets and shortlists, worked out from
@@ -28,7 +34,7 @@ Scores have not been checked with real companies.
 - Company scoring (scorecard version 1) with warning signs
 - A website downloader that follows `robots.txt`, off by default
   (`finance.filings.scrape-enabled`)
-- Screening rules and saved shortlists (migration `research/V1`); no page
+- Screening rules and saved shortlists (migration `research/V1`)
 - Share price storage (migration `marketdata/V7`): import of a simple CSV layout,
   held lines that can be accepted or rejected, and adjustment for splits, bonuses and
   other recorded actions
@@ -45,10 +51,25 @@ Scores have not been checked with real companies.
 - The price to earnings measure no longer adjusts earnings per share a second time
   for a split or bonus that the published report already reflects
 - Tests that sometimes failed were made more stable
+- A fund price row held as unreadable is cleared once its line can be read and the
+  price it states is the stored one
+- Reading XBRL files: a share count is taken only when the face value is a usual one
+  and earnings per share does not contradict it; profit in the older general layout is
+  split correctly or left unknown; total equity that includes other owners' share is
+  not taken as the owners' equity
+
+### Language model client (RFC 0006), not used
+
+Off by default and nothing calls it.
+
+#### Added
+
+- A client for the language model, with limits on size and on calls per minute and
+  per day, reuse of stored replies and a record of each call (migration `ai/V1`)
 
 ### Report reader (RFC 0006), partly built
 
-Not connected: nothing calls it, nothing it reads is saved, and there are no AI
+Not connected: nothing calls it, nothing it reads is saved, and it makes no AI
 calls. It has been tried on one company only.
 
 #### Added

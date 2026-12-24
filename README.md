@@ -1,6 +1,6 @@
 # Finance Engine
 
-A personal research tool for Indian mutual funds and SIPs, with stocks partly built,
+A personal research tool for Indian mutual funds, SIPs and stocks,
 run by a workflow engine built in this repository. It is for one user on one machine,
 and is also a backend portfolio project.
 
@@ -31,11 +31,11 @@ engine, its step queue and its event delivery are built here.
 ## Status
 
 Built: the workflow engine, daily mutual fund NAV collection, SIP and transaction
-tracking, a website with graphs, fund rankings and a list of companies. There are no
-AI calls. **Stock research works through API requests only**: company figures can be
-loaded and reviewed, and scores and shortlists are worked out from them and the
-imported prices, but there are no pages for this; see
-[Companies and stock research](#companies-and-stock-research).
+tracking, a website with graphs, fund rankings, and stock research: company figures
+can be loaded and reviewed, and scores and shortlists are worked out from them and
+the imported prices; see [Companies and stock research](#companies-and-stock-research).
+The application makes no AI calls: a client for a language model is built, but it is
+off by default and nothing uses it.
 
 What exists today:
 
@@ -48,11 +48,10 @@ What exists today:
 - SIPs and transactions, with units, invested amount, value, gain and XIRR
 - A job that loads five years of prices for every Direct Growth fund, and a ranking
   of them in four groups ([Top funds](#top-funds))
-- A website: overview, fund price graph, top funds, investments, companies and held
-  prices
-- A list of companies to study, with API requests and a page
-- As API requests with no page: share prices, company documents and sites, company
-  figures with checks and review, company scores and shortlists
+- A website: overview, fund price graph, top funds, investments, companies, a page for
+  each company, shortlist and review
+- A list of companies to study, with share prices, documents and sites, figures with
+  checks and review, scores and shortlists
 - A GitHub Actions workflow that builds and tests on every push and pull request
 - A REST API, PowerShell scripts and a database backup script
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
@@ -73,7 +72,7 @@ What has been checked, and what has not (as of 2026-12-24):
   rate and the number of unit decimals are therefore unconfirmed. Do not rely on
   computed units until you have checked them.
 - The owner's browser check of the held prices page is still pending.
-- **Scores and shortlists have not been checked with real companies**, and how often
+- **Scores have been spot-checked on only a few real companies**, and how often
   result files are read correctly has not been measured.
 - The PDF report reader has been tried on one company only; its accuracy in general
   is **unknown**.
@@ -84,8 +83,8 @@ What has been checked, and what has not (as of 2026-12-24):
 | 1 | Workflow engine collecting mutual fund NAVs | Built |
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
 | Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run done |
-| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | API built; only the company list has a page; not accepted with real data |
-| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading only, not connected); no AI calls |
+| 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Built, with pages; not accepted with real data |
+| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Partly built (PDF and table reading, and a model client; neither is connected); no AI calls |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
 
 ## Prerequisites
@@ -140,7 +139,7 @@ Copy `.env.example` to `.env` in the project root and fill it in. Git ignores `.
 |---|---|
 | `DB_PASSWORD` | Password of the `finance` role. Required |
 | `APP_PASSWORD` | Login password for the application. Required |
-| `NVIDIA_API_KEY` | Not used yet. Leave it empty |
+| `NVIDIA_API_KEY` | Only for the language model client, which is off and unused. Leave it empty |
 
 `.env` is read as a Java properties file:
 
@@ -221,8 +220,10 @@ light and dark modes.
 | Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date |
 | Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
 | Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
-| Companies | Add a company and change its details; see [Companies and stock research](#companies-and-stock-research) |
-| Review | Held fund prices: accept or reject each one |
+| Companies | Add a company, bring in files, and see each company's score; see [Companies and stock research](#companies-and-stock-research) |
+| Company page | Score and warnings, each measure, figures with their sources, share price, documents and collection, share changes, company details |
+| Shortlist | Set rules, see which companies pass, and save the rules or the result |
+| Review | Held company results, share prices and fund prices: accept or reject each one |
 
 ### Recording SIPs
 
@@ -245,6 +246,10 @@ A price that differs from a stored one, or a file that gives two prices for one
 day, is held instead of saved. Accepting replaces or adds that one price and records
 the old value; units that were worked out from it are worked out again. Unreadable
 lines and zero prices can only be rejected.
+
+A row held because its price could not be read is cleared without your decision once
+the same line can be read and the price it states is the stored one. This happens
+during a later load, such as a reload.
 
 ## Top funds
 
@@ -324,9 +329,8 @@ needed.
 
 ## Companies and stock research
 
-Only the company list has a page. Everything else here is used through the
-[API](docs/api.md#filing-requests); pages for scores, shortlists and review are not
-built.
+This is done on the Companies, company, Shortlist and Review pages. The same work is
+available through the [API](docs/api.md#filing-requests).
 
 ### The company list
 
@@ -337,19 +341,22 @@ and a note. An ISIN belongs to one company only. A company cannot be deleted.
 
 ### Share prices
 
-There is no page; use the [API](docs/api.md#share-prices). Put `.csv` files with the
-header `isin,trade_date,close,source` in `data/prices/inbox/` and ask for an import.
-Bad lines and prices that differ from stored ones are held for you to decide. Splits,
-bonuses and similar actions have to be recorded by hand, and prices are then shown
-both as imported and adjusted. Exchange price files are not read.
+Put `.csv` files with the header `isin,trade_date,close,source` in
+`data/prices/inbox/` and press "Import share prices" on the Companies page (or use the
+[API](docs/api.md#share-prices)). Bad lines and prices that differ from stored ones
+are held for you to decide. Splits, bonuses and similar actions have to be recorded by
+hand on the company page, and prices are then shown both as imported and adjusted.
+Exchange price files are not read.
 
 ### Documents and figures
 
 1. Add the company.
 2. Put its files in `data/filings/inbox/`: `.pdf`, `.xml`, `.xbrl` or `.zip`, each
-   name starting with the company's ISIN. Ask for an inbox scan.
-3. Load figures. Either read a stored XBRL result file, or put a typed `.csv` sheet in
-   the same inbox and ask for a sheet import. A sheet names the SHA-256 of a stored
+   name starting with the company's ISIN. Press "Scan documents folder" on the
+   Companies page.
+3. Load figures. Either press "Read its figures" beside a stored `.xml` or `.xbrl`
+   result file on the company page, or put a typed `.csv` sheet in the same inbox and
+   press "Import filled sheet". A sheet names the SHA-256 of a stored
    document and a page for every figure. (An inbox scan lists a sheet as refused;
    that does not affect the sheet import.)
 4. A statement that fails a check (a missing item, sums that do not agree, a change of
@@ -357,8 +364,12 @@ both as imported and adjusted. Exchange price files are not read.
    not used until you accept it with a note. A changed statement is stored as a new
    revision; accepted figures are not overwritten.
 
-XBRL result files are read for general companies, banks and NBFCs, in the current
-exchange taxonomy and the older one. Insurers' figures are not mapped.
+The application reads downloaded XBRL result files (XML) itself, for general
+companies, banks and NBFCs, in the current exchange taxonomy and the older one.
+Insurers' figures are not mapped. An older file that names no ISIN is checked by the
+company's exchange symbol instead; if the symbol does not match the one recorded for
+the company, the statement is held. A value the reader cannot take without guessing is
+left unknown or the statement is held.
 
 Documents can also be collected from a site you have entered and permitted. The
 downloader is off by default (`finance.filings.scrape-enabled`), obeys `robots.txt`,
@@ -367,11 +378,14 @@ sites.
 
 ### Scores and shortlists
 
-[Score, screen and shortlist requests](docs/api.md#scores-and-shortlists) use the
-accepted statements and the stored prices. Quality, growth, risk and valuation are
+The company and Shortlist pages (and
+[these requests](docs/api.md#scores-and-shortlists)) use the accepted statements and
+the stored prices. Quality, growth, risk and valuation are
 scored; banks and NBFCs are measured differently and insurers are not scored. An
 overall score needs all four parts. If capital adequacy is unknown for a bank or
-NBFC, its risk part is worked out without it and the answer says so.
+NBFC, its risk part is worked out without it and the answer says so. If a bank's
+group statement gives no net bad-loan ratio, the ratio from the bank's own statement
+for the same period end is used, and the answer says so.
 
 A score or a shortlist orders companies by fixed rules. It is not a probability of
 profit and not investment advice.
@@ -388,10 +402,14 @@ automated collection, at the owner's risk
 ([ADR 0023](docs/adr/0023-nse-result-files-at-the-owners-risk.md)). The application
 does not do this, and the collection script is not in this repository.
 
-The AI parts of the report reader are not built. The NVIDIA terms that were checked
-allow trial and evaluation use only
-([notes](docs/research/ai-terms-and-models.md)), and no request has been made to
-NVIDIA.
+### Language model client: not used
+
+The AI parts of the report reader are not built. A client for the language model they
+would use exists. It is off (`finance.ai.enabled=false`) and nothing calls it. It
+sends the key only to NVIDIA's service or to this computer, limits the size of a
+request and the number of calls per minute and per day, records each call, and reuses
+the stored reply to an identical request. The NVIDIA terms that were checked allow
+trial and evaluation use only ([notes](docs/research/ai-terms-and-models.md)).
 
 ## Past prices: backfill and reload
 
@@ -540,7 +558,7 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
   [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md),
   [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
   [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md),
-  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) (pages not all built) and
+  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) and
   [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (partly built)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)
