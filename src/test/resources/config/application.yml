@@ -1,5 +1,10 @@
 # Background work is off in tests unless a test turns it on. This file outranks the main one.
 finance:
+  # No test may reach the model service or use the key from .env.
+  ai:
+    enabled: false
+    api-key: ""
+    base-url: http://127.0.0.1:1/v1
   engine:
     scheduler:
       enabled: false

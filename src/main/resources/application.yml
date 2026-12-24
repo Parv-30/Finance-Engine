@@ -58,6 +58,21 @@ logging:
     correlation: "[%X{traceId:-}] "
 
 finance:
+  ai:
+    # Risk notes and explanations by a language model (RFC 0006). Off: everything else works
+    # without it. Trial and evaluation use only; read docs/research/ai-terms-and-models.md first.
+    enabled: false
+    model: nvidia/nemotron-3.5-lightning-30b-a3b
+    # From .env. Sent only to base-url, which must be this service or this computer.
+    api-key: ${NVIDIA_API_KEY:}
+    base-url: https://integrate.api.nvidia.com/v1
+    requests-per-minute: 10
+    # Days start at midnight UTC.
+    max-calls-per-day: 100
+    # Longer text is refused, never cut.
+    max-input-chars: 60000
+    max-output-tokens: 4000
+    timeout: 120s
   filings:
     # Requests to company websites, each approved by the owner (RFC 0005). Off until then.
     scrape-enabled: false
