@@ -13,7 +13,7 @@ import java.util.Properties;
 /** The thresholds and weights of one scorecard version, read from a resource file. */
 public final class Scorecard {
 
-    private static final String CURRENT = "1";
+    private static final String CURRENT = "2";
 
     /** A metric scores 0 at or beyond {@code zero} and 100 at or beyond {@code full}. */
     public record Rule(ScoreComponent component, Metric metric, BigDecimal zero, BigDecimal full) {

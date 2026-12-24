@@ -74,7 +74,7 @@ class ScreenerTest {
         ScreenResult result = screen(NO_RULES);
 
         assertThat(result.asOf()).isEqualTo(AS_OF);
-        assertThat(result.scorecardVersion()).isEqualTo("1");
+        assertThat(result.scorecardVersion()).isEqualTo("2");
         ScreenEntry entry = result.passed().getFirst();
         assertThat(entry.reasons()).isEmpty();
         CompanyScore score = entry.score();

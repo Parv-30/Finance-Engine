@@ -67,16 +67,15 @@ class ExplanationService implements Explanations {
         if (!model.state().configured()) {
             throw new ExplanationUnavailableException("The model is off or not set up");
         }
-        return Optional.of(start(companyId, today, hash));
+        return Optional.of(start(companyId, today, hash, facts.get().hash()));
     }
 
     /**
      * One run for one text, so pressing twice asks once. A failed one is tried again; a rejected
      * reply was discarded, so the model is then asked afresh.
      */
-    private UUID start(UUID companyId, LocalDate asOf, String hash) {
-        UUID runId = launcher.start(ExplainWorkflow.NAME,
-                companyId + ":" + hash + ":" + ExplainWorkflow.PROMPT_VERSION,
+    private UUID start(UUID companyId, LocalDate asOf, String hash, String factsHash) {
+        UUID runId = launcher.start(ExplainWorkflow.NAME, runKey(companyId, hash, factsHash),
                 ExplainWorkflow.input(companyId, asOf, hash));
         boolean failed = runs.run(runId)
                 .filter(found -> found.run().status() == RunStatus.FAILED).isPresent();
@@ -84,6 +83,18 @@ class ExplanationService implements Explanations {
             runs.retry(runId);
         }
         return runId;
+    }
+
+    /**
+     * Figures can return to an earlier state after another explanation replaced theirs. The
+     * finished run for that state would write nothing, so the key names the newest explanation
+     * of other figures, which also stays the same once this run's own is stored.
+     */
+    private String runKey(UUID companyId, String hash, String factsHash) {
+        String key = companyId + ":" + hash + ":" + ExplainWorkflow.PROMPT_VERSION;
+        return store.newestForOtherFacts(companyId, factsHash)
+                .map(replacedAt -> key + ":" + replacedAt)
+                .orElse(key);
     }
 
     @Override

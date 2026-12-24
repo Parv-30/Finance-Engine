@@ -35,4 +35,20 @@ class ExplanationStoreIT {
                 .contains(new ExplanationStore.Stored(second, "two"));
         assertThat(store.latest(UUID.randomUUID())).isEmpty();
     }
+
+    @Test
+    void anExplanationWrittenAgainAfterAnotherReplacedItBecomesTheNewest() {
+        UUID company = UUID.randomUUID();
+        store.save(explanation(company, "first", "2026-06-30T10:00:00Z"), "one", "1");
+        store.save(explanation(company, "second", "2026-06-30T11:00:00Z"), "two", "1");
+        Explanation again = explanation(company, "again", "2026-06-30T12:00:00Z");
+
+        store.save(again, "one", "1");
+
+        assertThat(store.latest(company))
+                .contains(new ExplanationStore.Stored(again, "one"));
+        assertThat(store.newestForOtherFacts(company, "one"))
+                .contains(Instant.parse("2026-06-30T11:00:00Z"));
+        assertThat(store.newestForOtherFacts(UUID.randomUUID(), "one")).isEmpty();
+    }
 }

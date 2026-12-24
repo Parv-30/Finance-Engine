@@ -14,7 +14,7 @@ class ScorecardTest {
 
     @Test
     void holdsTheWeightsOfRfc0005() {
-        assertThat(card.version()).isEqualTo("1");
+        assertThat(card.version()).isEqualTo("2");
         assertThat(List.of(ScoreComponent.values())).map(card::weight).map(BigDecimal::toPlainString)
                 .containsExactly("30", "20", "25", "25");
     }

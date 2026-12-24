@@ -17,6 +17,7 @@ import com.financeengine.research.api.InvalidScreenException;
 import com.financeengine.research.api.RuleSet;
 import com.financeengine.research.api.SavedShortlist;
 import com.financeengine.research.api.ScreenEntry;
+import com.financeengine.research.api.ScreenResult;
 import com.financeengine.research.api.ScreenRules;
 import com.financeengine.research.api.ShortlistSummary;
 import com.financeengine.research.api.Shortlists;
@@ -121,6 +122,31 @@ class ShortlistsIT {
     }
 
     @Test
+    void aShortlistSavedByAnEarlierVersionIsStillRead() {
+        SavedShortlist now = shortlists.save("June", RULES, AS_OF);
+        UUID old = UUID.randomUUID();
+        // as scorecard 1 stored it, before a score noted missing capital data or borrowed ratios
+        jdbc.sql("""
+                insert into research.shortlist
+                    (id, name, as_of, scorecard_version, rules, created_at)
+                select ?, name, as_of, '1', rules, created_at
+                from research.shortlist where id = ?
+                """).params(old, now.id()).update();
+        jdbc.sql("""
+                insert into research.shortlist_entry
+                    (shortlist_id, company_id, company_name, outcome, rank, detail)
+                select ?, company_id, company_name, outcome, rank,
+                    detail #- '{score,capitalNotIncluded}' #- '{score,badLoansStatementId}'
+                from research.shortlist_entry where shortlist_id = ? order by position
+                """).params(old, now.id()).update();
+
+        ScreenResult result = now.result();
+        assertThat(shortlists.shortlist(old)).contains(new SavedShortlist(old, "June",
+                now.createdAt(), new ScreenResult(AS_OF, "1", RULES, result.passed(),
+                        result.failed(), result.notJudged())));
+    }
+
+    @Test
     void theDatabaseRefusesToChangeASnapshot() {
         shortlists.save("June", RULES, AS_OF);
 
@@ -143,7 +169,7 @@ class ShortlistsIT {
         assertThat(shortlists.shortlists(10)).extracting(ShortlistSummary::name)
                 .containsExactly("Second", "First");
         assertThat(shortlists.shortlists(1)).containsExactly(new ShortlistSummary(second.id(),
-                "Second", AS_OF, "1", second.createdAt()));
+                "Second", AS_OF, "2", second.createdAt()));
         assertThat(shortlists.shortlist(UUID.randomUUID())).isEmpty();
     }
 

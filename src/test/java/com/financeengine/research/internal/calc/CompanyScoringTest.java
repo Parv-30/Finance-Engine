@@ -169,7 +169,7 @@ class CompanyScoringTest {
         assertThat(result.warnings()).isEmpty();
         assertThat(result.periodEnd()).contains(Y);
         assertThat(result.basis()).contains(ReportingBasis.STANDALONE);
-        assertThat(result.scorecardVersion()).isEqualTo("1");
+        assertThat(result.scorecardVersion()).isEqualTo("2");
     }
 
     @ParameterizedTest

@@ -76,6 +76,7 @@ class ExplanationsTest {
     private final List<Explanation> stored = new ArrayList<>();
     private final List<String> hashes = new ArrayList<>();
     private final List<String> launched = new ArrayList<>();
+    private final List<String> keys = new ArrayList<>();
     private final List<UUID> retried = new ArrayList<>();
     private final UUID runId = UUID.randomUUID();
     private RunStatus runStatus = RunStatus.RUNNING;
@@ -153,6 +154,16 @@ class ExplanationsTest {
             return stored.isEmpty() ? Optional.empty()
                     : Optional.of(new Stored(stored.getLast(), hashes.getLast()));
         }
+
+        @Override
+        public Optional<Instant> newestForOtherFacts(UUID companyId, String factsHash) {
+            for (int at = stored.size() - 1; at >= 0; at--) {
+                if (!hashes.get(at).equals(factsHash)) {
+                    return Optional.of(stored.get(at).createdAt());
+                }
+            }
+            return Optional.empty();
+        }
     };
 
     private final EngineRuns runs = new EngineRuns() {
@@ -183,6 +194,7 @@ class ExplanationsTest {
 
     private final ExplanationService service = new ExplanationService(report, store, model,
             (name, key, input) -> {
+                keys.add(key);
                 launched.add(input);
                 return runId;
             }, runs, clock);
@@ -369,6 +381,38 @@ class ExplanationsTest {
         runStatus = RunStatus.FAILED;
         assertThat(service.request(company.id(), hash)).contains(runId);
         assertThat(retried).containsExactly(runId);
+    }
+
+    @Test
+    void figuresThatGoBackToAnEarlierStateStartANewRun() {
+        runStep().writes().run();
+        revenue = "14000000000";
+        reply = "{\"paragraphs\":[\"Revenue was 1,400 crore.\"]}";
+        runStep().writes().run();
+        revenue = "13310000000";
+        String hash = service.preview(company.id()).orElseThrow().contentHash();
+
+        service.request(company.id(), hash);
+        service.request(company.id(), hash);
+
+        assertThat(keys.get(2)).isNotIn(keys.get(0), keys.get(1));
+        // pressing twice still asks once
+        assertThat(keys.get(3)).isEqualTo(keys.get(2));
+    }
+
+    @Test
+    void theKeyOfARunStaysTheSameOnceItsExplanationIsStored() {
+        runStep().writes().run();
+        revenue = "14000000000";
+        reply = "{\"paragraphs\":[\"Revenue was 1,400 crore.\"]}";
+        runStep().writes().run();
+        revenue = "13310000000";
+        reply = "{\"paragraphs\":[\"Revenue was 1,331 crore.\"]}";
+        runStep().writes().run();
+
+        service.request(company.id(), service.preview(company.id()).orElseThrow().contentHash());
+
+        assertThat(keys.getLast()).isEqualTo(keys.get(2));
     }
 
     @Test
