@@ -136,7 +136,7 @@ class Valuation {
         return rows.stream()
                 .filter(row -> row.status() == TransactionStatus.ALLOTTED)
                 .map(row -> new Trade(row.kind() == TransactionKind.BUY ? Trade.Kind.BUY : Trade.Kind.SELL,
-                        row.tradeDate(), row.amount(), row.units()))
+                        row.tradeDate(), row.amount(), row.units(), row.navDate()))
                 .toList();
     }
 

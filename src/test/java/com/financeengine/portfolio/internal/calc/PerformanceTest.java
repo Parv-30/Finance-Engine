@@ -152,6 +152,40 @@ class PerformanceTest {
         assertThat(result.xirr()).isEqualTo(new Xirr(number("10.00"), false));
     }
 
+    @Test
+    void datesAPurchaseByTheNavItWasAllottedAt() {
+        // XIRR worked out separately: 8.81% from the allotment dates, 8.50% from the due dates
+        Performance result = Performance.of(List.of(fund("2026-12-23", "101",
+                allotted(BUY, "2026-10-24", "2026-10-26"),
+                allotted(BUY, "2026-11-24", "2026-11-25"))));
+
+        assertThat(result.xirr()).isEqualTo(new Xirr(number("8.81"), true));
+    }
+
+    @Test
+    void measuresTheShortPeriodFromTheAllotment() {
+        // 365 days from the due date, 363 from the allotment
+        Performance result = Performance.of(List.of(
+                fund("2023-01-01", "110", allotted(BUY, "2022-01-01", "2022-01-03"))));
+
+        assertThat(result.xirr().shortPeriod()).isTrue();
+    }
+
+    @Test
+    void datesASellByItsTradeDate() {
+        // as countsSellsAsMoneyReceived, whatever NAV date the sell carries
+        Performance result = Performance.of(List.of(fund("2023-01-01", "110",
+                trade(BUY, "2021-01-01", "10000", "100.000"),
+                new Trade(SELL, LocalDate.parse("2022-01-01"), number("6000"), number("50.000"),
+                        LocalDate.parse("2022-03-01")))));
+
+        assertThat(result.xirr()).isEqualTo(new Xirr(number("10.00"), false));
+    }
+
+    private static Trade allotted(Trade.Kind kind, String date, String navDate) {
+        return new Trade(kind, LocalDate.parse(date), number("5000"), number("50"), LocalDate.parse(navDate));
+    }
+
     private static FundHoldings fund(String navDate, String nav, Trade... trades) {
         return new FundHoldings(List.of(trades), number(nav), LocalDate.parse(navDate));
     }

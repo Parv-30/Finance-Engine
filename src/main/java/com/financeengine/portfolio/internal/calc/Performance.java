@@ -30,7 +30,7 @@ public record Performance(
         for (FundHoldings fund : funds) {
             for (Trade trade : fund.trades()) {
                 BigDecimal amount = trade.kind() == Trade.Kind.BUY ? trade.amount().negate() : trade.amount();
-                flows.add(new CashFlow(trade.date(), amount));
+                flows.add(new CashFlow(trade.cashFlowDate(), amount));
             }
             flows.add(new CashFlow(fund.valueDate(), fund.value()));
         }
