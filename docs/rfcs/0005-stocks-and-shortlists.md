@@ -503,3 +503,8 @@ its limits. BSE stays refused.
 Amendment 2026-12-24 (share count): result files do not state the number of shares, so
 `shares_outstanding` is paid-up equity capital divided by face value, both from the same
 file and context. Accepted only if it is a positive whole number; otherwise unknown.
+
+Amendment 2026-12-24 (bank safety): result files do not give a bank's total capital
+adequacy. When it is unknown, a lender's Safety score is worked out from the bad-loan
+ratios alone, and the site says that capital strength is not included. If no bad-loan
+ratio is known either, Safety stays unknown.
