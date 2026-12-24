@@ -1,9 +1,11 @@
 package com.financeengine.research.internal.explain;
 
 import com.financeengine.ai.api.LanguageModel;
+import com.financeengine.ai.api.ModelState;
 import com.financeengine.engine.api.EngineRuns;
 import com.financeengine.engine.api.RunStatus;
 import com.financeengine.engine.api.WorkflowLauncher;
+import com.financeengine.research.api.AnalysisState;
 import com.financeengine.research.api.Explanation;
 import com.financeengine.research.api.ExplanationChangedException;
 import com.financeengine.research.api.ExplanationPreview;
@@ -38,9 +40,17 @@ class ExplanationService implements Explanations {
     }
 
     @Override
+    public AnalysisState modelState() {
+        ModelState state = model.state();
+        return new AnalysisState(state.configured(), state.model(), state.callsToday(),
+                state.dailyLimit(), state.pausedUntil());
+    }
+
+    @Override
     public Optional<ExplanationPreview> preview(UUID companyId) {
         return report.of(companyId, today())
-                .map(facts -> new ExplanationPreview(facts.text(), facts.hash()));
+                .map(facts -> new ExplanationPreview(ExplainWorkflow.INSTRUCTIONS, facts.text(),
+                        facts.contentHash(ExplainWorkflow.INSTRUCTIONS)));
     }
 
     @Override
@@ -50,7 +60,7 @@ class ExplanationService implements Explanations {
         if (facts.isEmpty()) {
             return Optional.empty();
         }
-        String hash = facts.get().hash();
+        String hash = facts.get().contentHash(ExplainWorkflow.INSTRUCTIONS);
         if (!hash.equals(contentHash)) {
             throw new ExplanationChangedException();
         }

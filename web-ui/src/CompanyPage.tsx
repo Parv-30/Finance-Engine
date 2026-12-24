@@ -30,6 +30,9 @@ export function CompanyPage({ company, theme }: { company: Company; theme: strin
           </>
         )}
       </p>
+      <p>
+        <a href={`#/companies/${encodeURIComponent(company.id)}/explanation`}>The score in plain words &rarr;</a>
+      </p>
       <Loaded from={score}>{(value) => <Details company={company} score={value} theme={theme} />}</Loaded>
       <Section title="Documents and collection">
         <Collection companyId={company.id} />
@@ -79,7 +82,7 @@ function Details({ company, score, theme }: { company: Company; score: CompanySc
   );
 }
 
-function Statements({ companyId, score, sources }: { companyId: string; score: CompanyScore; sources?: boolean }) {
+export function Statements({ companyId, score, sources }: { companyId: string; score: CompanyScore; sources?: boolean }) {
   const loaded = useReloadable(async (signal) => {
     const [statements, documents] = await Promise.all([companyStatements(companyId, signal), companyDocuments(companyId, signal)]);
     return { statements, documents };

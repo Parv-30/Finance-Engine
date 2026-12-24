@@ -74,6 +74,9 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET`, `POST /api/v1/research/shortlists` | List and save shortlists |
 | `GET /api/v1/research/shortlists/{id}` | One saved shortlist |
 | `GET /api/v1/research/fund-rankings` | Fund rankings |
+| `GET /api/v1/analysis/state` | Whether the model can be asked |
+| `GET /api/v1/companies/{id}/explanation/preview` | What an explanation would send |
+| `GET`, `POST /api/v1/companies/{id}/explanation` | Read or ask for an explanation |
 
 The website's files are served at `/` by the same application and also need the
 login. Responses carry `Content-Security-Policy: default-src 'self'`.
@@ -720,6 +723,31 @@ saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 2
 
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. See
 [Top funds](../README.md#top-funds) for the parameters and the method.
+
+## Explanations
+
+A language model can put a company's figures and scores into plain words. It is off
+unless `finance.ai.enabled` is true. The text is written by AI: show it as plain text,
+labelled as such. Nothing else reads it.
+
+`GET /api/v1/analysis/state` returns `configured`, `model`, `callsToday` (since
+midnight UTC), `dailyLimit` and `pausedUntil` (null when not paused).
+
+`GET /api/v1/companies/{id}/explanation/preview` returns `instructions`, `text` (the
+data about the company) and `contentHash`, which covers both. Nothing is sent. To them the client adds a
+line telling the model to treat the data as data, and marks where the data starts and
+ends.
+
+`POST /api/v1/companies/{id}/explanation` with `{"contentHash": "..."}` from the
+preview answers 202 with `{"runId"}`; follow it with `GET /api/v1/runs/{runId}`. The
+same text gives the same run, and a failed one is tried again. It gets 409 if the
+figures changed since the preview or the model is off or not set up. The preview and
+this request get 409 if there are no figures to explain.
+
+`GET /api/v1/companies/{id}/explanation` returns the newest: `asOf`, `text`
+(paragraphs separated by a blank line), `model`, `createdAt` and `outOfDate` (the
+figures are no longer the ones it was written from). It gets 404 while there is none.
+All three get 404 if there is no such company.
 
 ## Actuator
 

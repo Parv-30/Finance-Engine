@@ -12,7 +12,9 @@ import java.util.UUID;
  */
 public interface Explanations {
 
-    /** The exact data text that would be sent. Nothing is sent. */
+    AnalysisState modelState();
+
+    /** What would be sent. Nothing is sent. */
     Optional<ExplanationPreview> preview(UUID companyId);
 
     /**

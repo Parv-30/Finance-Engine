@@ -285,6 +285,25 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* The text that would leave this computer. */
+.sent {
+  max-height: 260px;
+  overflow: auto;
+}
+
+@media (max-width: 800px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

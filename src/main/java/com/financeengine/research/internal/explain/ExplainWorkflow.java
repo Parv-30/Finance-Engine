@@ -31,7 +31,7 @@ class ExplainWorkflow {
     static final String PROMPT_VERSION = "1";
 
     // No digits here: a number in a reply must come from the data.
-    private static final String INSTRUCTIONS = """
+    static final String INSTRUCTIONS = """
             Explain in plain words, for one private reader, what the figures, metrics, scores and \
             warnings about this company say. Give no opinion, forecast, advice or action. Work \
             nothing out: write no number unless it is in the data, copy each one exactly, in \
@@ -61,11 +61,11 @@ class ExplainWorkflow {
     }
 
     /** No text or figures: a run's input is stored. */
-    private record Input(UUID companyId, LocalDate asOf, String factsHash) {
+    private record Input(UUID companyId, LocalDate asOf, String contentHash) {
     }
 
-    static String input(UUID companyId, LocalDate asOf, String factsHash) {
-        return JSON.writeValueAsString(new Input(companyId, asOf, factsHash));
+    static String input(UUID companyId, LocalDate asOf, String contentHash) {
+        return JSON.writeValueAsString(new Input(companyId, asOf, contentHash));
     }
 
     WorkflowDefinition definition() {
@@ -84,14 +84,14 @@ class ExplainWorkflow {
                 checked(request, reply, facts), reply.model(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS), false);
         return new StepResult("{}", List.of(),
-                () -> store.save(explanation, input.factsHash(), PROMPT_VERSION));
+                () -> store.save(explanation, facts.hash(), PROMPT_VERSION));
     }
 
     /** The text the owner saw, or nothing. */
     private FactsText confirmed(Input input) {
         try {
             return report.of(input.companyId(), input.asOf())
-                    .filter(facts -> facts.hash().equals(input.factsHash()))
+                    .filter(facts -> facts.contentHash(INSTRUCTIONS).equals(input.contentHash()))
                     .orElseThrow(() -> new PermanentStepException(
                             "The figures changed after they were confirmed"));
         } catch (ExplanationUnavailableException e) {

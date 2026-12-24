@@ -25,6 +25,7 @@ import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Company;
 import com.financeengine.filings.api.Industry;
 import com.financeengine.filings.api.ListingStatus;
+import com.financeengine.research.api.AnalysisState;
 import com.financeengine.research.api.CompanyScore;
 import com.financeengine.research.api.CompanyWarning;
 import com.financeengine.research.api.Component;
@@ -40,12 +41,15 @@ import com.financeengine.research.internal.calc.AnnualFigures;
 import com.financeengine.research.internal.calc.FigureItem;
 import com.financeengine.research.internal.screen.CompanyFacts;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -245,6 +249,34 @@ class ExplanationsTest {
         assertThat(request.purpose()).isEqualTo("explanation");
         assertThat(request.instructions()).doesNotContainPattern("[0-9]");
         assertThat(launched.getFirst()).doesNotContain("Alpha", "1331");
+    }
+
+    @Test
+    void thePreviewShowsTheInstructionsThatGoWithTheData() {
+        String instructions = service.preview(company.id()).orElseThrow().instructions();
+
+        runStep();
+
+        assertThat(asked.getFirst().instructions()).isEqualTo(instructions);
+    }
+
+    @Test
+    void theConfirmedHashCoversTheInstructionsAsWellAsTheData() throws Exception {
+        ExplanationPreview preview = service.preview(company.id()).orElseThrow();
+
+        String both = preview.instructions() + '\0' + preview.text();
+
+        assertThat(preview.contentHash()).isEqualTo(HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256")
+                        .digest(both.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void theModelStateIsPassedOnForThoseWhoMayNotUseTheModel() {
+        configured = false;
+
+        assertThat(service.modelState())
+                .isEqualTo(new AnalysisState(false, "made-up-model", 0, 100, null));
     }
 
     @Test

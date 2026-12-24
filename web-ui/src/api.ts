@@ -385,6 +385,33 @@ export interface CorporateAction {
   cancelledAt: string | null;
 }
 
+export interface AnalysisState {
+  configured: boolean;
+  model: string | null;
+  callsToday: number;
+  dailyLimit: number;
+  /** Null when not paused. */
+  pausedUntil: string | null;
+}
+
+/** All that a request for an explanation would send. */
+export interface ExplanationPreview {
+  instructions: string;
+  text: string;
+  contentHash: string;
+}
+
+/** The text is written by AI: shown as plain text only. */
+export interface Explanation {
+  asOf: string;
+  text: string;
+  model: string;
+  createdAt: string;
+  outOfDate: boolean;
+}
+
+export type RunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+
 /** The server said no to a change, and the message says why in words meant for the owner. */
 export class Refused extends Error {}
 
@@ -622,6 +649,35 @@ export function shortlists(signal?: AbortSignal): Promise<ShortlistSummary[]> {
 
 export function shortlist(id: string, signal?: AbortSignal): Promise<Shortlist> {
   return send(one(`${RESEARCH}/shortlists`, id), { signal });
+}
+
+export function analysisState(signal?: AbortSignal): Promise<AnalysisState> {
+  return send('/api/v1/analysis/state', { signal });
+}
+
+export function explanationPreview(id: string): Promise<ExplanationPreview> {
+  return send(`${one(COMPANIES, id)}/explanation/preview`, {});
+}
+
+export async function companyExplanation(id: string, signal?: AbortSignal): Promise<Explanation | null> {
+  try {
+    return await send<Explanation>(`${one(COMPANIES, id)}/explanation`, { signal });
+  } catch (error) {
+    // Only a company already on screen is asked about, so "not found" means none is written.
+    if (error instanceof Refused) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function requestExplanation(id: string, contentHash: string): Promise<{ runId: string }> {
+  return post(`${one(COMPANIES, id)}/explanation`, { contentHash });
+}
+
+export async function runStatus(id: string, signal?: AbortSignal): Promise<RunStatus> {
+  const detail = await send<{ run: { status: RunStatus } }>(one('/api/v1/runs', id), { signal });
+  return detail.run.status;
 }
 
 export function post<T>(url: string, body?: unknown): Promise<T> {
