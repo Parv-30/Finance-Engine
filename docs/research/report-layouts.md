@@ -2,7 +2,7 @@
 
 Checked 2026-12-24 with the reader at version `2-3acfd73ccf08`.
 
-## What was looked at
+## What was looked at first
 Reliance Industries, annual report 2025-26, two files saved by the owner:
 
 | File | Pages | Balance sheet | Profit and loss |
@@ -10,8 +10,9 @@ Reliance Industries, annual report 2025-26, two files saved by the owner:
 | Standalone | 84 | 13, 14 | 15, 16 |
 | Consolidated | 105 | 13, 14 | 15, 16 |
 
-The task asks for three reports. **Only one company was available**, with no bank and no
-NBFC. The results below say how the reader does on this layout, not how accurate it is.
+The task asks for three reports. **Only this one could be compared**; a bank and a second
+company were tried later (below), and there is no NBFC. The results here say how the reader
+does on this layout, not how accurate it is.
 
 ## Layout seen
 - **Text:** every page has text; no page of either file needs OCR.
@@ -81,8 +82,82 @@ figure either.
    layout, units other than crore, and a full annual report that also prints
    subsidiaries' statements (these two files each hold one basis only).
 
+## ICICI Bank and TCS (same reader version)
+Neither file gave a single figure through the app, so **no wrong figure was produced**.
+Behind the refusals there is a wrong one waiting (below).
+
+### What the files hold
+| File (both named `..._2025-26_consolidated.pdf`) | Holds |
+|---|---|
+| ICICI Bank, 16 pages | **Not an annual report, and not only consolidated.** The audited results filing of 18 April 2026: standalone (pages 1 to 10), then consolidated (11 to 16), with quarter and year columns |
+| TCS, 62 pages | As named: consolidated balance sheet (page 1), profit and loss (page 2), changes in equity and notes. Seen by displaying pages 1 to 5; the rest were not looked at |
+
+### TCS: refused when opened
+The app reported `PDF refused: ENCRYPTED`. The file opens without a password but is
+protected: copying of text and changes are not allowed, printing is. The app refuses every
+protected file, so page finding and the reader did not run, no text was extracted and
+nothing was compared. Allowing files that open without a password would not be enough if
+the app is to respect the "no copying" setting. A copy without that setting, from another
+source, is needed to test this layout.
+
+### ICICI Bank: nothing found, nothing read
+- **Page finding:** no page, for either basis.
+- **Consolidated pages given (balance sheet 12, profit and loss 11):** nothing read,
+  "page 11: no clear column headings for the two years".
+- **Balance sheet page 12 alone:** nothing read, "not shown to be a statement of the company".
+
+Causes:
+
+| Cause | Detail |
+|---|---|
+| Titles | "Consolidated Financial Results" and "Summarised Consolidated Balance Sheet" are not known headings |
+| Columns | Five on the profit and loss: three quarters and two years, under headings on several lines. The balance sheet has three dates |
+| Company check | The name is only at the top of the first page of each set, above address lines that are not recognised. No footer names it |
+
+### If the company check had passed
+The column reading and label matching were run directly on balance sheet pages 3
+(standalone) and 12 (consolidated). The app does **not** do this today. The answer key is
+XBRL for 2025-26 and 2024-25; where XBRL has no such item, the printed page.
+
+| Basis | Item | Read, 2025-26 and 2024-25 (crore) | Result |
+|---|---|---|---|
+| Standalone | Total assets, advances, cash with the central bank | as printed | right |
+| Standalone | Equity | 334689.35, 290006.46 | **wrong**: XBRL has 337371.42, 292076.30 |
+| Standalone | Total liabilities | none | missing |
+| Consolidated | Advances, cash with the central bank, minority interest | as printed | right |
+| Consolidated | Equity | 360378.34, 311836.07 | **wrong**: owners' equity as printed is 363060.41, 313905.91 |
+| Consolidated | Total assets, total liabilities | none | missing |
+
+No figure came from any profit and loss page: the column reading used for figures found no
+columns there, and the second, file order reading matched none. The file order reading found
+no columns on either balance sheet. The column reading of the balance sheets picked the two
+year ends correctly and passed over the December column.
+
+- **Why equity is wrong:** the page says "Employees stock options/units outstanding" (on
+  the consolidated page "Employee ..."), and the label list has "employees stock options
+  outstanding". That part is optional, so it is left out of the sum **without any problem
+  being raised**. With total liabilities missing, the balance check could not catch it.
+- **Total liabilities:** "Borrowings (includes subordinated debt)" matches no label. The
+  consolidated page also has "Policyholers' funds" (as printed), for which there is none.
+  Matching borrowings alone would leave policyholders' funds out of the total.
+- **Total assets, consolidated:** the text comes out as "Total Asset s".
+
+### The XBRL answer key has a fault too
+For consolidated ICICI Bank the XBRL reader gives equity of 379571.37 (2025-26) and
+328742.65 (2024-25), and no minority interest. Both are the printed capital, stock options
+and reserves **plus minority interest** (16510.96 and 14836.74): the filing's reserves
+include it and it has no minority interest of its own. So the stored equity of this bank
+holds other owners' share, against the rule of the XBRL mapping. This needs a fix or a
+check before consolidated bank equity is used in ratios.
+
 ## Open
-Two more companies are needed to meet the task, preferably a bank and a company from a
-different report designer, saved by the owner under `data/filings/inbox`. No label or
-layout distance needed changing for this report. A table extraction library is not
-called for on this evidence.
+The task is still not met: only Reliance has been compared.
+
+- **ICICI Bank:** the annual report's statements are needed, saved by the owner; the
+  results filing is a different layout. Whether results filings should be read at all is a
+  separate decision.
+- **TCS:** an unprotected copy of the statements is needed.
+- **Fix before any bank is read from a PDF:** the stock options label, and an optional part
+  that is printed but not matched should not pass silently.
+
+No table extraction library is called for on this evidence.
