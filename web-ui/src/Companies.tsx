@@ -6,7 +6,7 @@ import { CompanyPage } from './CompanyPage.tsx';
 import { formatDate } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
-import { attention, CAPITAL_SHORT } from './stocks.ts';
+import { attention, BAD_LOANS_NOTE, CAPITAL_SHORT } from './stocks.ts';
 import { useReloadable, useSaving, useSend } from './usePortfolio.ts';
 
 interface Props {
@@ -122,6 +122,7 @@ export function ScoreCell({ score }: { score: CompanyScore }) {
     <>
       {score.overall ?? <Tag kind="unk">{score.industry === 'INSURER' ? 'Not scored' : 'Not known'}</Tag>}
       {score.capitalNotIncluded && <span className="lab block">{CAPITAL_SHORT}</span>}
+      {score.badLoansCompanyAlone && <span className="lab block">{BAD_LOANS_NOTE}</span>}
     </>
   );
 }

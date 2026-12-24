@@ -12,7 +12,7 @@ import {
 import { formatDate, formatNav } from './format.ts';
 import { Loaded, Tag } from './parts.tsx';
 import { localDate } from './portfolio.ts';
-import { CAPITAL_NOTE, CAPITAL_SHORT, COMPONENTS, MEASURES, metricText, PARTS, reasonText, rulesBody, rulesText, rulesValues, WARNINGS, type RulesValues } from './stocks.ts';
+import { BAD_LOANS_NOTE, CAPITAL_NOTE, CAPITAL_SHORT, COMPONENTS, MEASURES, metricText, PARTS, reasonText, rulesBody, rulesText, rulesValues, WARNINGS, type RulesValues } from './stocks.ts';
 import { useReloadable, useSend } from './usePortfolio.ts';
 
 interface Shown {
@@ -261,6 +261,7 @@ export function Entry({ entry, position }: { entry: ScreenEntry; position?: numb
         {entry.companyName}
         <span className="lab">{score.overall ?? 'Score not known'}</span>
         {score.capitalNotIncluded && <span className="lab"> {CAPITAL_SHORT}</span>}
+        {score.badLoansCompanyAlone && <span className="lab block">{BAD_LOANS_NOTE}</span>}
         {(score.staleFigures || score.stalePrice) && <Tag kind="warn">Out of date</Tag>}
         {score.warnings.includes('STATEMENT_HELD') && <Tag kind="warn">Result held</Tag>}
         {reasons.length > 0 && <span className="lab block">{reasons.map(reasonText).join('; ')}</span>}
@@ -279,6 +280,7 @@ export function Entry({ entry, position }: { entry: ScreenEntry; position?: numb
             .join(' \u00b7 ')}
         </p>
         {score.capitalNotIncluded && <p>{CAPITAL_NOTE}</p>}
+        {score.badLoansCompanyAlone && <p>{BAD_LOANS_NOTE}</p>}
         <p>
           <b>What could go wrong:</b>{' '}
           {score.warnings.map((warning) => WARNINGS[warning]).join(' ') || 'No rule raised a warning. Prices can still fall.'}

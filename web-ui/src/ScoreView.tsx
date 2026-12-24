@@ -1,7 +1,7 @@
 import type { CompanyScore } from './api.ts';
 import { formatDate, formatNav } from './format.ts';
 import { Help, Tag } from './parts.tsx';
-import { CAPITAL_NOTE, COMPONENTS, MEASURES, metricText, PART_HELP, PARTS, WARNINGS } from './stocks.ts';
+import { BAD_LOANS_NOTE, CAPITAL_NOTE, COMPONENTS, MEASURES, metricText, PART_HELP, PARTS, WARNINGS } from './stocks.ts';
 
 /** Every number here is the server's text: nothing is worked out on this side. */
 export function ScoreSummary({ score }: { score: CompanyScore }) {
@@ -45,6 +45,7 @@ export function ScoreSummary({ score }: { score: CompanyScore }) {
         })}
       </div>
       {score.capitalNotIncluded && <p className="note">{CAPITAL_NOTE}</p>}
+      {score.badLoansCompanyAlone && <p className="note">{BAD_LOANS_NOTE}</p>}
       {score.warnings.length > 0 ? (
         <div className="warnbox">
           <b>What could go wrong</b>

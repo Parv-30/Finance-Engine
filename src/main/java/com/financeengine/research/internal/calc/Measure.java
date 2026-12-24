@@ -35,7 +35,7 @@ record Measure(BigDecimal value, BigDecimal fixedScore) {
             case ADVANCES_CAGR -> growth(figures, ADVANCES);
             case DEBT_TO_EQUITY -> debtToEquity(figures);
             case INTEREST_COVER -> interestCover(figures);
-            case NET_NPA -> reported(figures.y(NET_NPA_PERCENT));
+            case NET_NPA -> reported(figures.netBadLoans());
             case CAPITAL_ADEQUACY -> reported(figures.y(CAPITAL_ADEQUACY_PERCENT));
             case PRICE_TO_EARNINGS -> priceToEarnings(figures, input);
             case PRICE_TO_BOOK -> priceToBook(figures, input);

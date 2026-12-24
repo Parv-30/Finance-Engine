@@ -51,7 +51,9 @@ class ResearchApiTest {
             + "{\"metric\":\"ROCE\",\"value\":null,\"score\":null}],"
             + "\"components\":{\"QUALITY\":null,\"GROWTH\":\"65.00\",\"RISK\":null,"
             + "\"VALUATION\":null},\"overall\":null,\"knownMetrics\":1,\"totalMetrics\":2,"
-            + "\"warnings\":[\"LOSS\"],\"staleFigures\":false,\"stalePrice\":true,\"capitalNotIncluded\":true}";
+            + "\"warnings\":[\"LOSS\"],\"staleFigures\":false,\"stalePrice\":true,\"capitalNotIncluded\":true,"
+            + "\"badLoansCompanyAlone\":true,"
+            + "\"badLoansStatementId\":\"" + StandInResearch.ID + "\"}";
 
     private final StandInResearch research = new StandInResearch();
 

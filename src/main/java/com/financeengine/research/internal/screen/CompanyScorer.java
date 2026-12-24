@@ -23,6 +23,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** Scores one company from its facts, leaving out anything later than the date asked for. */
@@ -52,7 +53,7 @@ class CompanyScorer {
                 consolidated.isEmpty() ? standalone : consolidated;
         return new Assessment(result, figures(used),
                 shown(company, result.rounded(), used, price.map(CompanyScorer::point)
-                        .orElse(null)));
+                        .orElse(null), badLoansStatement(result, standalone)));
     }
 
     /** Oldest first. */
@@ -68,12 +69,26 @@ class CompanyScorer {
         return statements.stream().map(CompanyFacts.StatementFigures::figures).toList();
     }
 
+    /** The one of the latest period end, which is where the calculation took the ratio from. */
+    private static Optional<UUID> badLoansStatement(ScoreResult result,
+            List<CompanyFacts.StatementFigures> standalone) {
+        if (!result.badLoansCompanyAlone()) {
+            return Optional.empty();
+        }
+        LocalDate end = result.periodEnd().orElseThrow();
+        return standalone.stream()
+                .filter(statement -> statement.figures().periodEnd().equals(end))
+                .map(CompanyFacts.StatementFigures::statementId)
+                .findFirst();
+    }
+
     private static PricePoint point(MarketPrice price) {
         return new PricePoint(price.date(), price.close());
     }
 
     private static CompanyScore shown(Company company, ScoreResult result,
-            List<CompanyFacts.StatementFigures> used, PricePoint price) {
+            List<CompanyFacts.StatementFigures> used, PricePoint price,
+            Optional<UUID> badLoansStatementId) {
         Map<Component, BigDecimal> components = new EnumMap<>(Component.class);
         result.components().forEach((component, score) ->
                 components.put(Component.valueOf(component.name()), score));
@@ -90,6 +105,7 @@ class CompanyScorer {
                 result.warnings().stream()
                         .map(warning -> CompanyWarning.valueOf(warning.name()))
                         .collect(Collectors.toSet()),
-                result.staleFigures(), result.stalePrice(), result.capitalNotIncluded());
+                result.staleFigures(), result.stalePrice(), result.capitalNotIncluded(),
+                badLoansStatementId);
     }
 }

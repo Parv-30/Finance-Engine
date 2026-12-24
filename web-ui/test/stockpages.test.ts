@@ -38,6 +38,8 @@ const score = {
   staleFigures: true,
   stalePrice: true,
   capitalNotIncluded: true,
+  badLoansCompanyAlone: false,
+  badLoansStatementId: null,
 };
 
 const html = (component: ComponentType<any>, props: object) => renderToStaticMarkup(createElement(component, props));
@@ -81,6 +83,35 @@ test('figures are shown in crore from the statements of the score, and a missing
   assert.match(html(history.Business, { score, statements }), /Unknown/);
 });
 
+test('the company page shows where a company-alone bad-loan figure came from, not as a year', () => {
+  const statement = (id: string, figures: object[]) => ({
+    id,
+    periodEnd: '2026-03-31',
+    revision: 1,
+    audited: true,
+    currency: 'INR',
+    unitScale: '100000',
+    documentId: id,
+    publishedOn: null,
+    recordedAt: '2026-05-28T10:00:00Z',
+    holdReasons: [],
+    decisionNote: null,
+    figures,
+  });
+  const statements = [
+    statement('s1', [{ item: 'ADVANCES', value: '5', page: 2 }]),
+    statement('own', [{ item: 'NET_NPA_PERCENT', value: '1.25', page: 7 }]),
+  ];
+  const shown = (value: object) => html(history.Figures, { score: value, statements, documents: [] });
+  const flagged = shown({ ...score, badLoansCompanyAlone: true, badLoansStatementId: 'own' });
+
+  assert.match(flagged, /except the bad loans figure/);
+  assert.match(flagged, /company alone.*<button[^>]*>1\.25/);
+  assert.equal(flagged.split('<th>').length, shown(score).split('<th>').length);
+  assert.ok(!shown(score).includes('except'));
+  assert.ok(!shown(score).includes('1.25'));
+});
+
 const load = async (path: string) => (await server.ssrLoadModule(path)) as Record<string, ComponentType<any>>;
 
 const entry = { companyId: 'c1', companyName: 'Sample Bank', reasons: [], score: { ...score, overall: '71.00' } };
@@ -95,6 +126,25 @@ test('a lender’s total carries the capital note in the company list and the sh
   const row = (props: object) => html(shortlist.Entry, props).split('</summary>')[0];
   assert.match(row({ entry }), /71\.00.*Capital strength not included/);
   assert.ok(!row({ entry: { ...entry, score: without } }).includes('Capital strength'));
+});
+
+test('a bad-loan figure for the company alone is said wherever the capital note shows', async () => {
+  const companies = await load('/src/Companies.tsx');
+  const shortlist = await load('/src/Shortlist.tsx');
+  const words = 'Bad loans figure is for the company alone, without its subsidiaries';
+  const alone = { ...entry.score, capitalNotIncluded: false, badLoansCompanyAlone: true };
+  const pages = (value: object) => [
+    html(scores.ScoreSummary, { score: value }),
+    html(companies.ScoreCell, { score: value }),
+    ...html(shortlist.Entry, { entry: { ...entry, score: value } }).split('</summary>'),
+  ];
+
+  for (const page of pages(alone)) {
+    assert.ok(page.includes(words), page);
+  }
+  for (const page of pages(entry.score)) {
+    assert.ok(!page.includes(words), page);
+  }
 });
 
 test('a saved shortlist shows the date and the rules that produced it', async () => {

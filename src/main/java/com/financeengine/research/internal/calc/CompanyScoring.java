@@ -35,7 +35,8 @@ public final class CompanyScoring {
         return new ScoreResult(card.version(), figures.basis(), figures.periodEnd(), metrics,
                 components, overall(card, components),
                 CompanyWarnings.of(figures, input, staleFigures || stalePrice),
-                staleFigures, stalePrice, capitalNotIncluded(metrics, components));
+                staleFigures, stalePrice, capitalNotIncluded(metrics, components),
+                figures.badLoansCompanyAlone());
     }
 
     private static MetricScore metric(Scorecard.Rule rule, ChosenFigures figures,

@@ -255,6 +255,8 @@ class ScreenerTest {
         CompanyScore score = JsonMapper.builder().build().readValue(stored, CompanyScore.class);
 
         assertThat(score.capitalNotIncluded()).isFalse();
+        assertThat(score.badLoansCompanyAlone()).isFalse();
+        assertThat(score.badLoansStatementId()).isEmpty();
     }
 
     @Test

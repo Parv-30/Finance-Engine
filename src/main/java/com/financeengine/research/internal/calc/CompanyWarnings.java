@@ -24,7 +24,7 @@ final class CompanyWarnings {
         BigDecimal equity = figures.y(EQUITY);
         BigDecimal revenue = figures.y(REVENUE);
         BigDecimal earlierRevenue = figures.yearsBefore(1, REVENUE);
-        BigDecimal badLoans = figures.y(NET_NPA_PERCENT);
+        BigDecimal badLoans = figures.netBadLoans();
         add(warnings, Warning.LOSS, profit != null && profit.signum() < 0);
         add(warnings, Warning.EQUITY_NOT_POSITIVE, equity != null && equity.signum() <= 0);
         add(warnings, Warning.REVENUE_DOWN, revenue != null && earlierRevenue != null

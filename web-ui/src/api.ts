@@ -179,6 +179,9 @@ export interface CompanyScore {
   staleFigures: boolean;
   stalePrice: boolean;
   capitalNotIncluded: boolean;
+  badLoansCompanyAlone: boolean;
+  /** The standalone statement that gave the bad-loan ratio; not one of statementIds. */
+  badLoansStatementId: string | null;
 }
 
 export interface Rules {

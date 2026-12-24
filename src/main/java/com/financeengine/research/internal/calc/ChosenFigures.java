@@ -10,6 +10,7 @@ import java.util.Optional;
 
 /**
  * The statements a company is judged on: consolidated if it has any, else standalone, never both.
+ * The one exception is a bank's bad-loan ratio, see {@link #netBadLoans()}.
  * Y is the latest; an earlier year is the one ending in the same month that many years before.
  * Every getter gives null for what is unknown.
  */
@@ -20,6 +21,7 @@ final class ChosenFigures {
     private final ReportingBasis basis;
     private final List<AnnualFigures> statements;
     private final AnnualFigures latest;
+    private final BigDecimal companyAloneBadLoans;
 
     ChosenFigures(ScoringInput input) {
         boolean consolidated = !input.consolidated().isEmpty();
@@ -27,6 +29,29 @@ final class ChosenFigures {
         latest = statements.stream()
                 .max(Comparator.comparing(AnnualFigures::periodEnd)).orElse(null);
         basis = consolidated ? ReportingBasis.CONSOLIDATED : ReportingBasis.STANDALONE;
+        companyAloneBadLoans = companyAloneBadLoans(input);
+    }
+
+    /** Group results often leave the ratio out; the bank's own statement of that day has it. */
+    private BigDecimal companyAloneBadLoans(ScoringInput input) {
+        if (input.kind() != CompanyKind.BANK || standalone() || latest == null || y(FigureItem.NET_NPA_PERCENT) != null) {
+            return null;
+        }
+        return input.standalone().stream()
+                .filter(statement -> statement.periodEnd().equals(latest.periodEnd()))
+                .findFirst()
+                .map(statement -> statement.values().get(FigureItem.NET_NPA_PERCENT))
+                .orElse(null);
+    }
+
+    /** Of Y; a bank's may come from the standalone statement of the same period end. */
+    BigDecimal netBadLoans() {
+        return companyAloneBadLoans != null
+                ? companyAloneBadLoans : y(FigureItem.NET_NPA_PERCENT);
+    }
+
+    boolean badLoansCompanyAlone() {
+        return companyAloneBadLoans != null;
     }
 
     Optional<ReportingBasis> basis() {

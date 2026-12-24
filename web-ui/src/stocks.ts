@@ -23,6 +23,7 @@ export const CAPITAL_NOTE =
   'It is worked out from bad loans alone.';
 /** For list rows, where the whole explanation does not fit. */
 export const CAPITAL_SHORT = 'Capital strength not included';
+export const BAD_LOANS_NOTE = 'Bad loans figure is for the company alone, without its subsidiaries';
 
 /** Each measure with the part it belongs to, its plain name and its unit. */
 export const MEASURES: Record<ScoreMetric, { part: Component; name: string; unit: '%' | ' times' | '' }> = {

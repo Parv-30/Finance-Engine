@@ -45,13 +45,13 @@ class StandInResearch implements Shortlists, CompanyScores {
                                 Optional.of(new BigDecimal("75.00"))),
                         new MetricValue(ScoreMetric.ROCE, Optional.empty(), Optional.empty())),
                 Map.of(Component.GROWTH, new BigDecimal("65.00")), Optional.empty(), 1, 2,
-                Set.of(CompanyWarning.LOSS), false, true, true);
+                Set.of(CompanyWarning.LOSS), false, true, true, Optional.of(ID));
     }
 
     static CompanyScore unknownScore() {
         return new CompanyScore(Industry.INSURER, Optional.empty(), Optional.empty(), List.of(),
                 Optional.empty(), List.of(), Map.of(), Optional.empty(), 0, 0, Set.of(), false,
-                false, false);
+                false, false, Optional.empty());
     }
 
     private static ScreenResult result(ScreenRules rules, LocalDate asOf) {

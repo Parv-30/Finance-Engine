@@ -16,12 +16,14 @@ import java.util.Set;
  * declaration.
  *
  * @param capitalNotIncluded a lender's risk score was worked out without capital adequacy
+ * @param badLoansCompanyAlone a bank's bad-loan ratio is from the standalone statement, though
+ *        the other figures are consolidated
  */
 public record ScoreResult(String scorecardVersion, Optional<ReportingBasis> basis,
         Optional<LocalDate> periodEnd, List<MetricScore> metrics,
         Map<ScoreComponent, BigDecimal> components, Optional<BigDecimal> overall,
         Set<Warning> warnings, boolean staleFigures, boolean stalePrice,
-        boolean capitalNotIncluded) {
+        boolean capitalNotIncluded, boolean badLoansCompanyAlone) {
 
     public ScoreResult {
         metrics = List.copyOf(metrics);
@@ -51,7 +53,7 @@ public record ScoreResult(String scorecardVersion, Optional<ReportingBasis> basi
                 .toList();
         return new ScoreResult(scorecardVersion, basis, periodEnd, shownMetrics, shown,
                 overall.map(ScoreResult::twoPlaces), warnings, staleFigures, stalePrice,
-                capitalNotIncluded);
+                capitalNotIncluded, badLoansCompanyAlone);
     }
 
     private static Map<ScoreComponent, BigDecimal> inOrder(Map<ScoreComponent, BigDecimal> scores) {

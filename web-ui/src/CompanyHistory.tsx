@@ -142,13 +142,34 @@ export function Figures(props: { score: CompanyScore; statements: Statement[]; d
   }
   const items = Object.keys(ITEMS).filter((item) => years.some((statement) => figureOf(statement, item)));
   const latest = years[years.length - 1];
+  // Not one of the years: it gives the bad loans figure and nothing else.
+  const own = statements.find((statement) => statement.id === score.badLoansStatementId);
+  const ownFigure = own && figureOf(own, 'NET_NPA_PERCENT');
   const documentName = (id: string) => documents.find((document) => document.id === id)?.originalName ?? 'a stored document';
+  /** A figure that tells, when clicked, the document and place it came from. */
+  const number = (statement: Statement, item: string, figure: Statement['figures'][number]) => {
+    const text = figureText(item, figure.value, statement.unitScale, statement.currency);
+    const where = figure.page !== null ? `page ${figure.page}` : `entry ${figure.tag} (${figure.context})`;
+    return (
+      <button
+        type="button"
+        className="cell"
+        onClick={() =>
+          setSource(`${ITEMS[item]}, ${formatDate(statement.periodEnd)}: ${text}, from ${documentName(statement.documentId)}, ${where}`)
+        }
+      >
+        {text}
+      </button>
+    );
+  };
   return (
     <>
       <p className="lab">
         ₹ crore unless said. These are{' '}
         {score.basis === 'CONSOLIDATED'
-          ? 'for the company and the companies it owns, taken together. Figures for the company alone are never mixed in.'
+          ? `for the company and the companies it owns, taken together. Figures for the company alone are never mixed in${
+              score.badLoansCompanyAlone ? ', except the bad loans figure' : ''
+            }.`
           : 'for the company alone.'}{' '}
         Click a number to see where it came from.
       </p>
@@ -175,27 +196,19 @@ export function Figures(props: { score: CompanyScore; statements: Statement[]; d
                       </td>
                     );
                   }
-                  const text = figureText(item, figure.value, statement.unitScale, statement.currency);
-                  const where = figure.page !== null ? `page ${figure.page}` : `entry ${figure.tag} (${figure.context})`;
-                  return (
-                    <td key={statement.id}>
-                      <button
-                        type="button"
-                        className="cell"
-                        onClick={() =>
-                          setSource(`${ITEMS[item]}, ${formatDate(statement.periodEnd)}: ${text}, from ${documentName(statement.documentId)}, ${where}`)
-                        }
-                      >
-                        {text}
-                      </button>
-                    </td>
-                  );
+                  return <td key={statement.id}>{number(statement, item, figure)}</td>;
                 })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {own && ownFigure && (
+        <p className="lab">
+          {ITEMS.NET_NPA_PERCENT}, year to {formatDate(own.periodEnd)}, for the company alone:{' '}
+          {number(own, 'NET_NPA_PERCENT', ownFigure)}
+        </p>
+      )}
       <p className="help" aria-live="polite">
         {source ?? 'No number selected.'}
       </p>

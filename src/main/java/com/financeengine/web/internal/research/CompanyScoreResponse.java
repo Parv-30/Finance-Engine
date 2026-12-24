@@ -22,7 +22,7 @@ record CompanyScoreResponse(Industry industry, FiguresBasis basis, LocalDate per
         List<UUID> statementIds, Price price, List<Metric> metrics,
         Map<Component, String> components, String overall, int knownMetrics, int totalMetrics,
         Set<CompanyWarning> warnings, boolean staleFigures, boolean stalePrice,
-        boolean capitalNotIncluded) {
+        boolean capitalNotIncluded, boolean badLoansCompanyAlone, UUID badLoansStatementId) {
 
     record Price(LocalDate date, String close) {
     }
@@ -46,7 +46,8 @@ record CompanyScoreResponse(Industry industry, FiguresBasis basis, LocalDate per
                         .toList(),
                 components, text(score.overall().orElse(null)), score.knownMetrics(),
                 score.totalMetrics(), score.warnings(), score.staleFigures(), score.stalePrice(),
-                score.capitalNotIncluded());
+                score.capitalNotIncluded(), score.badLoansCompanyAlone(),
+                score.badLoansStatementId().orElse(null));
     }
 
     private static String text(BigDecimal value) {

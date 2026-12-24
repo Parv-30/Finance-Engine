@@ -568,6 +568,65 @@ class CompanyScoringTest {
         assertThat(result.overall()).isEmpty();
     }
 
+    /** A group statement without the bad-loan ratio, and the company's own at another end. */
+    private static ScoreResult companyAlone(Case group, LocalDate ownEnd) {
+        var own = new AnnualFigures(ownEnd, Optional.empty(), Map.of(
+                NET_NPA_PERCENT, new BigDecimal("4"),
+                CAPITAL_ADEQUACY_PERCENT, new BigDecimal("18"),
+                ADVANCES, BigDecimal.ONE));
+        return CompanyScoring.score(CARD, LIMITS, new ScoringInput(group.kind, group.figures(),
+                List.of(own), group.price(), false, false, AS_OF));
+    }
+
+    @Test
+    void aBankTakesOnlyTheBadLoanRatioFromTheStandaloneStatement() {
+        Case c = bank().without(Y, NET_NPA_PERCENT).without(Y, CAPITAL_ADEQUACY_PERCENT);
+
+        ScoreResult result = companyAlone(c, Y);
+
+        assertMetric(result, NET_NPA, "4", "20");
+        assertUnknown(result, CAPITAL_ADEQUACY);
+        assertThat(result.basis()).contains(ReportingBasis.CONSOLIDATED);
+        assertThat(result.warnings()).contains(Warning.HIGH_NPA);
+        assertThat(result.badLoansCompanyAlone()).isTrue();
+        assertThat(result.rounded().badLoansCompanyAlone()).isTrue();
+    }
+
+    @Test
+    void theGroupsOwnBadLoanRatioIsNeverReplaced() {
+        ScoreResult result = companyAlone(bank(), Y);
+
+        assertMetric(result, NET_NPA, "1", "80");
+        assertThat(result.badLoansCompanyAlone()).isFalse();
+    }
+
+    @Test
+    void aStandaloneRatioOfAnotherPeriodEndIsNotUsed() {
+        for (LocalDate end : List.of(Y1, Y.minusDays(1))) {
+            ScoreResult result = companyAlone(bank().without(Y, NET_NPA_PERCENT), end);
+
+            assertUnknown(result, NET_NPA);
+            assertThat(result.badLoansCompanyAlone()).isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"NBFC", "GENERAL"})
+    void onlyABankTakesTheRatioFromTheStandaloneStatement(CompanyKind kind) {
+        Case c = kind == CompanyKind.GENERAL ? general() : bank().without(Y, NET_NPA_PERCENT);
+        c.kind = kind;
+
+        ScoreResult result = companyAlone(c, Y);
+
+        assertThat(result.warnings()).doesNotContain(Warning.HIGH_NPA);
+        assertThat(result.badLoansCompanyAlone()).isFalse();
+    }
+
+    @Test
+    void aCompanyJudgedOnStandaloneStatementsCarriesNoBadLoanNote() {
+        assertThat(bank().score().badLoansCompanyAlone()).isFalse();
+    }
+
     @Test
     void anInsurerIsNotScored() {
         Case c = general();

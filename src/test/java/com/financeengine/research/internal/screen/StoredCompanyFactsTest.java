@@ -201,6 +201,29 @@ class StoredCompanyFactsTest {
         verifyNoInteractions(prices);
     }
 
+    @Test
+    void aStandaloneBadLoanRatioCountsOnlyFromTheDayItWasKnown() {
+        company = listed(Industry.BANK, ISINS);
+        accepted(Basis.CONSOLIDATED, statement(Y, Basis.CONSOLIDATED, PUBLISHED, Map.of()));
+        var scorer = new CompanyScorer(com.financeengine.research.internal.calc.Scorecard.current(),
+                new com.financeengine.research.internal.calc.StaleLimits(18, 10), facts);
+
+        for (LocalDate knownFrom : List.of(AS_OF, AS_OF.plusDays(1))) {
+            Statement own = statement(Y, Basis.STANDALONE, knownFrom,
+                    Map.of(Item.NET_NPA_PERCENT, number("1")));
+            accepted(Basis.STANDALONE, own);
+
+            var shown = scorer.assess(company, AS_OF).shown();
+
+            boolean used = !knownFrom.isAfter(AS_OF);
+            assertThat(shown.badLoansCompanyAlone()).isEqualTo(used);
+            assertThat(shown.badLoansStatementId())
+                    .isEqualTo(Optional.of(own.id()).filter(id -> used));
+            // it is not one of the years the score was worked out from
+            assertThat(shown.statementIds()).doesNotContain(own.id()).hasSize(1);
+        }
+    }
+
     /** The general example of RFC 0005, from what filings and marketdata would answer. */
     @Test
     void theStoredExampleScoresAsWorkedByHand() {

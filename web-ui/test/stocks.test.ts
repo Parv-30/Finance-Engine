@@ -127,6 +127,8 @@ const score = (over: Partial<CompanyScore> = {}): CompanyScore => ({
   staleFigures: false,
   stalePrice: false,
   capitalNotIncluded: false,
+  badLoansCompanyAlone: false,
+  badLoansStatementId: null,
   ...over,
 });
 
