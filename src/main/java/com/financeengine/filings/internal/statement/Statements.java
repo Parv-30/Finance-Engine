@@ -68,16 +68,18 @@ class Statements implements Financials, StatementReview, PdfStatements {
     private final Documents documents;
     private final Path dataDir;
     private final TransactionOperations transaction;
+    private final Acceptance acceptance;
     private final Clock clock;
 
     Statements(StatementStore store, Companies companies, CompanyAdmin register, Documents documents, Path dataDir,
-            TransactionOperations transaction, Clock clock) {
+            TransactionOperations transaction, Acceptance acceptance, Clock clock) {
         this.store = store;
         this.companies = companies;
         this.register = register;
         this.documents = documents;
         this.dataDir = dataDir;
         this.transaction = transaction;
+        this.acceptance = acceptance;
         this.clock = clock;
     }
 
@@ -88,7 +90,8 @@ class Statements implements Financials, StatementReview, PdfStatements {
      * @param publishedOn the one to record
      */
     private record Incoming(Company company, SourceDocument document, StatementOrigin origin, LocalDate periodEnd,
-            com.financeengine.filings.api.Basis basis, Boolean audited, BigDecimal unitScale, LocalDate givenOn, LocalDate publishedOn, List<FigureRecord> figures) {
+            com.financeengine.filings.api.Basis basis, Boolean audited, BigDecimal unitScale, LocalDate givenOn,
+            LocalDate publishedOn, List<FigureRecord> figures) {
 
         Amounts amounts() {
             Map<Item, BigDecimal> values = new EnumMap<>(Item.class);
@@ -151,10 +154,12 @@ class Statements implements Financials, StatementReview, PdfStatements {
         List<XbrlStatement> read = xbrl(documents.content(documentId).file());
         return transaction.execute(status -> {
             store.lock(company.id());
-            return read.stream()
+            List<StatementRecord> stored = read.stream()
                     .map(one -> store(company, document, one))
                     .flatMap(Optional::stream)
                     .toList();
+            judge(company);
+            return stored;
         });
     }
 
@@ -164,6 +169,14 @@ class Statements implements Financials, StatementReview, PdfStatements {
                 .orElseThrow(() -> new DocumentNotFoundException(reading.documentId()));
         Company company = company(document.companyId());
         store.lock(company.id());
+        // First: a reading is evidence for others whether or not it makes a statement.
+        store.saveReading(reading);
+        PdfOutcome outcome = take(company, document, reading);
+        judge(company);
+        return outcome;
+    }
+
+    private PdfOutcome take(Company company, SourceDocument document, PdfReading reading) {
         Incoming incoming = incoming(company, document, reading);
         List<StatementRecord> all = store.statements(company.id());
         Optional<StatementRecord> accepted = Optional.ofNullable(latestAccepted(all.stream()
@@ -174,20 +187,38 @@ class Statements implements Financials, StatementReview, PdfStatements {
         }
         List<StatementRecord> revisions = revisions(all, incoming);
         if (revisions.stream().anyMatch(one -> same(one, incoming)
-                && store.readBy(one.id(), reading.readerVersion()))) {
+                && store.readBy(one.id(), reading.readerVersion(), reading.pagesFound()))) {
             return new PdfOutcome(PdfOutcome.Kind.UNCHANGED, List.of());
         }
         List<String> reasons = new ArrayList<>(StatementChecks
-                .check(ReportingKind.valueOf(company.industry().name()), reading.basis(), incoming.amounts(),
-                        previous(all, incoming))
+                .check(kind(company), reading.basis(), incoming.amounts(), previous(all, incoming))
                 .stream()
                 .map(Hold::reason)
                 .toList());
         reasons.addAll(reading.reasons());
         reasons.addAll(previousYearDifferences(reading, all, incoming));
-        reasons.add(OWNER_DECIDES);
-        store.insert(record(incoming, revisions, reasons), reading.readId());
+        if (acceptance.on(reading.readerVersion())) {
+            reasons.addAll(acceptance.unmet(kind(company), record(incoming, revisions, reasons), reading.readId()));
+        } else {
+            reasons.add(OWNER_DECIDES);
+        }
+        // Held at first even with no reason: only the judging accepts, with its evidence.
+        store.insert(held(record(incoming, revisions, reasons)), reading.readId());
         return new PdfOutcome(PdfOutcome.Kind.HELD, List.of());
+    }
+
+    private static StatementRecord held(StatementRecord one) {
+        return new StatementRecord(one.id(), one.companyId(), one.periodEnd(), one.months(), one.basis(),
+                one.revision(), one.audited(), one.currency(), one.unitScale(), one.documentId(), one.origin(),
+                one.publishedOn(), one.recordedAt(), StatementStatus.HELD, one.holdReasons(), null, one.figures());
+    }
+
+    private void judge(Company company) {
+        acceptance.judge(company.id(), kind(company));
+    }
+
+    private static ReportingKind kind(Company company) {
+        return ReportingKind.valueOf(company.industry().name());
     }
 
     private Incoming incoming(Company company, SourceDocument document, PdfReading reading) {
@@ -224,13 +255,9 @@ class Statements implements Financials, StatementReview, PdfStatements {
 
     // Equal within half of the last printed place; an item the statement lacks cannot differ.
     private static boolean differs(Item item, BigDecimal printed, BigDecimal unitScale, StatementRecord stored) {
-        BigDecimal scale = item.kind() == Item.Kind.MONEY ? unitScale : BigDecimal.ONE;
-        BigDecimal storedScale = item.kind() == Item.Kind.MONEY ? stored.unitScale() : BigDecimal.ONE;
-        BigDecimal half = printed.ulp().multiply(scale).divide(BigDecimal.valueOf(2));
         return stored.figures().stream()
                 .filter(figure -> figure.item() == published(item))
-                .anyMatch(figure -> figure.value().multiply(storedScale)
-                        .subtract(printed.multiply(scale)).abs().compareTo(half) > 0);
+                .anyMatch(figure -> Printed.differs(item, printed, unitScale, figure.value(), stored.unitScale()));
     }
 
     private static List<StatementRecord> revisions(List<StatementRecord> all, Incoming incoming) {
@@ -287,11 +314,14 @@ class Statements implements Financials, StatementReview, PdfStatements {
             throw new InvalidStatementException("The note is longer than " + MAX_NOTE + " characters");
         }
         return transaction.execute(status -> {
+            // So that no judging runs beside the decision.
+            store.statement(id).ifPresent(one -> store.lock(one.companyId()));
             boolean decided = store.decide(id, decision, kept);
             StatementRecord statement = store.statement(id)
                     .orElseThrow(() -> new StatementNotFoundException(id));
             if (!decided) {
-                throw new StatementConflictException("Only a held statement can be accepted or rejected");
+                throw new StatementConflictException(
+                        "Only a held statement can be accepted, and only a held or checked one rejected");
             }
             return statement;
         });
@@ -327,10 +357,12 @@ class Statements implements Financials, StatementReview, PdfStatements {
             // Always in the same order, so that two imports cannot wait on each other.
             incoming.stream().map(one -> one.company().id()).distinct().sorted().forEach(store::lock);
             // Oldest first, so that a year is compared with the one before it in the same file.
-            return incoming.stream()
+            List<Optional<StatementRecord>> stored = incoming.stream()
                     .sorted(Comparator.comparing(Incoming::periodEnd))
                     .map(one -> store(one, List.of()))
                     .toList();
+            incoming.stream().map(Incoming::company).distinct().forEach(this::judge);
+            return stored;
         });
     }
 
@@ -430,11 +462,24 @@ class Statements implements Financials, StatementReview, PdfStatements {
             return Optional.empty();
         }
         List<Hold> holds = new ArrayList<>(readHolds);
-        holds.addAll(StatementChecks.check(ReportingKind.valueOf(incoming.company().industry().name()),
-                internal(incoming.basis()), incoming.amounts(), previous(all, incoming)));
+        holds.addAll(StatementChecks.check(kind(incoming.company()), internal(incoming.basis()),
+                incoming.amounts(), previous(all, incoming)));
+        holds.addAll(againstChecked(revisions, incoming));
         StatementRecord statement = record(incoming, revisions, holds.stream().map(Hold::reason).toList());
         store.insert(statement, null);
         return Optional.of(statement);
+    }
+
+    // What the checks accepted is not replaced by evidence that disagrees: the owner decides.
+    private List<Hold> againstChecked(List<StatementRecord> revisions, Incoming incoming) {
+        boolean disagrees = revisions.stream()
+                .filter(one -> store.acceptedByChecks(one.id()))
+                .anyMatch(one -> one.figures().stream().anyMatch(figure -> incoming.figures().stream()
+                        .anyMatch(other -> other.item() == figure.item() && Printed.differs(internal(figure.item()),
+                                figure.value(), one.unitScale(), other.value(), incoming.unitScale()))));
+        return disagrees
+                ? List.of(new Hold(Check.DIFFERS_FROM_ACCEPTED, "differs from the statement the checks accepted"))
+                : List.of();
     }
 
     // A source that gives no publication date does not differ in it: the document's may be set later.

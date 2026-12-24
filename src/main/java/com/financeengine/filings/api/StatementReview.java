@@ -30,8 +30,10 @@ public interface StatementReview {
     StatementRecord accept(UUID id, String note);
 
     /**
+     * Also for a statement the checks accepted.
+     *
      * @param note may be null
-     * @throws StatementConflictException if the statement is not held
+     * @throws StatementConflictException if the statement is neither held nor accepted by checks
      */
     StatementRecord reject(UUID id, String note);
 }

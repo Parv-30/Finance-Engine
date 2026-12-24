@@ -74,9 +74,12 @@ final class SectionSums {
         int covered = printed.isPresent() ? covered(printed.get(), sum) : -1;
         if (covered >= 0) {
             List<Row> before = totals.subList(totals.size() - covered, totals.size());
-            witness(lines);
-            witness(before);
-            witness(List.of(total));
+            // Rounding is no problem to report, but only an exact sum witnesses its lines.
+            if (isExact(printed.get(), sum, before)) {
+                witness(lines);
+                witness(before);
+                witness(List.of(total));
+            }
             before.clear();
         } else if (printed.isPresent() && !unknownLine && !(lines.isEmpty() && totals.isEmpty())) {
             problems.add(new Problem(Problem.Kind.SECTION_SUM, null,
@@ -100,6 +103,14 @@ final class SectionSums {
             }
         }
         return -1;
+    }
+
+    private boolean isExact(BigDecimal printed, BigDecimal ofLines, List<Row> before) {
+        BigDecimal sum = ofLines;
+        for (Row earlier : before) {
+            sum = sum.add(Figures.value(year.apply(earlier)).orElse(BigDecimal.ZERO));
+        }
+        return printed.subtract(sum).abs().compareTo(printed.ulp().divide(BigDecimal.valueOf(2))) <= 0;
     }
 
     private void witness(List<Row> rows) {

@@ -5,23 +5,30 @@ import com.financeengine.filings.api.StatementStatus;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataAccessResourceFailureException;
 
-class MemoryStatementStore implements StatementStore {
+public class MemoryStatementStore implements StatementStore {
 
-    final List<StatementRecord> statements = new ArrayList<>();
+    public final List<StatementRecord> statements = new ArrayList<>();
     final List<SourceDocument> documents = new ArrayList<>();
     final List<String> hashes = new ArrayList<>();
     final List<UUID> locked = new ArrayList<>();
     LocalDate failingPeriod;
     private final Map<UUID, UUID> readIds = new HashMap<>();
-    final Map<UUID, String> readerVersions = new HashMap<>();
+    public final Map<UUID, String> readerVersions = new HashMap<>();
 
-    void addDocument(SourceDocument document, String sha256) {
+    public final Map<UUID, ReadEvidence> readings = new LinkedHashMap<>();
+    public final Map<UUID, String> evidence = new HashMap<>();
+    private final Set<UUID> byChecks = new HashSet<>();
+
+    public void addDocument(SourceDocument document, String sha256) {
         documents.add(document);
         hashes.add(sha256);
     }
@@ -56,15 +63,53 @@ class MemoryStatementStore implements StatementStore {
     }
 
     @Override
-    public boolean readBy(UUID statementId, String readerVersion) {
-        return readerVersion.equals(readerVersions.get(readIds.get(statementId)));
+    public boolean readBy(UUID statementId, String readerVersion, boolean pagesFound) {
+        ReadEvidence read = readings.get(readIds.get(statementId));
+        return readerVersion.equals(readerVersions.get(readIds.get(statementId)))
+                && (!pagesFound || read != null && read.reading().pagesFound());
+    }
+
+    @Override
+    public void saveReading(PdfReading reading) {
+        SourceDocument document = document(reading.documentId()).orElseThrow();
+        readings.put(reading.readId(),
+                new ReadEvidence(reading, document.sha256(), document.kind(), reading.reasons().isEmpty()));
+    }
+
+    @Override
+    public List<ReadEvidence> readings(UUID companyId) {
+        return List.copyOf(readings.values());
+    }
+
+    @Override
+    public Optional<UUID> readOf(UUID statementId) {
+        return Optional.ofNullable(readIds.get(statementId));
+    }
+
+    @Override
+    public boolean acceptByChecks(UUID id, String why) {
+        if (!change(id, StatementStatus.ACCEPTED, null, false)) {
+            return false;
+        }
+        byChecks.add(id);
+        evidence.put(id, why);
+        return true;
+    }
+
+    @Override
+    public boolean acceptedByChecks(UUID id) {
+        return byChecks.contains(id) && statement(id).orElseThrow().status() == StatementStatus.ACCEPTED;
     }
 
     @Override
     public boolean decide(UUID id, StatementStatus status, String note) {
+        return change(id, status, note, status == StatementStatus.REJECTED && acceptedByChecks(id));
+    }
+
+    private boolean change(UUID id, StatementStatus status, String note, boolean alsoAccepted) {
         for (int i = 0; i < statements.size(); i++) {
             StatementRecord old = statements.get(i);
-            if (old.id().equals(id) && old.status() == StatementStatus.HELD) {
+            if (old.id().equals(id) && (old.status() == StatementStatus.HELD || alsoAccepted)) {
                 statements.set(i, new StatementRecord(old.id(), old.companyId(), old.periodEnd(), old.months(),
                         old.basis(), old.revision(), old.audited(), old.currency(), old.unitScale(),
                         old.documentId(), old.origin(), old.publishedOn(), old.recordedAt(), status,

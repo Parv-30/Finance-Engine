@@ -16,6 +16,7 @@ import com.financeengine.filings.api.ReadPages;
 import com.financeengine.filings.api.ReadRecord;
 import com.financeengine.filings.api.ReadSection;
 import com.financeengine.filings.api.ReadStatus;
+import com.financeengine.filings.internal.acceptance.PageFingerprint;
 import com.financeengine.filings.internal.document.DocumentStore;
 import com.financeengine.filings.internal.extract.PageText;
 import com.financeengine.filings.internal.extract.Problem;
@@ -30,6 +31,7 @@ import com.financeengine.filings.internal.pdf.PdfRefusedException;
 import com.financeengine.filings.internal.pdf.StatementPageFinder;
 import com.financeengine.filings.internal.pdf.StatementPart;
 import com.financeengine.filings.internal.statement.Basis;
+import com.financeengine.filings.internal.statement.PageMarks;
 import com.financeengine.filings.internal.statement.PdfOutcome;
 import com.financeengine.filings.internal.statement.PdfReading;
 import com.financeengine.filings.internal.statement.PdfStatements;
@@ -84,14 +86,14 @@ class ReadPdfWorkflow {
 
     /** What the check step needs of the reading. No figures if there is nothing to check. */
     private record Checked(UUID readId, BigDecimal unitScale, String readerVersion,
-            List<PdfReading.Figure> figures, List<String> problems) {
+            List<PdfReading.Figure> figures, List<String> problems, boolean pagesFound, List<PageMarks> pages) {
     }
 
     private record Result(ReadStatus status, ReadPages pages, String readerVersion, BigDecimal unitScale,
-            List<ReadLine> lines, List<PdfReading.Figure> figures, List<String> problems) {
+            List<ReadLine> lines, List<PdfReading.Figure> figures, List<String> problems, List<PageMarks> marks) {
 
         static Result without(ReadStatus status, ReadPages pages, String problem) {
-            return new Result(status, pages, null, null, List.of(), List.of(), List.of(problem));
+            return new Result(status, pages, null, null, List.of(), List.of(), List.of(problem), List.of());
         }
     }
 
@@ -113,7 +115,7 @@ class ReadPdfWorkflow {
         ReadRecord read = store.read(readId).orElseThrow();
         Result result = readPages(read);
         Checked next = new Checked(readId, result.unitScale(), result.readerVersion(), result.figures(),
-                result.problems());
+                result.problems(), read.pages() == null, result.marks());
         Runnable writes = () -> {
             if (store.lockUnfinished(readId)) {
                 store.saveLines(readId, result.lines());
@@ -137,7 +139,7 @@ class ReadPdfWorkflow {
         ReadRecord read = store.read(checked.readId()).orElseThrow();
         PdfOutcome outcome = statements.offer(new PdfReading(read.id(), read.documentId(), read.periodEnd(),
                 Basis.valueOf(read.basis().name()), checked.readerVersion(), checked.unitScale(),
-                checked.figures(), checked.problems()));
+                checked.figures(), checked.problems(), checked.pagesFound(), checked.pages()));
         List<String> problems = new ArrayList<>(checked.problems());
         problems.addAll(outcome.notes());
         store.update(read.id(), ReadStatus.valueOf(outcome.kind().name()), read.pages(), read.readerVersion(),
@@ -189,16 +191,20 @@ class ReadPdfWorkflow {
             }
         }
         if (texts.isEmpty()) {
-            return new Result(ReadStatus.NOTHING, pages, null, null, List.of(), List.of(), problems);
+            return new Result(ReadStatus.NOTHING, pages, null, null, List.of(), List.of(), problems, List.of());
         }
         texts.sort(Comparator.comparingInt(PageText::number));
         Reading reading = reader.read(ReportingKind.valueOf(company.industry().name()), read.periodEnd(),
                 company.name(), texts);
         reading.problems().forEach(problem -> problems.add(clean(problem.detail())));
-        return result(pages, reading, problems);
+        List<PageMarks> marks = texts.stream()
+                .map(text -> PageFingerprint.marks(text.number(), pdf.lines(text.number()), text.words()))
+                .toList();
+        return result(pages, reading, problems, marks);
     }
 
-    private static Result result(ReadPages pages, Reading reading, List<String> problems) {
+    private static Result result(ReadPages pages, Reading reading, List<String> problems,
+            List<PageMarks> marks) {
         Map<com.financeengine.filings.internal.statement.Item, String> ofItem = reading.problems().stream()
                 .filter(problem -> problem.item() != null)
                 .collect(Collectors.toMap(Problem::item, problem -> clean(problem.detail()),
@@ -208,11 +214,12 @@ class ReadPdfWorkflow {
         reading.figures().forEach((item, figure) -> {
             figure.sources().forEach(source -> lines.add(line(source, item, figure, ofItem.get(item))));
             figures.add(new PdfReading.Figure(item, figure.value(), figure.previous(),
-                    figure.sources().getFirst().page()));
+                    figure.sources().getFirst().page(), reading.agreed().contains(item),
+                    reading.summed().contains(item)));
         });
         reading.unmatched().forEach(source -> lines.add(line(source, null, null, null)));
         ReadStatus status = figures.isEmpty() ? ReadStatus.NOTHING : ReadStatus.READ;
-        return new Result(status, pages, reading.readerVersion(), reading.unitScale(), lines, figures, problems);
+        return new Result(status, pages, reading.readerVersion(), reading.unitScale(), lines, figures, problems, marks);
     }
 
     private static ReadLine line(SourceLine source, com.financeengine.filings.internal.statement.Item item,

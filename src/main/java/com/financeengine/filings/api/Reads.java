@@ -6,7 +6,8 @@ import java.util.UUID;
 
 /**
  * Reading a statement from a stored PDF by code, without any AI (RFC 0006). Only the owner starts a
- * read, and one may be unfinished at a time. A statement read this way is held for the owner, and
+ * read, and one may be unfinished at a time. A statement read this way is held for the owner unless
+ * automatic acceptance is switched on and its conditions are met, and
  * none is made where an XBRL or sheet statement is already accepted.
  *
  * <p>A document that is not there throws {@link DocumentNotFoundException}, a read that is not there

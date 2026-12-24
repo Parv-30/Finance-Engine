@@ -2,6 +2,8 @@ package com.financeengine.filings.internal.statement;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Company;
@@ -10,6 +12,8 @@ import com.financeengine.filings.api.CompanyDraft;
 import com.financeengine.filings.api.CompanyNotFoundException;
 import com.financeengine.filings.api.CompanyRecord;
 import com.financeengine.filings.api.DocumentContent;
+import com.financeengine.filings.api.DocumentKind;
+import com.financeengine.filings.internal.acceptance.AutoAcceptance;
 import com.financeengine.filings.api.DocumentRecord;
 import com.financeengine.filings.api.DocumentUpdate;
 import com.financeengine.filings.api.Documents;
@@ -71,13 +75,14 @@ class StatementsTest {
     private Path stored;
     private String symbol = "MADEUP";
     private Statements statements;
+    private Companies companiesOfTest;
 
     @BeforeEach
     void start() throws IOException {
         Files.createDirectory(dataDir.resolve("inbox"));
         stored = dataDir.resolve("stored.xml");
-        store.addDocument(new SourceDocument(DOCUMENT, COMPANY, null), SHA);
-        Companies companies = new Companies() {
+        store.addDocument(new SourceDocument(DOCUMENT, COMPANY, null, "x", DocumentKind.UNKNOWN), SHA);
+        companiesOfTest = new Companies() {
             @Override
             public List<Company> all() {
                 return List.of(
@@ -92,8 +97,9 @@ class StatementsTest {
                 return all().stream().filter(one -> one.id().equals(id)).findFirst();
             }
         };
-        statements = new Statements(store, companies, new Symbols(), new OneFile(), dataDir,
-                TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
+        statements = new Statements(store, companiesOfTest, new Symbols(), new OneFile(), dataDir,
+                TransactionOperations.withoutTransaction(), new AutoAcceptance(store, ""),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -141,7 +147,7 @@ class StatementsTest {
     void aNewlyFiledDocumentCanPutBackEarlierValues() {
         importing(sheet("2026-03-31", values("revenue", "1000")));
         importing(sheet("2026-03-31", restated()));
-        store.addDocument(new SourceDocument(UUID.randomUUID(), COMPANY, null), NEW_SHA);
+        store.addDocument(new SourceDocument(UUID.randomUUID(), COMPANY, null, "x", DocumentKind.UNKNOWN), NEW_SHA);
 
         SheetImportReport report =
                 importing(sheet("2026-03-31", values("revenue", "1000")).replace(SHA, NEW_SHA));
@@ -169,13 +175,13 @@ class StatementsTest {
 
         assertThat(importing(sheet("2025-03-31", values("revenue", "1000"), "2025-05-10")).added()).isEqualTo(1);
         // A date the owner puts on the document afterwards must not bring an old file back.
-        store.documents.set(0, new SourceDocument(DOCUMENT, COMPANY, LocalDate.of(2025, 6, 1)));
+        store.documents.set(0, new SourceDocument(DOCUMENT, COMPANY, LocalDate.of(2025, 6, 1), "x", DocumentKind.UNKNOWN));
         assertThat(importing(sheet("2025-03-31", values("revenue", "1000"))).unchanged()).isEqualTo(1);
     }
 
     @Test
     void companiesAreLockedInTheOrderOfTheirIds() {
-        store.addDocument(new SourceDocument(UUID.randomUUID(), SECOND_COMPANY, null), NEW_SHA);
+        store.addDocument(new SourceDocument(UUID.randomUUID(), SECOND_COMPANY, null, "x", DocumentKind.UNKNOWN), NEW_SHA);
         String first = sheet("2026-03-31", values("revenue", "1000"));
         String second = first.substring(HEADER.length() + 1).replace(ISIN, SECOND_ISIN).replace(SHA, NEW_SHA);
 
@@ -224,7 +230,7 @@ class StatementsTest {
 
     @Test
     void thePublicationDateOfTheDocumentServesWhenTheSheetHasNone() {
-        store.documents.set(0, new SourceDocument(DOCUMENT, COMPANY, LocalDate.of(2026, 5, 1)));
+        store.documents.set(0, new SourceDocument(DOCUMENT, COMPANY, LocalDate.of(2026, 5, 1), "x", DocumentKind.UNKNOWN));
 
         importing(sheet("2026-03-31", values("revenue", "1000")));
 
@@ -423,6 +429,35 @@ class StatementsTest {
 
     private List<Statement> annual(LocalDate asOf) {
         return statements.annual(COMPANY, com.financeengine.filings.api.Basis.CONSOLIDATED, asOf);
+    }
+
+    @Test
+    void aSheetThatDisagreesWithWhatTheChecksAcceptedIsHeld() {
+        UUID checked = UUID.randomUUID();
+        store.statements.add(new StatementRecord(checked, COMPANY, LocalDate.of(2026, 3, 31), 12,
+                com.financeengine.filings.api.Basis.CONSOLIDATED, 1, null, "INR", new BigDecimal("10000000"),
+                DOCUMENT, StatementOrigin.PDF, null, NOW, StatementStatus.HELD, List.of(), null,
+                List.of(new FigureRecord(com.financeengine.filings.api.Item.REVENUE, new BigDecimal("999"), 1,
+                        null, null))));
+        store.acceptByChecks(checked, "made up");
+
+        SheetImportReport report = importing(sheet("2026-03-31", values("revenue", "1000")));
+
+        assertThat(report.held()).isEqualTo(1);
+        assertThat(store.statements.getLast().holdReasons())
+                .containsExactly("differs from the statement the checks accepted");
+        assertThat(annual(TODAY)).extracting(Statement::revision).containsExactly(1);
+    }
+
+    @Test
+    void anImportHasTheHeldStatementsJudgedAgain() {
+        Acceptance acceptance = mock(Acceptance.class);
+        statements = new Statements(store, companiesOfTest, new Symbols(), new OneFile(), dataDir,
+                TransactionOperations.withoutTransaction(), acceptance, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        importing(sheet("2026-03-31", values("revenue", "1000")));
+
+        verify(acceptance).judge(COMPANY, ReportingKind.GENERAL);
     }
 
     private SheetImportReport importing(String sheet) {

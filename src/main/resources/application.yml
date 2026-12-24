@@ -85,6 +85,9 @@ finance:
     # Added to the scraper's name only if a site's terms ask for it.
     user-agent-contact: ""
     data-dir: data/filings
+    # A statement read from a PDF is accepted without the owner only by the reader version named
+    # here. Empty: nothing is. Set it only after seeing that version's measured results.
+    auto-accept-reader-version: ""
     # Filled in by the build.
     agent-version: "@project.version@"
   marketdata:

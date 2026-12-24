@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Company;
+import com.financeengine.filings.api.DocumentKind;
 import com.financeengine.filings.api.FigureRecord;
 import com.financeengine.filings.api.Industry;
 import com.financeengine.filings.api.ListingStatus;
 import com.financeengine.filings.api.StatementOrigin;
 import com.financeengine.filings.api.StatementRecord;
 import com.financeengine.filings.api.StatementStatus;
+import com.financeengine.filings.internal.acceptance.AutoAcceptance;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -49,9 +51,9 @@ class PdfStatementsTest {
                 return Optional.of(company);
             }
         };
-        store.addDocument(new SourceDocument(DOCUMENT, COMPANY, null), "a");
+        store.addDocument(new SourceDocument(DOCUMENT, COMPANY, null, "a", DocumentKind.ANNUAL_REPORT), "a");
         statements = new Statements(store, companies, null, null, Path.of("unused"),
-                TransactionOperations.withoutTransaction(),
+                TransactionOperations.withoutTransaction(), new AutoAcceptance(store, ""),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -123,13 +125,13 @@ class PdfStatementsTest {
 
     private static PdfReading.Figure figure(Item item, String value, String previous) {
         return new PdfReading.Figure(item, new BigDecimal(value),
-                previous == null ? null : new BigDecimal(previous), 4);
+                previous == null ? null : new BigDecimal(previous), 4, true, false);
     }
 
     private PdfReading reading(String version, List<String> reasons, PdfReading.Figure... figures) {
         UUID read = UUID.randomUUID();
         store.readerVersions.put(read, version);
         return new PdfReading(read, DOCUMENT, END, Basis.STANDALONE, version, CRORE,
-                List.of(figures), reasons);
+                List.of(figures), reasons, true, List.of());
     }
 }

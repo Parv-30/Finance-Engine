@@ -87,6 +87,14 @@ class StatementReaderTest {
     }
 
     @Test
+    void aSectionSumOneUnitOutIsAllowedButWitnessesNothing() {
+        Reading reading = read(pages(balanceSheetWith("Inventories", "201.00", "180.00"),
+                profitAndLoss()));
+
+        assertThat(reading.summed()).doesNotContain(CASH);
+    }
+
+    @Test
     void allowsRoundingOfTwoUnitsInASectionSum() {
         Reading reading = read(pages(balanceSheetWith("Inventories", "202.00", "180.00"), profitAndLoss()));
 
@@ -570,7 +578,7 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("2-[0-9a-f]{12}");
+                .matches("3-[0-9a-f]{12}");
     }
 
     @Test

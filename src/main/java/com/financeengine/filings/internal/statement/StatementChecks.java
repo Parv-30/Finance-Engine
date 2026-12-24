@@ -15,9 +15,12 @@ import static com.financeengine.filings.internal.statement.Item.TOTAL_LIABILITIE
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** The checks on a statement. Any hold keeps it from being accepted without the owner. */
 public final class StatementChecks {
@@ -42,6 +45,50 @@ public final class StatementChecks {
         checkSums(kind, current.values(), holds);
         previous.ifPresent(before -> checkScale(current, before, holds));
         return holds;
+    }
+
+    /**
+     * The items inside a statement sum that holds to half of the last printed place of its total, and
+     * would not without them. Rounding that the checks allow is not enough to witness a figure.
+     */
+    public static Set<Item> witnessed(ReportingKind kind, Map<Item, BigDecimal> values) {
+        Set<Item> witnessed = EnumSet.noneOf(Item.class);
+        if (known(values, TOTAL_ASSETS, EQUITY, TOTAL_LIABILITIES)) {
+            List<Item> terms = new ArrayList<>(List.of(EQUITY, TOTAL_LIABILITIES));
+            // As in the check: a bank may have its minority interest inside the liabilities.
+            boolean inside = kind == ReportingKind.BANK
+                    && agree(values.get(TOTAL_ASSETS), values.get(EQUITY).add(values.get(TOTAL_LIABILITIES)));
+            if (!inside) {
+                terms.add(MINORITY_INTEREST);
+            }
+            witness(values, TOTAL_ASSETS, terms, List.of(), witnessed);
+        }
+        if (known(values, REVENUE, OTHER_INCOME, TOTAL_EXPENSES, PROFIT_BEFORE_TAX)) {
+            witness(values, PROFIT_BEFORE_TAX, List.of(REVENUE, OTHER_INCOME, EXCEPTIONAL_ITEMS),
+                    List.of(TOTAL_EXPENSES), witnessed);
+        }
+        if (known(values, PROFIT_BEFORE_TAX, TAX, PROFIT_AFTER_TAX)) {
+            witness(values, PROFIT_AFTER_TAX, List.of(PROFIT_BEFORE_TAX, OTHER_AFTER_TAX), List.of(TAX),
+                    witnessed);
+        }
+        return witnessed;
+    }
+
+    private static void witness(Map<Item, BigDecimal> values, Item total, List<Item> added, List<Item> taken,
+            Set<Item> witnessed) {
+        Map<Item, BigDecimal> parts = new EnumMap<>(Item.class);
+        parts.put(total, values.get(total));
+        added.forEach(item -> parts.put(item, orZero(values, item).negate()));
+        taken.forEach(item -> parts.put(item, orZero(values, item)));
+        BigDecimal left = parts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal half = values.get(total).ulp().divide(BigDecimal.valueOf(2));
+        if (left.abs().compareTo(half) <= 0) {
+            parts.forEach((item, part) -> {
+                if (values.containsKey(item) && left.subtract(part).abs().compareTo(half) > 0) {
+                    witnessed.add(item);
+                }
+            });
+        }
     }
 
     private static void checkSums(ReportingKind kind, Map<Item, BigDecimal> values, List<Hold> holds) {

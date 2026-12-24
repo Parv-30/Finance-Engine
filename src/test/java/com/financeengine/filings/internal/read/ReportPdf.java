@@ -1,7 +1,11 @@
 package com.financeengine.filings.internal.read;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -25,9 +29,29 @@ final class ReportPdf {
         save(file, false);
     }
 
+    /** How a file is printed: the figures in crore or lakh, where the columns are, any stamp. */
+    private record Print(int scale, String unit, float current, float previous, float shift, String stamp) {
+
+        static final Print REPORT = new Print(1, "crore", 440, 540, 0, null);
+    }
+
+    /** The same report re-saved with a stamp and everything moved a little. */
+    static void saveStampedCopy(Path file) throws IOException {
+        save(file, false, new Print(1, "crore", 440, 540, 7, "Certified true copy"));
+    }
+
+    /** A filing of the same year, printed for itself: in lakhs and other columns. */
+    static void saveResultsInLakhs(Path file) throws IOException {
+        save(file, false, new Print(100, "lakhs", 400, 500, 0, null));
+    }
+
     static void save(Path file, boolean encrypted) throws IOException {
+        save(file, encrypted, Print.REPORT);
+    }
+
+    private static void save(Path file, boolean encrypted, Print print) throws IOException {
         try (PDDocument document = new PDDocument()) {
-            page(document, "Standalone Balance Sheet as at 31 March 2025", new String[][] {
+            page(document, print, "Standalone Balance Sheet as at 31 March 2025", new String[][] {
                 {"ASSETS"},
                 {"Non-current assets"},
                 {"Property, plant and equipment", "500.00", "450.00"},
@@ -54,7 +78,7 @@ final class ReportPdf {
                 {"Total current liabilities", "250.00", "210.00"},
                 {"Total liabilities", "400.00", "350.00"},
                 {"Total equity and liabilities", "900.00", "800.00"}});
-            page(document, "Standalone Statement of Profit and Loss for the year ended 31 March 2025",
+            page(document, print, "Standalone Statement of Profit and Loss for the year ended 31 March 2025",
                     new String[][] {
                         {"Revenue from operations", "1,000.00", "900.00"},
                         {"Other income", "50.00", "40.00"},
@@ -75,28 +99,45 @@ final class ReportPdf {
         }
     }
 
-    private static void page(PDDocument document, String title, String[][] rows) throws IOException {
+    private static void page(PDDocument document, Print print, String title, String[][] rows) throws IOException {
         PDPage page = new PDPage(PDRectangle.A4);
         document.addPage(page);
         PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         try (PDPageContentStream content = new PDPageContentStream(document, page)) {
-            draw(content, font, 50, 46, COMPANY);
-            draw(content, font, 50, 60, title);
-            draw(content, font, 50, 74, "(Rs. in crore)");
-            row(content, font, 92, new String[] {"Particulars", "31 March 2025", "31 March 2024"});
+            draw(content, font, 50 + print.shift(), 46, COMPANY);
+            draw(content, font, 50 + print.shift(), 60, title);
+            draw(content, font, 50 + print.shift(), 74, "(Rs. in " + print.unit() + ")");
+            row(content, font, print, 92, new String[] {"Particulars", "31 March 2025", "31 March 2024"});
             for (int i = 0; i < rows.length; i++) {
-                row(content, font, 110 + i * 16, rows[i]);
+                String[] cells = rows[i].clone();
+                for (int column = 1; column < cells.length; column++) {
+                    cells[column] = scaled(cells[column], print.scale());
+                }
+                row(content, font, print, 110 + i * 16, cells);
+            }
+            if (print.stamp() != null) {
+                draw(content, font, 200, 800, print.stamp());
             }
         }
     }
 
-    private static void row(PDPageContentStream content, PDFont font, float top, String[] cells)
+    private static void row(PDPageContentStream content, PDFont font, Print print, float top, String[] cells)
             throws IOException {
-        draw(content, font, 50, top, cells[0]);
+        draw(content, font, 50 + print.shift(), top, cells[0]);
         if (cells.length > 1) {
-            draw(content, font, 440 - font.getStringWidth(cells[1]) / 1000 * SIZE, top, cells[1]);
-            draw(content, font, 540 - font.getStringWidth(cells[2]) / 1000 * SIZE, top, cells[2]);
+            ending(content, font, print.current() + print.shift(), top, cells[1]);
+            ending(content, font, print.previous() + print.shift(), top, cells[2]);
         }
+    }
+
+    private static void ending(PDPageContentStream content, PDFont font, float right, float top, String text)
+            throws IOException {
+        draw(content, font, right - font.getStringWidth(text) / 1000 * SIZE, top, text);
+    }
+
+    private static String scaled(String amount, int scale) {
+        BigDecimal value = new BigDecimal(amount.replace(",", "")).multiply(BigDecimal.valueOf(scale));
+        return new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
     }
 
     private static void draw(PDPageContentStream content, PDFont font, float x, float top, String text)
