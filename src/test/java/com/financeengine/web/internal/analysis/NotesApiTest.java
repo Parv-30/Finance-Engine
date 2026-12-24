@@ -38,7 +38,7 @@ class NotesApiTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("{\"documentId\":\""
                 + StandInReportNotes.DOCUMENT + "\",\"pages\":[3,4],"
-                + "\"text\":\"=== page 3 ===\\nA made-up risk.\\n\"," + HASH
+                + "\"instructions\":\"Quote the risks.\",\"text\":\"=== page 3 ===\\nA made-up risk.\\n\"," + HASH
                 + ",\"siteVerdict\":\"UNCLEAR\",\"termsNote\":\"Made-up terms.\"}");
         assertThat(notes.received).containsExactly(StandInReportNotes.DOCUMENT, List.of(3, 4));
     }

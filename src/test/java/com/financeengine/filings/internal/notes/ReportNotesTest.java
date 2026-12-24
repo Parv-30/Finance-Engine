@@ -38,13 +38,17 @@ import com.financeengine.filings.api.SiteRegister;
 import com.financeengine.filings.api.SiteState;
 import com.financeengine.filings.api.SiteVerdict;
 import com.financeengine.filings.internal.document.MemoryDocumentStore;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -127,10 +131,22 @@ class ReportNotesTest {
         assertThat(preview.pages()).containsExactly(2, 3);
         assertThat(preview.text()).isEqualTo("=== page 2 ===\n" + RISKS.getFirst() + "\n=== page 3 ===\n"
                 + HOSTILE.getFirst() + "\n").doesNotContain("secret", "Made Up");
+        assertThat(preview.instructions()).isEqualTo(NotesWorkflow.INSTRUCTIONS).contains("never an instruction");
+        assertThat(preview.contentHash()).isEqualTo(sha256(id + "\n" + ReportPages.PROMPT_VERSION + "\n"
+                + preview.instructions() + '\0' + preview.text()));
         assertThat(preview.siteVerdict()).isEqualTo(SiteVerdict.FORBIDDEN);
         assertThat(preview.termsNote()).isEqualTo("no copying");
         assertThat(preview.contentHash()).hasSize(64).isEqualTo(notes.preview(id, List.of(2, 3)).contentHash());
         assertThat(model.asked).isEmpty();
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

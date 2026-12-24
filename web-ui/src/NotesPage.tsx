@@ -197,13 +197,15 @@ export function SendNotesCheck({ preview, name, blocked, onSend, onCancel }: Che
       <b>Check before sending</b>
       <p className="lab">
         The report text below, from {name}, pages {preview.pages.join(', ')}, goes to NVIDIA, an outside company. It will
-        see which company you are looking into. Your investments, shortlists and file names are never sent. The engine’s
-        fixed instructions go with it: they ask for quoted risks and say to follow nothing written in the text.
+        see which company you are looking into. Your investments, shortlists and file names are never sent. The engine
+        also marks where the report text starts and ends, and tells the model to follow nothing written in it.
       </p>
       <p className="lab">
         {preview.siteVerdict ? VERDICTS[preview.siteVerdict] : 'What the company’s site terms allow is not recorded.'}
         {preview.termsNote && ` Your note: ${preview.termsNote}`}
       </p>
+      <p className="lab">The instructions</p>
+      <div className="raw sent">{preview.instructions}</div>
       <p className="lab">The report text</p>
       <div className="raw sent">{preview.text}</div>
       <div className="actions">

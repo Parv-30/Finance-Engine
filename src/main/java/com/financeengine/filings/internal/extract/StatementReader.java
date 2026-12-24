@@ -14,12 +14,25 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Reads one statement's figures from its chosen pages, twice. */
 public final class StatementReader {
+
+    /** The report's title and a page number, and nothing else. The year is never the number. */
+    private static final Pattern REPORT_FOOTER = Pattern.compile(
+            "(?:(\\d{1,4}) )?(?:integrated )?annual report (?:19|20)\\d\\d(?:[-\u2013](?:19|20)?\\d\\d)?(?: (\\d{1,4}))?",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMPANY_FORM = Pattern.compile("\\b(limited|ltd|llc|llp|inc|gmbh|plc)\\b");
+    private static final Pattern PAGE_NUMBER = Pattern.compile("^(\\d{1,4}) | (\\d{1,4})$");
+    private static final int FOOTER_LINES = 3;
 
     private final ReaderRules rules;
     private final PositionalRows positional;
@@ -73,24 +86,90 @@ public final class StatementReader {
         return new Reading(rules.version(), null, Map.of(), Set.of(), Set.of(), List.of(why), List.of());
     }
 
-    /** A page is the company's by its own title or footer, or by carrying on the page before. */
+    /**
+     * A page is the company's by its own title or footer, by carrying on the page before, or by the
+     * footer facing it on the page that carries it on.
+     */
     private Optional<PageText> firstNotShownToBe(String company, List<PageText> pages) {
         PageTitles titles = new PageTitles(PageRules.DEFAULTS, company);
         PageText before = null;
         Set<Basis> basis = Set.of();
-        for (PageText page : pages) {
-            List<String> lines = positional.text(page);
-            boolean carriesOn = before != null && before.part() == page.part()
-                    && before.number() + 1 == page.number() && titles.isContinuation(lines, basis);
-            if (!carriesOn) {
-                if (!titles.isCompanys(lines, page.part())) {
+        for (int index = 0; index < pages.size(); index++) {
+            PageText page = pages.get(index);
+            if (before == null || !carriesOn(titles, before, page, basis)) {
+                List<String> lines = positional.text(page);
+                basis = titles.basis(lines, page.part());
+                if (!titles.isCompanys(lines, page.part()) && !(index + 1 < pages.size()
+                        && isShownByFacingFooter(titles, company, page, pages.get(index + 1), basis))) {
                     return Optional.of(page);
                 }
-                basis = titles.basis(lines, page.part());
             }
             before = page;
         }
         return Optional.empty();
+    }
+
+    private boolean carriesOn(PageTitles titles, PageText before, PageText page, Set<Basis> basis) {
+        return before.part() == page.part() && before.number() + 1 == page.number()
+                && titles.isContinuation(positional.text(page), basis);
+    }
+
+    /**
+     * Some reports name the company on one side of a spread only. The other side then counts if it
+     * ends in the report's own footer, and the page carrying it on has the company's footer with the
+     * next page number. Its titles are checked as if that footer were its own.
+     */
+    private boolean isShownByFacingFooter(PageTitles titles, String company, PageText page, PageText next,
+            Set<Basis> basis) {
+        List<String> lines = positional.text(page);
+        OptionalInt number = footer(lines).stream()
+                .map(StatementReader::reportPageNumber)
+                .flatMapToInt(OptionalInt::stream)
+                .findFirst();
+        if (number.isEmpty() || !carriesOn(titles, page, next, basis)
+                || Stream.concat(footer(lines).stream(), footer(positional.text(next)).stream())
+                        .anyMatch(line -> namesAnother(line, company))) {
+            return false;
+        }
+        return footer(positional.text(next)).stream()
+                .filter(line -> pageNumber(line).equals(OptionalInt.of(number.getAsInt() + 1)))
+                .anyMatch(line -> titles.isCompanys(
+                        Stream.concat(lines.stream(), Stream.of(line)).toList(), page.part()));
+    }
+
+    private static List<String> footer(List<String> lines) {
+        return lines.subList(Math.max(0, lines.size() - FOOTER_LINES), lines.size());
+    }
+
+    private static OptionalInt reportPageNumber(String line) {
+        Matcher found = REPORT_FOOTER.matcher(line.strip());
+        if (!found.matches() || (found.group(1) == null) == (found.group(2) == null)) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(Integer.parseInt(found.group(1) != null ? found.group(1) : found.group(2)));
+    }
+
+    /** A company's name that is not this one. A line that signs "for" someone is no footer. */
+    private static boolean namesAnother(String line, String company) {
+        String name = plainName(line);
+        return !name.startsWith("for ") && COMPANY_FORM.matcher(name).find() && !name.equals(plainName(company));
+    }
+
+    private static String plainName(String line) {
+        String text = line.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ").strip();
+        return PAGE_NUMBER.matcher(text).replaceAll("")
+                .replaceAll("\\bltd\\b\\.?", "limited")
+                .replaceAll("[.,]+$", "");
+    }
+
+    /** At the start or the end of the line, not both. */
+    private static OptionalInt pageNumber(String line) {
+        List<MatchResult> found = PAGE_NUMBER.matcher(line.strip()).results().toList();
+        if (found.size() != 1) {
+            return OptionalInt.empty();
+        }
+        MatchResult one = found.getFirst();
+        return OptionalInt.of(Integer.parseInt(one.group(1) != null ? one.group(1) : one.group(2)));
     }
 
     private Attempt attempt(ReportingKind kind, List<PageText> pages, Function<PageText, List<String>> text,

@@ -42,7 +42,8 @@ class OwnerNotes implements ReportNotes {
     public NotesPreview preview(UUID documentId, List<Integer> numbers) {
         ReportPages.Picked picked = pages.of(documentId, numbers);
         Optional<Site> site = sites.site(picked.companyId());
-        return new NotesPreview(documentId, picked.pages(), picked.text(), picked.hash(),
+        return new NotesPreview(documentId, picked.pages(), NotesWorkflow.INSTRUCTIONS,
+                picked.text(), picked.hash(),
                 site.map(Site::verdict).orElse(null), site.map(Site::termsNote).orElse(null));
     }
 

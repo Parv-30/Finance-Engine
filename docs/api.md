@@ -761,9 +761,9 @@ and `summary` are written by AI: show them as plain text, labelled as such.
 `GET /api/v1/analysis/state` says whether the model can be asked.
 
 `GET /api/v1/documents/{id}/notes/preview?pages=3,4` returns `documentId`, `pages`,
-`text` (the report text that would be sent), `contentHash`, `siteVerdict` and
-`termsNote` (both may be null; neither blocks). Nothing is sent. The engine sends its
-fixed instructions with the text; the preview does not return them. At most 20 pages.
+`instructions` (the fixed ones sent with the text), `text` (the report text that would
+be sent), `contentHash` (covers both), `siteVerdict` and `termsNote` (both may be null;
+neither blocks). Nothing is sent. At most 20 pages.
 
 `POST /api/v1/documents/{id}/notes` with `{"pages": [3, 4], "contentHash": "..."}` from
 the preview, and no other field, answers 202 with `{"runId"}`; follow it with

@@ -626,7 +626,7 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("4-[0-9a-f]{12}");
+                .matches("5-[0-9a-f]{12}");
     }
 
     @Test
@@ -744,6 +744,123 @@ class StatementReaderTest {
         assertValue(reading, PROFIT_BEFORE_TAX, "250", "210");
         assertNothingRead(read(List.of(first.page(5, PROFIT_AND_LOSS), second.page(9, PROFIT_AND_LOSS))),
                 Problem.Kind.ENTITY);
+    }
+
+    private static final String REPORT_FOOTER = "Integrated Annual Report 2024-25 113";
+    private static final String COMPANY_FOOTER = "114 " + MadePages.COMPANY;
+
+    @Test
+    void takesTheCompanyFromTheFacingFooterOfTheStatementsNextPage() {
+        for (List<String> footers : List.of(List.of(REPORT_FOOTER, COMPANY_FOOTER),
+                List.of("113 Annual Report 2024-25", MadePages.COMPANY + " 114"))) {
+            Reading reading = read(spread(footers.get(0), carriedOn(footers.get(1))));
+
+            assertValue(reading, REVENUE, "1000", "900");
+            assertValue(reading, PROFIT_BEFORE_TAX, "250", "210");
+        }
+    }
+
+    @Test
+    void takesNoFacingFooterUnlessThePageEndsInTheReportsOwn() {
+        for (String footer : List.of("(₹ in crore)", "113", "Annual Report 2024-25",
+                "113 Acme Retail Limited", "Acme Retail Annual Report 2024-25 113")) {
+            assertNothingRead(read(spread(footer, carriedOn(COMPANY_FOOTER))), Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void takesNoFacingFooterThatIsNotTheCompanysNextPage() {
+        for (String footer : List.of("112 " + MadePages.COMPANY, "116 " + MadePages.COMPANY,
+                MadePages.COMPANY, "114 Acme Retail Limited", "Integrated Annual Report 2024-25 114")) {
+            assertNothingRead(read(spread(REPORT_FOOTER, carriedOn(footer))), Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void takesNoFacingFooterWithAnotherCompanysNameBesideIt() {
+        for (String other : List.of("Acme Retail Limited", "113 Acme Retail Ltd.", "Acme Retail LLC",
+                "Acme Retail Private Limited (formerly " + MadePages.COMPANY + ")")) {
+            MadePages first = firstSide(other).text(REPORT_FOOTER);
+            MadePages second = carriedOn(other).text(COMPANY_FOOTER);
+
+            assertNothingRead(read(List.of(first.page(5, PROFIT_AND_LOSS),
+                    carriedOn(COMPANY_FOOTER).page(6, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+            assertNothingRead(read(spread(REPORT_FOOTER, second)), Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void anAuditorsOrTheCompanysOwnSignatureBesideTheFooterIsNoOtherCompany() {
+        MadePages first = firstSide("For Made Up Auditors LLP").text(MadePages.COMPANY).text(REPORT_FOOTER);
+
+        Reading reading = read(List.of(first.page(5, PROFIT_AND_LOSS),
+                carriedOn(COMPANY_FOOTER).page(6, PROFIT_AND_LOSS)));
+
+        assertValue(reading, REVENUE, "1000", "900");
+    }
+
+    @Test
+    void takesNoYearForAPageNumber() {
+        for (String footer : List.of("Annual Report 2024", "Integrated Annual Report 2024")) {
+            assertNothingRead(read(spread(footer, carriedOn("2025 " + MadePages.COMPANY))),
+                    Problem.Kind.ENTITY);
+        }
+    }
+
+    @Test
+    void takesNoFooterFromAPageThatDoesNotCarryTheStatementOn() {
+        MadePages titled = MadePages.profitAndLossHeading()
+                .row("Profit before tax", "250.00", "210.00")
+                .row("Current tax", "60.00", "50.00")
+                .text(COMPANY_FOOTER);
+        PageText first = firstSide(REPORT_FOOTER).page(5, PROFIT_AND_LOSS);
+
+        assertNothingRead(read(List.of(first, titled.page(6, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+        assertNothingRead(read(List.of(first, carriedOn(COMPANY_FOOTER).page(7, PROFIT_AND_LOSS))),
+                Problem.Kind.ENTITY);
+        assertNothingRead(read(List.of(first, carriedOn(COMPANY_FOOTER).page(6, BALANCE_SHEET))),
+                Problem.Kind.ENTITY);
+    }
+
+    @Test
+    void takesNoFacingFooterForASubsidiarysPage() {
+        MadePages subsidiary = MadePages.untitled()
+                .text("Consolidated Financial Statements")
+                .text("Acme Retail Limited")
+                .text("Consolidated Statement of Profit and Loss")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "1,000.00", "900.00")
+                .row("Other income", "50.00", "40.00")
+                .text(REPORT_FOOTER);
+
+        assertNothingRead(read(List.of(subsidiary.page(5, PROFIT_AND_LOSS),
+                carriedOn(COMPANY_FOOTER).page(6, PROFIT_AND_LOSS))), Problem.Kind.ENTITY);
+    }
+
+    private static MadePages firstSide(String footer) {
+        return MadePages.untitled()
+                .text("Consolidated Financial Statements")
+                .text("Consolidated Statement of Profit and Loss")
+                .text("For the year ended 31st March, 2025")
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Revenue from operations", "1,000.00", "900.00")
+                .row("Other income", "50.00", "40.00")
+                .text(footer);
+    }
+
+    private static MadePages carriedOn(String footer) {
+        return MadePages.untitled()
+                .text("(₹ in crore)")
+                .header("Particulars", "31 March 2025", "31 March 2024")
+                .row("Profit before tax", "250.00", "210.00")
+                .row("Current tax", "60.00", "50.00")
+                .text(footer);
+    }
+
+    private static List<PageText> spread(String firstFooter, MadePages second) {
+        return List.of(firstSide(firstFooter).page(5, PROFIT_AND_LOSS), second.page(6, PROFIT_AND_LOSS));
     }
 
     @Test

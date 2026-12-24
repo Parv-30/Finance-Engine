@@ -1,7 +1,7 @@
 # Labels are compared after lower-casing and after removing numbering, note marks and the
 # bracketed remarks listed under "remark". Nothing else is matched.
 # Raise "version" when the reader's code changes; changes to this file are noticed by themselves.
-version;4
+version;5
 
 unit;crore;10000000
 unit;crores;10000000

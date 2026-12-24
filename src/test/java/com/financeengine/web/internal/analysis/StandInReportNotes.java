@@ -24,7 +24,7 @@ class StandInReportNotes implements ReportNotes {
     @Override
     public NotesPreview preview(UUID documentId, List<Integer> pages) {
         take(documentId, pages);
-        return new NotesPreview(documentId, pages, "=== page 3 ===\nA made-up risk.\n", HASH,
+        return new NotesPreview(documentId, pages, "Quote the risks.", "=== page 3 ===\nA made-up risk.\n", HASH,
                 SiteVerdict.UNCLEAR, "Made-up terms.");
     }
 

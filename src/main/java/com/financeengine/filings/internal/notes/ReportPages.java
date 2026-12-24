@@ -72,7 +72,8 @@ class ReportPages {
                 text.append("=== page ").append(page).append(" ===\n").append(content).append('\n'));
         require(text.length() <= MOST_CHARACTERS, "The text is too long to send: pick fewer pages");
         return new Picked(company.id(), byPage, text.toString(),
-                hash(documentId + "\n" + PROMPT_VERSION + "\n" + text));
+                // the character zero is in neither, so no text can move from one to the other
+                hash(documentId + "\n" + PROMPT_VERSION + "\n" + NotesWorkflow.INSTRUCTIONS + '\0' + text));
     }
 
     private Map<Integer, String> read(UUID documentId, List<Integer> numbers, Company company) {

@@ -414,6 +414,7 @@ export interface Explanation {
 export interface NotesPreview {
   documentId: string;
   pages: number[];
+  instructions: string;
   text: string;
   contentHash: string;
   siteVerdict: SiteVerdict | null;

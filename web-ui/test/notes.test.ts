@@ -28,6 +28,7 @@ const report = { id: 'd1', originalName: 'annual.pdf', kind: 'ANNUAL_REPORT', st
 const preview = {
   documentId: 'd1',
   pages: [3, 4],
+  instructions: 'Quote at least <five> words.',
   text: '=== page 3 ===\nDebt <b>may</b> rise.\n',
   contentHash: 'h',
   siteVerdict: 'FORBIDDEN',
@@ -57,7 +58,7 @@ test('pages are picked as numbers and ranges, at most twenty', () => {
 test('all the report text that would be sent is shown before the owner confirms, as plain text', () => {
   const page = html(pages.SendNotesCheck, { preview, name: 'annual.pdf', blocked: false, onSend: () => undefined, onCancel: () => undefined });
 
-  for (const words of ['Check before sending', 'NVIDIA', 'annual.pdf', 'pages 3, 4', '=== page 3 ===\nDebt &lt;b&gt;may&lt;/b&gt; rise.', 'forbid', 'No copying.', 'instructions', 'Send this text', 'Cancel']) {
+  for (const words of ['Check before sending', 'NVIDIA', 'annual.pdf', 'pages 3, 4', '=== page 3 ===\nDebt &lt;b&gt;may&lt;/b&gt; rise.', 'forbid', 'No copying.', 'The instructions', 'Quote at least &lt;five&gt; words.', 'The report text', 'Send this text', 'Cancel']) {
     assert.ok(page.includes(words), words);
   }
 });
