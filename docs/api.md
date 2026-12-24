@@ -64,6 +64,10 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/companies/{id}/statements` | A company's stored statements |
 | `GET /api/v1/statements/held` | Statements held for review |
 | `POST /api/v1/statements/{id}/accept`, `.../reject` | Decide a held statement |
+| `POST /api/v1/documents/{id}/reads` | Read a statement from a stored PDF |
+| `GET /api/v1/filings/reads`, `.../reads/{id}` | PDF reads and their lines |
+| `GET /api/v1/filings/reads/{id}/sheet` | A reading as a sheet |
+| `GET /api/v1/documents/{id}/pages/{n}/image` | Picture of a PDF page |
 | `GET /api/v1/companies/{id}/score` | Score of a company |
 | `GET`, `POST /api/v1/research/rule-sets` | List and save screening rules |
 | `POST /api/v1/research/screen` | Screen companies |
@@ -549,7 +553,8 @@ kind on the same date gets 409. `POST /api/v1/actions/{id}/cancel` cancels one.
 
 Bodies are strict: an unknown field or a wrong JSON type gets 400. `limit` is 1 to
 500, default 50. Errors are 400 for an invalid value, 404 for an unknown company,
-document or statement, and 409 where the current state does not allow the request.
+document, statement, read or page, and 409 where the current state does not allow the
+request.
 
 ### Sites
 
@@ -616,12 +621,60 @@ statements with `id`, `companyId`, `periodEnd`, `months`, `basis`, `revision`,
 `audited`, `currency`, `unitScale`, `documentId`, `origin` (`SHEET`, `XBRL` or
 `PDF`), `publishedOn`, `recordedAt`, `status` (`ACCEPTED`, `HELD` or `REJECTED`),
 `holdReasons`, `decisionNote` and `figures` (`item`, `value`, `page`, `tag`,
-`context`). `page` comes from a sheet or a PDF reading; `tag` and `context` come
-from XBRL. `PDF` statements belong to the report reader, which is in progress: no
-request starts a PDF read yet.
+`context`), `acceptedBy` and `evidence`. `page` comes from a sheet or a PDF reading;
+`tag` and `context` come from XBRL. `acceptedBy` is `OWNER`, `CHECKS` (accepted
+automatically) or null (accepted on import, or never accepted); it stays after a
+later rejection. `evidence` lists what the checks accepted it on, else it is empty.
 
 `POST /api/v1/statements/{id}/accept` needs `{"note": "..."}`; `reject` may have one.
-Both answer with the statement, and only a held one can be decided (409).
+Both answer with the statement. Only a held one can be accepted, and only a held one
+or one accepted by checks rejected (409).
+
+### PDF reads
+
+A read is done by the application's own code, without any AI. What it makes is held
+for review unless automatic acceptance is switched on
+(`finance.filings.auto-accept-reader-version`, empty by default).
+
+`POST /api/v1/documents/{id}/reads` answers 202 with `{"readId", "runId"}`:
+
+```json
+{"periodEnd": "2025-03-31", "basis": "CONSOLIDATED",
+ "pages": {"balanceSheet": [41], "profitAndLoss": [42, 43]}}
+```
+
+`periodEnd` must have passed. `pages` may be left out or null to have them found by
+their headings; either list may be left out, but not both, and each has at most 10
+pages, numbered from 1 to 1000. It gets 409 if the document is not a stored PDF or
+another read is unfinished.
+
+`GET /api/v1/filings/reads` returns the newest first, with `id`, `documentId`,
+`periodEnd`, `basis`, `pages` (null until found), `status`, `problems`,
+`readerVersion`, `runId`, `createdAt` and `statementId`. `status` is `QUEUED` or
+`READ` (unfinished), `HELD` (made a statement, whose own `status` says whether it was
+accepted), `COMPARED` (only compared with an accepted XBRL or sheet statement),
+`UNCHANGED` (its statement was stored already), `NOTHING` (no figure read) or
+`FAILED`.
+
+`GET /api/v1/filings/reads/{id}` returns `read` (as above), `lines` (printed lines a
+label matched) and `unmatched` (lines with figures that none matched). Each line has
+`item`, `section` (`BALANCE_SHEET` or `PROFIT_AND_LOSS`), `page`, `text`,
+`currentToken`, `previousToken`, `value`, `unitScale` and `problem`; `item`, `value`,
+`unitScale` and `problem` are null on an unmatched line. Decimals are strings.
+
+`GET .../sheet` downloads the reading as a CSV attachment in the sheet format above,
+with `audited` `unknown` and `published_on` empty. An item with a problem or hold
+reason of its own (such as readings that differ, or a previous year column that
+differs from the accepted figures) is left out, to be typed from the page. To use it,
+correct it, put it in `data/filings/inbox/` and call the sheet import. It gets 409
+unless the read's `status` is `HELD`; if the owner has rejected a statement of that
+year and basis; if any problem or hold reason is not about
+single figures (a failed second reading or sum, earnings per share far from profit, a
+jump in scale, a statement page not found); or if there is no figure to give.
+
+`GET /api/v1/documents/{id}/pages/{n}/image` returns page `n` (from 1) of a stored
+PDF as `image/png`. It gets 404 for a page the file does not have and 409 if the
+document is not a stored PDF or the file is refused (for example, encrypted).
 
 ## Scores and shortlists
 

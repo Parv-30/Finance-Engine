@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.financeengine.engine.api.EngineRuns;
 import com.financeengine.engine.api.RunStatus;
+import com.financeengine.engine.api.WorkflowLauncher;
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.Basis;
 import com.financeengine.filings.api.CompanyAdmin;
 import com.financeengine.filings.api.CompanyDraft;
@@ -77,6 +79,9 @@ class ReadPdfIT {
     private EngineRuns runs;
 
     @Autowired
+    private WorkflowLauncher launcher;
+
+    @Autowired
     private JdbcClient jdbc;
 
     private UUID company;
@@ -133,6 +138,7 @@ class ReadPdfIT {
 
         review.accept(statement, "as printed");
 
+        assertThat(review.statements(company, 10).getFirst().acceptedBy()).isEqualTo(AcceptedBy.OWNER);
         assertThat(jdbc.sql("select accepted_by from filings.statement where id = ?").param(statement)
                 .query(String.class).single()).isEqualTo("OWNER");
         assertThatThrownBy(() -> jdbc.sql("update filings.statement set read_id = null").update())
@@ -190,14 +196,43 @@ class ReadPdfIT {
         assertThat(reads.reads(10)).isEmpty();
     }
 
+    @Test
+    void theSheetOfAReadingImportsAsItIs() throws Exception {
+        UUID read = finished(reads.start(document, END, Basis.STANDALONE, null)).read().id();
+        Files.createDirectories(data.resolve("inbox"));
+        Path sheet = data.resolve("inbox").resolve("reading.csv");
+        Files.writeString(sheet, reads.sheet(read));
+
+        try {
+            assertThat(review.importSheets().rejected()).isEmpty();
+        } finally {
+            Files.delete(sheet);
+        }
+
+        assertThat(review.statements(company, 10))
+                .extracting(StatementRecord::origin)
+                .containsExactlyInAnyOrder(StatementOrigin.PDF, StatementOrigin.SHEET);
+    }
+
+    @Test
+    void aRunThatNamesNoReadSucceedsAndChangesNothing() throws InterruptedException {
+        awaitSuccess(launcher.start("filings.read-pdf", "manual:" + UUID.randomUUID(), "{}"));
+
+        assertThat(reads.reads(10)).isEmpty();
+    }
+
     private ReadDetail finished(ReadStarted started) throws InterruptedException {
+        awaitSuccess(started.runId());
+        return reads.read(started.readId());
+    }
+
+    private void awaitSuccess(UUID runId) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-        while (runs.run(started.runId()).orElseThrow().run().status() == RunStatus.RUNNING) {
+        while (runs.run(runId).orElseThrow().run().status() == RunStatus.RUNNING) {
             assertThat(System.nanoTime()).as("the run did not end").isLessThan(deadline);
             Thread.sleep(50);
         }
-        assertThat(runs.run(started.runId()).orElseThrow().run().status()).isEqualTo(RunStatus.SUCCEEDED);
-        return reads.read(started.readId());
+        assertThat(runs.run(runId).orElseThrow().run().status()).isEqualTo(RunStatus.SUCCEEDED);
     }
 
     private UUID stored(Path file) throws IOException {

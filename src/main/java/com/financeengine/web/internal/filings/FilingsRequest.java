@@ -1,7 +1,9 @@
 package com.financeengine.web.internal.filings;
 
+import com.financeengine.filings.api.Basis;
 import com.financeengine.filings.api.DocumentKind;
 import com.financeengine.filings.api.DocumentUpdate;
+import com.financeengine.filings.api.ReadPages;
 import com.financeengine.filings.api.SiteDraft;
 import com.financeengine.filings.api.SiteVerdict;
 import java.time.DateTimeException;
@@ -14,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The body of a site, document or decision request, read as a map so that a misspelt field or a value of
+ * The body of a site, document, read or decision request, read as a map so that a misspelt field or a value of
  * the wrong type is refused, not dropped or converted. No refusal repeats what was sent. Whether the
  * values are acceptable is for filings to say.
  */
@@ -54,6 +56,17 @@ final class FilingsRequest {
                 update.text("url"));
     }
 
+    record Read(LocalDate periodEnd, Basis basis, ReadPages pages) {
+    }
+
+    static Read read(Map<String, Object> body) {
+        var read = new FilingsRequest(body, "periodEnd", "basis", "pages");
+        return new Read(
+                read.required("periodEnd", read.date("periodEnd")),
+                read.required("basis", read.choice("basis", Basis.class)),
+                read.pages("pages"));
+    }
+
     static String requiredNote(Map<String, Object> body) {
         var decision = new FilingsRequest(body, "note");
         return decision.required("note", decision.text("note"));
@@ -62,6 +75,30 @@ final class FilingsRequest {
     /** Null if there is no body or no note. */
     static String note(Map<String, Object> body) {
         return body == null ? null : new FilingsRequest(body, "note").text("note");
+    }
+
+    // Which pages are acceptable is for filings to say.
+    private ReadPages pages(String name) {
+        Object value = fields.get(name);
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof Map<?, ?> object)) {
+            throw invalid(name + " must be an object");
+        }
+        var pages = new FilingsRequest(object, "balanceSheet", "profitAndLoss");
+        return new ReadPages(pages.numbers("balanceSheet"), pages.numbers("profitAndLoss"));
+    }
+
+    private List<Integer> numbers(String name) {
+        Object value = fields.get(name);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof List<?> values && values.stream().allMatch(Integer.class::isInstance)) {
+            return values.stream().map(Integer.class::cast).toList();
+        }
+        throw invalid(name + " must be a list of page numbers");
     }
 
     private FilingsRequest said(String name) {

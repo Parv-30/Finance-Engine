@@ -1,5 +1,6 @@
 package com.financeengine.web.internal.filings;
 
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.Basis;
 import com.financeengine.filings.api.FigureRecord;
 import com.financeengine.filings.api.Item;
@@ -15,7 +16,7 @@ import java.util.UUID;
 record StatementResponse(UUID id, UUID companyId, LocalDate periodEnd, int months, Basis basis, int revision,
         Boolean audited, String currency, String unitScale, UUID documentId, StatementOrigin origin,
         LocalDate publishedOn, Instant recordedAt, StatementStatus status, List<String> holdReasons,
-        String decisionNote, List<Figure> figures) {
+        String decisionNote, List<Figure> figures, AcceptedBy acceptedBy, List<String> evidence) {
 
     record Figure(Item item, String value, Integer page, String tag, String context) {
 
@@ -31,6 +32,6 @@ record StatementResponse(UUID id, UUID companyId, LocalDate periodEnd, int month
                 statement.currency(), statement.unitScale().toPlainString(), statement.documentId(),
                 statement.origin(), statement.publishedOn(), statement.recordedAt(), statement.status(),
                 statement.holdReasons(), statement.decisionNote(),
-                statement.figures().stream().map(Figure::of).toList());
+                statement.figures().stream().map(Figure::of).toList(), statement.acceptedBy(), statement.evidence());
     }
 }

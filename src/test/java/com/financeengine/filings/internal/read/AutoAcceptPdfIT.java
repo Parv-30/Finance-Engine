@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.financeengine.engine.api.EngineRuns;
 import com.financeengine.engine.api.RunStatus;
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.Basis;
 import com.financeengine.filings.api.CompanyAdmin;
 import com.financeengine.filings.api.CompanyDraft;
@@ -92,6 +93,12 @@ class AutoAcceptPdfIT {
                 .query(String.class).single()).contains("finance_costs: equals the reading");
         UUID accepted = jdbc.sql("select id from filings.statement where accepted_by = 'CHECKS'")
                 .query(UUID.class).single();
+
+        assertThat(review.statements(company, 10)).filteredOn(one -> one.id().equals(accepted)).singleElement()
+                .satisfies(one -> {
+                    assertThat(one.acceptedBy()).isEqualTo(AcceptedBy.CHECKS);
+                    assertThat(one.evidence()).anyMatch(line -> line.startsWith("finance_costs: equals the reading"));
+                });
 
         assertThat(review.reject(accepted, "not right").status()).isEqualTo(StatementStatus.REJECTED);
         assertThat(financials.annual(company, Basis.STANDALONE, LocalDate.of(2100, 1, 1))).isEmpty();

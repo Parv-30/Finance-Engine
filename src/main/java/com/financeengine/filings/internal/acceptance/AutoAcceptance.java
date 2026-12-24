@@ -10,7 +10,9 @@ import com.financeengine.filings.internal.statement.StatementStore;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Accepts a held PDF statement only if every condition of RFC 0006 holds, and only for the reader
@@ -19,6 +21,29 @@ import java.util.UUID;
 public class AutoAcceptance implements Acceptance {
 
     private static final int ANNUAL = 12;
+
+    static final String INSURER = "insurers are not accepted automatically";
+    static final String PAGES_GIVEN = "the pages were given, so their basis is not confirmed";
+    static final String NOT_CLEAN = "the reader reported a problem";
+    static final String NOT_AGREED = "the two readings did not agree on every figure";
+    static final String CHECK_FAILED = "a statement check does not pass";
+    static final String YEAR_ACCEPTED = "a statement of this year is already accepted";
+    static final String YEAR_REJECTED = "the owner has rejected a statement of this year";
+    static final String NEWER_READING = "a newer reading of this file exists";
+
+    /**
+     * Unmet conditions that cast no doubt on a figure by themselves: the reader's problems and the
+     * failed checks that some of them stand for are reported on their own.
+     */
+    private static final Set<String> NO_DOUBT = Set.of(INSURER, PAGES_GIVEN, NOT_CLEAN, NOT_AGREED, CHECK_FAILED,
+            YEAR_ACCEPTED, NEWER_READING);
+    private static final Pattern NO_EVIDENCE = Pattern.compile(
+            "[a-z_]+ has no second witness|the previous year column of [a-z_]+ is not confirmed");
+
+    /** Whether an unmet condition only says what is missing for acceptance, not that a figure is doubtful. */
+    public static boolean castsNoDoubt(String unmet) {
+        return NO_DOUBT.contains(unmet) || NO_EVIDENCE.matcher(unmet).matches();
+    }
 
     private final StatementStore store;
     private final String switchedOn;

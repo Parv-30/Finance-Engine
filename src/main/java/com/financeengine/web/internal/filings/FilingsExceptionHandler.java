@@ -4,8 +4,12 @@ import com.financeengine.filings.api.CompanyNotFoundException;
 import com.financeengine.filings.api.DocumentConflictException;
 import com.financeengine.filings.api.DocumentNotFoundException;
 import com.financeengine.filings.api.InvalidDocumentException;
+import com.financeengine.filings.api.InvalidReadException;
 import com.financeengine.filings.api.InvalidSiteException;
 import com.financeengine.filings.api.InvalidStatementException;
+import com.financeengine.filings.api.PageNotFoundException;
+import com.financeengine.filings.api.ReadConflictException;
+import com.financeengine.filings.api.ReadNotFoundException;
 import com.financeengine.filings.api.SiteNotPermittedException;
 import com.financeengine.filings.api.StatementConflictException;
 import com.financeengine.filings.api.StatementNotFoundException;
@@ -30,7 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * Errors as {@code application/problem+json}. The only exception messages that reach the caller are
  * the refusals of filings, which are written to be shown.
  */
-@RestControllerAdvice(assignableTypes = {SiteController.class, DocumentController.class, StatementController.class})
+@RestControllerAdvice(assignableTypes = {SiteController.class, DocumentController.class, StatementController.class,
+        ReadController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class FilingsExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -39,19 +44,19 @@ class FilingsExceptionHandler extends ResponseEntityExceptionHandler {
     private static final int MAX_CAUSES = 10;
 
     @ExceptionHandler({InvalidSiteException.class, InvalidDocumentException.class,
-            InvalidStatementException.class})
+            InvalidStatementException.class, InvalidReadException.class})
     ProblemDetail invalid(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler({CompanyNotFoundException.class, DocumentNotFoundException.class,
-            StatementNotFoundException.class})
+            StatementNotFoundException.class, ReadNotFoundException.class, PageNotFoundException.class})
     ProblemDetail notFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
     @ExceptionHandler({SiteNotPermittedException.class, DocumentConflictException.class,
-            StatementConflictException.class})
+            StatementConflictException.class, ReadConflictException.class})
     ProblemDetail conflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }

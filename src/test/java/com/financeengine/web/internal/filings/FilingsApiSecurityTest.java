@@ -53,6 +53,7 @@ class FilingsApiSecurityTest {
     }
 
     private final StandInFilings filings = new StandInFilings();
+    private final StandInReads reads = new StandInReads();
     private final AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
     private MockMvc mvc;
     @TempDir
@@ -64,8 +65,9 @@ class FilingsApiSecurityTest {
         context.getEnvironment().getPropertySources()
                 .addFirst(new MapPropertySource("made-up", Map.of("APP_PASSWORD", PASSWORD)));
         context.register(Secured.class, SiteController.class, DocumentController.class, StatementController.class,
-                FilingsExceptionHandler.class);
+                ReadController.class, FilingsExceptionHandler.class);
         context.addBeanFactoryPostProcessor(beans -> beans.registerSingleton("filings", filings));
+        context.addBeanFactoryPostProcessor(beans -> beans.registerSingleton("reads", reads));
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
@@ -79,13 +81,15 @@ class FilingsApiSecurityTest {
 
     @ParameterizedTest
     @ValueSource(strings = {OF_COMPANY + "/site", OF_COMPANY + "/documents", OF_COMPANY + "/statements",
-        "/api/v1/statements/held", DOCUMENT + "/content"})
+        "/api/v1/statements/held", DOCUMENT + "/content", "/api/v1/filings/reads", "/api/v1/filings/reads/" + ID,
+        "/api/v1/filings/reads/" + ID + "/sheet", DOCUMENT + "/pages/1/image"})
     void readingNeedsTheLogin(String path) throws Exception {
         filings.file = Files.writeString(directory.resolve("stored"), "made up");
 
         assertThat(status(call("GET", path, ""))).isEqualTo(401);
         assertThat(status(loggedIn(call("GET", path, ""), "wrong"))).isEqualTo(401);
         assertThat(filings.received).isEmpty();
+        assertThat(reads.received).isEmpty();
 
         assertThat(status(loggedIn(call("GET", path, ""), PASSWORD))).isEqualTo(200);
     }
@@ -99,7 +103,8 @@ class FilingsApiSecurityTest {
                 arguments("POST", "/api/v1/filings/sheets-import", "", 200),
                 arguments("POST", DOCUMENT + "/read-xbrl", "", 200),
                 arguments("POST", STATEMENT + "/accept", "{\"note\":\"checked\"}", 200),
-                arguments("POST", STATEMENT + "/reject", "", 200));
+                arguments("POST", STATEMENT + "/reject", "", 200),
+                arguments("POST", DOCUMENT + "/reads", "{\"periodEnd\":\"2025-03-31\",\"basis\":\"STANDALONE\"}", 202));
     }
 
     @ParameterizedTest
@@ -110,6 +115,7 @@ class FilingsApiSecurityTest {
         assertThat(status(loggedIn(call(method, path, body), PASSWORD)
                 .cookie(new Cookie("XSRF-TOKEN", TOKEN)).header("X-XSRF-TOKEN", "another"))).isEqualTo(403);
         assertThat(filings.received).isEmpty();
+        assertThat(reads.received).isEmpty();
 
         assertThat(status(withToken(loggedIn(call(method, path, body), PASSWORD)))).isEqualTo(done);
     }

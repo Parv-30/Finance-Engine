@@ -112,6 +112,11 @@ class ReadPdfWorkflow {
 
     private StepResult read(StepContext context) {
         UUID readId = JSON.readValue(context.inputJson(), Input.class).readId();
+        // The general workflow request starts any workflow with an empty input: nothing to do.
+        if (readId == null) {
+            Checked nothing = new Checked(null, null, null, List.of(), List.of(), false, List.of());
+            return new StepResult(JSON.writeValueAsString(nothing), List.of(), () -> { });
+        }
         ReadRecord read = store.read(readId).orElseThrow();
         Result result = readPages(read);
         Checked next = new Checked(readId, result.unitScale(), result.readerVersion(), result.figures(),

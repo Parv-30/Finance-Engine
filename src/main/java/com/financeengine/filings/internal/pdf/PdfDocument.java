@@ -34,6 +34,8 @@ import org.apache.pdfbox.rendering.PageDrawerParameters;
 public final class PdfDocument implements AutoCloseable {
 
     private static final float IMAGE_DPI = 120;
+    // A very narrow page keeps within the pixel limit and can still be far too long to show.
+    private static final int MAX_IMAGE_SIDE = 4_000;
 
     private interface Work<T> {
         T run() throws IOException;
@@ -160,7 +162,8 @@ public final class PdfDocument implements AutoCloseable {
     private float scale(int page) {
         PDRectangle box = document.getPage(page - 1).getCropBox();
         double largest = Math.sqrt(limits.maxImagePixels() / ((double) box.getWidth() * box.getHeight()));
-        return (float) Math.min(IMAGE_DPI / 72, largest);
+        double longest = MAX_IMAGE_SIDE / (double) Math.max(box.getWidth(), box.getHeight());
+        return (float) Math.min(IMAGE_DPI / 72, Math.min(largest, longest));
     }
 
     private static <T> T guarded(Work<T> work) {

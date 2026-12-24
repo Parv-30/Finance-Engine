@@ -1,5 +1,6 @@
 package com.financeengine.filings.internal.statement;
 
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.DocumentKind;
 import com.financeengine.filings.api.FigureRecord;
 import com.financeengine.filings.api.StatementOrigin;
@@ -288,6 +289,8 @@ class JdbcStatementStore implements StatementStore {
 
     private static StatementRecord record(UUID id, ResultSet rs) throws SQLException {
         String reasons = rs.getString("hold_reasons");
+        String acceptedBy = rs.getString("accepted_by");
+        String evidence = rs.getString("evidence");
         return new StatementRecord(id, rs.getObject("company_id", UUID.class),
                 rs.getObject("period_end", LocalDate.class), rs.getInt("months"),
                 com.financeengine.filings.api.Basis.valueOf(rs.getString("basis")), rs.getInt("revision"),
@@ -298,6 +301,8 @@ class JdbcStatementStore implements StatementStore {
                 rs.getObject("recorded_at", OffsetDateTime.class).toInstant(),
                 StatementStatus.valueOf(rs.getString("status")),
                 reasons.isEmpty() ? List.of() : List.of(reasons.split(SEPARATOR)),
-                rs.getString("decision_note"), new ArrayList<>());
+                rs.getString("decision_note"), new ArrayList<>(),
+                acceptedBy == null ? null : AcceptedBy.valueOf(acceptedBy),
+                evidence == null ? List.of() : List.of(evidence.split(SEPARATOR)));
     }
 }

@@ -207,6 +207,14 @@ class FilingsApiTest {
     }
 
     @Test
+    void aStatementSaysWhoAcceptedItAndOnWhat() throws Exception {
+        assertThat(call(get(API + "/companies/" + ID + "/statements")).getContentAsString())
+                .contains("\"acceptedBy\":\"CHECKS\"", "\"evidence\":[\"some evidence\"]");
+        assertThat(call(get(API + "/statements/held")).getContentAsString())
+                .contains("\"acceptedBy\":null", "\"evidence\":[]");
+    }
+
+    @Test
     void aHeldStatementIsAcceptedWithANoteOrRejectedWithOrWithoutOne() throws Exception {
         assertThat(call(json(post(STATEMENT + "/accept"), "{\"note\":\"checked\"}")).getContentAsString())
                 .contains("\"status\":\"ACCEPTED\"");

@@ -80,13 +80,13 @@ class Judgement {
 
     /** Conditions 1 and 2: the reading itself. */
     private void read() {
-        require(kind != ReportingKind.INSURER, "insurers are not accepted automatically");
-        require(own.reading().pagesFound(), "the pages were given, so their basis is not confirmed");
-        require(own.clean(), "the reader reported a problem");
+        require(kind != ReportingKind.INSURER, AutoAcceptance.INSURER);
+        require(own.reading().pagesFound(), AutoAcceptance.PAGES_GIVEN);
+        require(own.clean(), AutoAcceptance.NOT_CLEAN);
         require(own.reading().figures().stream().allMatch(PdfReading.Figure::agreed),
-                "the two readings did not agree on every figure");
+                AutoAcceptance.NOT_AGREED);
         require(StatementChecks.check(kind, basis(), amounts(candidate), previousAccepted()).isEmpty(),
-                "a statement check does not pass");
+                AutoAcceptance.CHECK_FAILED);
     }
 
     /** Accepted data is never changed, and the owner's rejection stands. */
@@ -95,11 +95,11 @@ class Judgement {
             if (!other.periodEnd().equals(candidate.periodEnd())) {
                 continue;
             }
-            require(other.status() != StatementStatus.ACCEPTED, "a statement of this year is already accepted");
+            require(other.status() != StatementStatus.ACCEPTED, AutoAcceptance.YEAR_ACCEPTED);
             require(other.status() != StatementStatus.REJECTED,
-                    "the owner has rejected a statement of this year");
+                    AutoAcceptance.YEAR_REJECTED);
             require(other.origin() != StatementOrigin.PDF || other.revision() < candidate.revision()
-                    || !sha256(other).equals(own.sha256()), "a newer reading of this file exists");
+                    || !sha256(other).equals(own.sha256()), AutoAcceptance.NEWER_READING);
         }
     }
 

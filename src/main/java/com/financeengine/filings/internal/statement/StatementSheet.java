@@ -16,7 +16,7 @@ public final class StatementSheet {
 
     static final int MAX_BYTES = 1024 * 1024;
     private static final int MAX_PROBLEMS = 20;
-    private static final String HEADER =
+    public static final String HEADER =
             "isin,period_end,basis,audited,unit_scale,item,value,page,document_sha256,published_on";
 
     private StatementSheet() {

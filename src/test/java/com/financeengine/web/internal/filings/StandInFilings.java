@@ -1,5 +1,6 @@
 package com.financeengine.web.internal.filings;
 
+import com.financeengine.filings.api.AcceptedBy;
 import com.financeengine.filings.api.Basis;
 import com.financeengine.filings.api.DocumentContent;
 import com.financeengine.filings.api.DocumentKind;
@@ -147,6 +148,8 @@ class StandInFilings implements SiteRegister, Documents, StatementReview {
     private static StatementRecord statement(StatementStatus status) {
         return new StatementRecord(ID, ID, LocalDate.of(2025, 3, 31), 12, Basis.STANDALONE, 1, null, "INR",
                 new BigDecimal("1E+7"), OTHER, StatementOrigin.SHEET, null, AT, status, List.of("a reason"), null,
-                List.of(new FigureRecord(Item.REVENUE, new BigDecimal("1E+3"), 4, null, null)));
+                List.of(new FigureRecord(Item.REVENUE, new BigDecimal("1E+3"), 4, null, null)),
+                status == StatementStatus.ACCEPTED ? AcceptedBy.CHECKS : null,
+                status == StatementStatus.ACCEPTED ? List.of("some evidence") : List.of());
     }
 }

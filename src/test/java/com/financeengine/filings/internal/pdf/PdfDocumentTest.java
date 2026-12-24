@@ -96,6 +96,18 @@ class PdfDocumentTest {
         }
     }
 
+    // Within the pixel limit, but far too tall for anything to show.
+    @Test
+    void drawsAVeryNarrowPageWithNoSideTooLong() throws IOException {
+        try (MadePdf made = new MadePdf()) {
+            made.page(new PDRectangle(20, 14_000)).text(1, 100, "x");
+            try (PdfDocument pdf = open(made.save(directory, "narrow.pdf"))) {
+                BufferedImage image = image(pdf.png(1));
+                assertThat(Math.max(image.getWidth(), image.getHeight())).isLessThanOrEqualTo(4_000);
+            }
+        }
+    }
+
     @Test
     void refusesAPageNumberThatDoesNotExist() throws IOException {
         try (MadePdf made = new MadePdf()) {
