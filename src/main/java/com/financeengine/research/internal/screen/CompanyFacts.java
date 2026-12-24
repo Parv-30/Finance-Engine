@@ -9,8 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The figures and price of a company, as research needs them. To be implemented from the figure
- * storage of filings and the prices of marketdata once those exist; until then there is no bean.
+ * The figures and price of a company, as research needs them.
  */
 public interface CompanyFacts {
 

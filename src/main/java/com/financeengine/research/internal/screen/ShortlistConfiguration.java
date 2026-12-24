@@ -1,6 +1,9 @@
 package com.financeengine.research.internal.screen;
 
 import com.financeengine.filings.api.Companies;
+import com.financeengine.filings.api.Financials;
+import com.financeengine.filings.api.StatementReview;
+import com.financeengine.marketdata.api.SharePrices;
 import com.financeengine.research.internal.calc.Scorecard;
 import com.financeengine.research.internal.calc.StaleLimits;
 import java.time.Clock;
@@ -17,16 +20,21 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableConfigurationProperties(ResearchProperties.class)
 class ShortlistConfiguration {
 
-    /** One bean for both interfaces. No {@link CompanyFacts} exists yet outside tests. */
     @Bean
-    ShortlistService shortlistService(Companies companies, Optional<CompanyFacts> facts,
+    CompanyFacts storedCompanyFacts(Financials financials, StatementReview statements,
+            SharePrices prices) {
+        return new StoredCompanyFacts(financials, statements, prices);
+    }
+
+    /** One bean for both interfaces. */
+    @Bean
+    ShortlistService shortlistService(Companies companies, CompanyFacts facts,
             ResearchProperties properties, JdbcClient jdbc, JsonMapper json,
             PlatformTransactionManager transactions, Clock clock) {
         StaleLimits limits =
                 new StaleLimits(properties.staleMonths(), properties.stalePriceDays());
         Scorecard card = Scorecard.current();
-        return new ShortlistService(companies,
-                facts.map(source -> new Screener(card, limits, source)),
+        return new ShortlistService(companies, Optional.of(new Screener(card, limits, facts)),
                 new ShortlistStore(jdbc, json), new TransactionTemplate(transactions), clock);
     }
 }

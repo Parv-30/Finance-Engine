@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.core.env.Environment;
 
-/** The requests against the running application, which stores no company figures yet. */
+/** The requests against the running application, with no companies stored. */
 @DatabaseTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class ResearchApiIT {
 
@@ -31,7 +31,7 @@ class ResearchApiIT {
     private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
 
     @Test
-    void ruleSetsAreKeptAndWhatNeedsFiguresIsNotAllowedYet() throws Exception {
+    void ruleSetsAreKeptAndScreeningNoCompaniesAnswersEmptyLists() throws Exception {
         assertThat(send(request("/api/v1/research/shortlists")).body()).isEqualTo("[]");
 
         var added = post("/api/v1/research/rule-sets",
@@ -40,10 +40,13 @@ class ResearchApiIT {
         assertThat(send(request("/api/v1/research/rule-sets")).body())
                 .contains("\"name\":\"Steady\"", "\"rules\":" + RULES);
 
-        assertThat(post("/api/v1/research/screen",
-                "{\"asOf\":\"2026-06-30\",\"rules\":" + RULES + "}").statusCode()).isEqualTo(409);
+        var screened = post("/api/v1/research/screen",
+                "{\"asOf\":\"2026-06-30\",\"rules\":" + RULES + "}");
+        assertThat(screened.statusCode()).isEqualTo(200);
+        assertThat(screened.body())
+                .contains("\"passed\":[]", "\"failed\":[]", "\"notJudged\":[]");
         assertThat(send(request("/api/v1/companies/" + UUID.randomUUID()
-                + "/score?asOf=2026-06-30")).statusCode()).isEqualTo(409);
+                + "/score?asOf=2026-06-30")).statusCode()).isEqualTo(404);
         assertThat(send(request("/api/v1/research/shortlists/" + UUID.randomUUID())).statusCode())
                 .isEqualTo(404);
     }
