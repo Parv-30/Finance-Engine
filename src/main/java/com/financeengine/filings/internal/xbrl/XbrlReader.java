@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -31,11 +32,17 @@ public final class XbrlReader {
 
     static final int MAX_BYTES = 32 * 1024 * 1024;
     private static final String MAPPING = "/filings/xbrl/in-capmkt.properties";
-    private static final Map<Item, List<String>> TAGS = tags();
+    private static final Map<Item, List<Choice>> TAGS = tags();
+    private static final String BANK_OWNERS_TAG =
+            "ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates";
+    private static final BigDecimal EPS_TOLERANCE = new BigDecimal("0.02");
+    private static final BigDecimal RATIO_TOLERANCE = new BigDecimal("0.25");
+    // In units of the reported scale, as in the statement checks.
+    private static final BigDecimal BALANCE_TOLERANCE = BigDecimal.valueOf(2);
 
     private static final Set<Item> AT_YEAR_END = EnumSet.of(Item.TOTAL_ASSETS, Item.EQUITY,
             Item.MINORITY_INTEREST, Item.TOTAL_LIABILITIES, Item.BORROWINGS_LONG, Item.BORROWINGS_SHORT,
-            Item.CASH);
+            Item.CASH, Item.ADVANCES);
     // A standalone filing has no other owners; a zero there is a placeholder.
     private static final Set<Item> CONSOLIDATED_ONLY = EnumSet.of(Item.PROFIT_OWNERS, Item.MINORITY_INTEREST);
     private static final Map<String, BigDecimal> SCALES = Map.of(
@@ -50,6 +57,15 @@ public final class XbrlReader {
     private static final Pattern VALUE = Pattern.compile("-?[0-9]{1,20}(\\.[0-9]{1,10})?");
 
     private XbrlReader() {
+    }
+
+    /** One way to make up an item from the file's tags. */
+    private record Choice(List<String> tags, boolean needsAll) {
+
+        boolean isIn(List<XbrlDocument.Fact> facts) {
+            Predicate<String> present = tag -> facts.stream().anyMatch(fact -> fact.tag().equals(tag));
+            return needsAll ? tags.stream().allMatch(present) : tags.stream().anyMatch(present);
+        }
     }
 
     private record Heading(String isin, Basis basis, BigDecimal unitScale, String sha256) {
@@ -72,8 +88,13 @@ public final class XbrlReader {
                 .distinct()
                 .sorted()
                 .toList();
+        if (document.hasNoFigures()) {
+            throw new XbrlRejectedException("the file uses no supported taxonomy");
+        }
         if (yearEnds.isEmpty()) {
-            throw new XbrlRejectedException("the file has no annual period");
+            throw new XbrlRejectedException(document.usesUndeclaredContexts()
+                    ? "the file uses contexts that it never declares"
+                    : "the file has no annual period");
         }
         Heading heading = heading(document.facts(), sha256(bytes));
         return yearEnds.stream().map(end -> statement(document, heading, end)).toList();
@@ -94,7 +115,8 @@ public final class XbrlReader {
             throw new XbrlRejectedException("the file is not presented in INR");
         }
         String noScale = "the file does not give a known level of rounding";
-        BigDecimal unitScale = SCALES.get(only(facts, "LevelOfRounding", noScale));
+        BigDecimal unitScale = SCALES.get(only(facts,
+                Set.of("LevelOfRounding", "LevelOfRoundingUsedInFinancialStatements"), noScale));
         if (unitScale == null) {
             throw new XbrlRejectedException(noScale);
         }
@@ -102,8 +124,12 @@ public final class XbrlReader {
     }
 
     private static String only(List<XbrlDocument.Fact> facts, String tag, String fault) {
+        return only(facts, Set.of(tag), fault);
+    }
+
+    private static String only(List<XbrlDocument.Fact> facts, Set<String> tags, String fault) {
         List<String> values = facts.stream()
-                .filter(fact -> fact.tag().equals(tag))
+                .filter(fact -> tags.contains(fact.tag()))
                 .map(XbrlDocument.Fact::value)
                 .distinct()
                 .toList();
@@ -129,21 +155,37 @@ public final class XbrlReader {
         Map<Item, SheetFigure> figures = new EnumMap<>(Item.class);
         Map<Item, XbrlSource> sources = new EnumMap<>(Item.class);
         List<Hold> holds = new ArrayList<>();
-        TAGS.forEach((item, tags) -> {
+        Set<Item> summed = EnumSet.noneOf(Item.class);
+        TAGS.forEach((item, choices) -> {
             if (heading.basis() == Basis.STANDALONE && CONSOLIDATED_ONLY.contains(item)) {
                 return;
             }
             try {
                 if (item == Item.SHARES_OUTSTANDING) {
+                    List<String> tags = choices.get(0).tags();
                     addShares(tags.get(0), tags.get(1), year, figures, sources);
                     return;
                 }
-                add(item, tags, AT_YEAR_END.contains(item) ? yearEnd : year, heading.unitScale(), figures, sources);
+                List<XbrlDocument.Fact> facts = AT_YEAR_END.contains(item) ? yearEnd : year;
+                Optional<Choice> choice = choices.stream().filter(one -> one.isIn(facts)).findFirst();
+                if (choice.isEmpty()) {
+                    return;
+                }
+                if (item.kind() == Item.Kind.PERCENT) {
+                    addPercent(item, choice.get().tags().get(0), year, yearEnd, figures, sources, holds);
+                    return;
+                }
+                add(item, choice.get().tags(), facts, heading.unitScale(), figures, sources);
+                if (choice.get().needsAll()) {
+                    summed.add(item);
+                }
             } catch (IllegalArgumentException e) {
                 holds.add(new Hold(Check.MISSING_ITEM, item.code() + " " + e.getMessage()));
             }
         });
         dropEmptyOwnersShare(figures, sources, holds);
+        dropUnprovenOwnersShare(heading.unitScale(), figures, sources, holds);
+        dropUnbalancedSums(summed, figures, sources, holds);
         return new XbrlStatement(new SheetStatement(heading.isin(), end, heading.basis(), audited(year),
                 heading.unitScale(), heading.sha256(), null, figures), sources, holds);
     }
@@ -173,6 +215,52 @@ public final class XbrlReader {
         BigDecimal reported = item.kind() == Item.Kind.MONEY ? total.divide(unitScale) : total;
         figures.put(item, new SheetFigure(reported, 0));
         sources.put(item, new XbrlSource(String.join(" + ", usedTags), String.join(" + ", usedContexts)));
+    }
+
+    /**
+     * An NPA ratio, filed as a fraction. Zero is what an unfilled field says.
+     *
+     * @throws IllegalArgumentException if a value cannot be taken without guessing
+     */
+    private static void addPercent(Item item, String tag, List<XbrlDocument.Fact> year,
+            List<XbrlDocument.Fact> yearEnd, Map<Item, SheetFigure> figures, Map<Item, XbrlSource> sources,
+            List<Hold> holds) {
+        List<XbrlDocument.Fact> found = year.stream().filter(fact -> fact.tag().equals(tag)).toList();
+        if (found.stream().allMatch(fact -> isZero(fact.value()))) {
+            return;
+        }
+        BigDecimal fraction = single(item.kind(), found);
+        if (fraction.signum() < 0 || fraction.compareTo(BigDecimal.ONE) >= 0
+                || contradictsAmounts(item, fraction, year, yearEnd)) {
+            holds.add(new Hold(Check.MISSING_ITEM, item.code() + " is in doubt"));
+            return;
+        }
+        figures.put(item, new SheetFigure(fraction.movePointRight(2), 0));
+        sources.put(item, new XbrlSource(tag, found.get(0).context()));
+    }
+
+    private static boolean isZero(String value) {
+        return VALUE.matcher(value).matches() && new BigDecimal(value).signum() == 0;
+    }
+
+    // Some filers may write a percentage where a fraction belongs; only the amounts beside it tell.
+    private static boolean contradictsAmounts(Item item, BigDecimal fraction, List<XbrlDocument.Fact> year,
+            List<XbrlDocument.Fact> yearEnd) {
+        boolean gross = item == Item.GROSS_NPA_PERCENT;
+        String amountTag = gross ? "GrossNonPerformingAssets" : "NonPerformingAssets";
+        List<XbrlDocument.Fact> amounts = year.stream().filter(fact -> fact.tag().equals(amountTag)).toList();
+        List<XbrlDocument.Fact> advances = yearEnd.stream().filter(fact -> fact.tag().equals("Advances")).toList();
+        if (amounts.isEmpty() || advances.isEmpty()) {
+            return true;
+        }
+        BigDecimal amount = single(Item.Kind.MONEY, amounts);
+        // Advances are given net of provisions; the gross ratio is over about that plus the bad loans.
+        BigDecimal base = single(Item.Kind.MONEY, advances).add(gross ? amount : BigDecimal.ZERO);
+        if (amount.signum() <= 0 || base.signum() <= 0) {
+            return true;
+        }
+        return amount.subtract(fraction.multiply(base)).abs()
+                .compareTo(fraction.multiply(base).multiply(RATIO_TOLERANCE)) > 0;
     }
 
     /**
@@ -206,7 +294,11 @@ public final class XbrlReader {
     }
 
     private static BigDecimal single(Item.Kind kind, List<XbrlDocument.Fact> found) {
-        String unit = kind == Item.Kind.PER_SHARE ? "iso4217:INR/xbrli:shares" : "iso4217:INR";
+        String unit = switch (kind) {
+            case PER_SHARE -> "iso4217:INR/xbrli:shares";
+            case PERCENT -> "xbrli:pure";
+            default -> "iso4217:INR";
+        };
         BigDecimal single = null;
         for (XbrlDocument.Fact fact : found) {
             if (!unit.equals(fact.unit())) {
@@ -236,6 +328,50 @@ public final class XbrlReader {
         }
     }
 
+    // A bank's line for the owners' profit is not filled the same way by every bank.
+    private static void dropUnprovenOwnersShare(BigDecimal unitScale, Map<Item, SheetFigure> figures,
+            Map<Item, XbrlSource> sources, List<Hold> holds) {
+        XbrlSource source = sources.get(Item.PROFIT_OWNERS);
+        if (source == null || !source.tag().equals(BANK_OWNERS_TAG)) {
+            return;
+        }
+        SheetFigure eps = figures.get(Item.EPS_BASIC);
+        SheetFigure shares = figures.get(Item.SHARES_OUTSTANDING);
+        BigDecimal rupees = figures.get(Item.PROFIT_OWNERS).value().multiply(unitScale);
+        if (eps == null || shares == null || eps.value().multiply(shares.value()).subtract(rupees).abs()
+                .compareTo(rupees.abs().multiply(EPS_TOLERANCE)) > 0) {
+            figures.remove(Item.PROFIT_OWNERS);
+            sources.remove(Item.PROFIT_OWNERS);
+            holds.add(new Hold(Check.MISSING_ITEM, "profit_owners does not agree with earnings per share"));
+        }
+    }
+
+    // Totals added up here are kept only if the assets bear them out.
+    private static void dropUnbalancedSums(Set<Item> summed, Map<Item, SheetFigure> figures,
+            Map<Item, XbrlSource> sources, List<Hold> holds) {
+        Set<Item> totals = EnumSet.of(Item.EQUITY, Item.TOTAL_LIABILITIES);
+        totals.retainAll(summed);
+        if (totals.isEmpty() || balances(figures)) {
+            return;
+        }
+        figures.keySet().removeAll(totals);
+        sources.keySet().removeAll(totals);
+        holds.add(new Hold(Check.BALANCE_SHEET, "total_assets does not bear out the sums of equity and liabilities"));
+    }
+
+    private static boolean balances(Map<Item, SheetFigure> figures) {
+        SheetFigure assets = figures.get(Item.TOTAL_ASSETS);
+        SheetFigure equity = figures.get(Item.EQUITY);
+        SheetFigure liabilities = figures.get(Item.TOTAL_LIABILITIES);
+        if (assets == null || equity == null || liabilities == null) {
+            return false;
+        }
+        SheetFigure minority = figures.get(Item.MINORITY_INTEREST);
+        BigDecimal sum = equity.value().add(liabilities.value())
+                .add(minority == null ? BigDecimal.ZERO : minority.value());
+        return assets.value().subtract(sum).abs().compareTo(BALANCE_TOLERANCE) <= 0;
+    }
+
     /** Null if the file does not clearly say. */
     private static Boolean audited(List<XbrlDocument.Fact> year) {
         List<String> said = year.stream()
@@ -257,17 +393,21 @@ public final class XbrlReader {
         }
     }
 
-    private static Map<Item, List<String>> tags() {
+    private static Map<Item, List<Choice>> tags() {
         Properties properties = new Properties();
         try (InputStream resource = XbrlReader.class.getResourceAsStream(MAPPING)) {
             properties.load(resource);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        Map<Item, List<String>> tags = new EnumMap<>(Item.class);
+        Map<Item, List<Choice>> tags = new EnumMap<>(Item.class);
         properties.stringPropertyNames().forEach(code -> tags.put(
                 Item.ofCode(code).orElseThrow(() -> new IllegalStateException("unknown item " + code)),
-                Arrays.stream(properties.getProperty(code).split("[+/]")).map(String::strip).toList()));
+                Arrays.stream(properties.getProperty(code).split("[|]")).map(XbrlReader::choice).toList()));
         return tags;
+    }
+
+    private static Choice choice(String text) {
+        return new Choice(Arrays.stream(text.split("[+&/]")).map(String::strip).toList(), text.contains("&"));
     }
 }

@@ -6,8 +6,10 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
@@ -23,7 +25,12 @@ final class XbrlDocument {
 
     private static final String INSTANCE = "http://www.xbrl.org/2003/instance";
     private static final String CURRENCIES = "http://www.xbrl.org/2003/iso4217";
-    private static final Pattern TAXONOMY = Pattern.compile("http://www\\.sebi\\.gov\\.in/xbrl/[0-9-]+/in-capmkt");
+    // in-capmkt is SEBI's; in-bse-fin is what the exchanges used before it.
+    private static final Pattern TAXONOMY = Pattern.compile("http://www\\.sebi\\.gov\\.in/xbrl/[0-9-]+/in-capmkt"
+            + "|http://www\\.bseindia\\.com/xbrl/fin/[0-9-]+/in-bse-fin");
+    // Older bank files give these with no unitRef; no other fact is allowed to.
+    private static final Map<String, String> UNSTATED_UNITS =
+            Map.of("Assets", "iso4217:INR", "PercentageOfNpa", "xbrli:pure");
     private static final int MAX_DEPTH = 16;
 
     /** A duration, or an instant if {@code start} is null. */
@@ -62,6 +69,7 @@ final class XbrlDocument {
     }
 
     private final Map<String, Period> contexts = new HashMap<>();
+    private final Set<String> declared = new HashSet<>();
     private final Map<String, String> units = new HashMap<>();
     private final List<Fact> facts = new ArrayList<>();
 
@@ -72,13 +80,28 @@ final class XbrlDocument {
         return contexts;
     }
 
+    boolean hasNoFigures() {
+        return facts.isEmpty();
+    }
+
+    boolean usesUndeclaredContexts() {
+        return facts.stream().anyMatch(fact -> !declared.contains(fact.context()));
+    }
+
     /** The facts of the contexts in {@link #contexts()}. Units are given as their measures. */
     List<Fact> facts() {
         return facts.stream()
                 .filter(fact -> contexts.containsKey(fact.context()))
-                .map(fact -> new Fact(fact.tag(), fact.context(),
-                        fact.unit() == null ? null : units.get(fact.unit()), fact.value()))
+                .map(fact -> new Fact(fact.tag(), fact.context(), measure(fact.unit()), fact.value()))
                 .toList();
+    }
+
+    // A unit that was not stated is already a measure, marked so that no unit id can be taken for it.
+    private String measure(String unit) {
+        if (unit == null) {
+            return null;
+        }
+        return unit.startsWith(" ") ? unit.substring(1) : units.get(unit);
     }
 
     static XbrlDocument parse(byte[] bytes) {
@@ -94,6 +117,7 @@ final class XbrlDocument {
             while (reader.hasNext()) {
                 reader.next();
             }
+            document.takeStatedStarts();
             return document;
         } catch (XMLStreamException e) {
             throw new XbrlRejectedException("the file is not well formed XML");
@@ -166,12 +190,45 @@ final class XbrlDocument {
             String context = node.attributes().get("contextRef");
             // An empty or nil element reports nothing.
             if (context != null && !node.value().isEmpty()) {
-                facts.add(new Fact(node.name(), context, node.attributes().get("unitRef"), node.value()));
+                String unit = node.attributes().get("unitRef");
+                if (unit == null && node.namespace().endsWith("/in-bse-fin")
+                        && UNSTATED_UNITS.containsKey(node.name())) {
+                    unit = " " + UNSTATED_UNITS.get(node.name());
+                }
+                facts.add(new Fact(node.name(), context, unit, node.value()));
             }
         }
     }
 
+    // Older files date the year's context as the last quarter and state the real start as a figure in it.
+    private void takeStatedStarts() {
+        contexts.replaceAll((id, period) -> {
+            LocalDate start = stated(id, "DateOfStartOfReportingPeriod");
+            boolean agrees = period.start() != null && start != null && !start.isAfter(period.end())
+                    && period.end().equals(stated(id, "DateOfEndOfReportingPeriod"));
+            return agrees ? new Period(start, period.end()) : period;
+        });
+    }
+
+    /** Null unless the context states exactly one date. */
+    private LocalDate stated(String context, String tag) {
+        List<String> values = facts.stream()
+                .filter(fact -> fact.context().equals(context) && fact.tag().equals(tag))
+                .map(Fact::value)
+                .distinct()
+                .toList();
+        if (values.size() != 1) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(values.get(0));
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
     private void takeContext(Node context) {
+        declared.add(context.attributes().get("id"));
         if (!context.all("segment").isEmpty() || !context.all("scenario").isEmpty()) {
             return;
         }

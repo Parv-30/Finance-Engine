@@ -316,6 +316,224 @@ class XbrlReaderTest {
         assertRefused(MadeXbrl.stream(" ".repeat(XbrlReader.MAX_BYTES + 1)), "larger than");
     }
 
+    @Test
+    void readsABankThatPrintsNoTotalOfLiabilitiesOrEquity() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank());
+
+        assertFigure(read, Item.REVENUE, "1000");
+        assertFigure(read, Item.TOTAL_EXPENSES, "900");
+        assertFigure(read, Item.EXCEPTIONAL_ITEMS, "-20");
+        assertFigure(read, Item.PROFIT_BEFORE_TAX, "280");
+        assertFigure(read, Item.PROFIT_AFTER_TAX, "210");
+        assertFigure(read, Item.PROFIT_OWNERS, "195");
+        assertFigure(read, Item.EPS_BASIC, "19.5");
+        assertFigure(read, Item.EPS_DILUTED, "19.4");
+        assertFigure(read, Item.TOTAL_ASSETS, "5000");
+        assertFigure(read, Item.EQUITY, "900");
+        assertFigure(read, Item.TOTAL_LIABILITIES, "4100");
+        assertFigure(read, Item.ADVANCES, "2000");
+        assertFigure(read, Item.INTEREST_EARNED, "1000");
+        assertFigure(read, Item.INTEREST_EXPENDED, "500");
+        assertThat(read.sources().get(Item.TOTAL_LIABILITIES))
+                .isEqualTo(new XbrlSource("Deposits + Borrowings + OtherLiabilitiesAndProvisions", "End"));
+        assertThat(read.holds(ReportingKind.BANK, Optional.empty())).isEmpty();
+    }
+
+    @Test
+    void holdsABankWhosePartsDoNotAddUpToItsAssets() throws Exception {
+        MadeXbrl filing = MadeXbrl.bank();
+        filing.money("Deposits", "End", 2900);
+
+        XbrlStatement read = read(filing);
+
+        assertThat(read.statement().figures()).doesNotContainKeys(Item.EQUITY, Item.TOTAL_LIABILITIES);
+        assertThat(read.holds(ReportingKind.BANK, Optional.empty())).extracting(Hold::check)
+                .contains(Check.BALANCE_SHEET);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Deposits, TOTAL_LIABILITIES", "Borrowings, TOTAL_LIABILITIES", "ReservesAndSurplus, EQUITY",
+            "ProvisionsOtherThanTaxAndContingencies, TOTAL_EXPENSES"})
+    void addsUpNoBankTotalWithAPartMissing(String tag, Item total) throws Exception {
+        assertThat(read(MadeXbrl.bank().without(tag)).statement().figures()).doesNotContainKey(total);
+    }
+
+    @Test
+    void addsMinorityInterestToTheBankBalanceSheetCheck() throws Exception {
+        MadeXbrl filing = MadeXbrl.bank();
+        filing.money("Deposits", "End", 2900);
+        filing.money("NonControllingInterest", "End", 100);
+
+        assertFigure(read(filing), Item.TOTAL_LIABILITIES, "4000");
+    }
+
+    @Test
+    void readsLoansAndInterestIncomeOfANonBankLender() throws Exception {
+        MadeXbrl filing = MadeXbrl.consolidated();
+        filing.money("Loans", "End", 1500);
+        filing.money("InterestIncome", "Year", 700);
+
+        XbrlStatement read = read(filing);
+
+        assertFigure(read, Item.ADVANCES, "1500");
+        assertFigure(read, Item.INTEREST_EARNED, "700");
+        assertFigure(read, Item.REVENUE, "1000");
+    }
+
+    @Test
+    void readsNpaRatiosFiledAsFractions() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank());
+
+        assertFigure(read, Item.GROSS_NPA_PERCENT, "1.41");
+        assertFigure(read, Item.NET_NPA_PERCENT, "0.37");
+    }
+
+    @Test
+    void leavesAZeroNpaRatioUnknown() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank().fact("PercentageOfNpa", "Year", "Pure", "0.00"));
+
+        assertThat(read.statement().figures()).doesNotContainKey(Item.NET_NPA_PERCENT);
+        assertThat(read.readHolds()).isEmpty();
+    }
+
+    // 0.37 here is a percentage, against the taxonomy; the amounts show it.
+    @ParameterizedTest
+    @CsvSource({"0.37", "1.5", "-0.01"})
+    void holdsAnNpaRatioThatIsNotTheFractionTheAmountsShow(String ratio) throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank().fact("PercentageOfNpa", "Year", "Pure", ratio));
+
+        assertThat(read.statement().figures()).doesNotContainKey(Item.NET_NPA_PERCENT);
+        assertThat(read.readHolds()).extracting(Hold::reason).containsExactly("net_npa_percent is in doubt");
+    }
+
+    @Test
+    void leavesTheOwnersProfitUnknownWhenEpsDoesNotBearItOut() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank()
+                .fact("BasicEarningsPerShareAfterExtraordinaryItems", "Year", "PerShare", "21.00"));
+
+        assertThat(read.statement().figures()).doesNotContainKey(Item.PROFIT_OWNERS);
+        assertThat(read.readHolds()).extracting(Hold::reason)
+                .containsExactly("profit_owners does not agree with earnings per share");
+    }
+
+    @Test
+    void leavesTheOwnersProfitUnknownWithoutAShareCount() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank().without("PaidUpValueOfEquityShareCapital"));
+
+        assertThat(read.statement().figures()).doesNotContainKey(Item.PROFIT_OWNERS);
+    }
+
+    /** As older files are: the year's context is dated as the quarter, and the real start is a figure in it. */
+    private static String olderXml(MadeXbrl filing, String statedEnd) {
+        filing.text("DateOfStartOfReportingPeriod", "2024-04-01")
+                .text("DateOfEndOfReportingPeriod", statedEnd);
+        return filing.xml().replace(MadeXbrl.duration("Year", "2024-04-01", "2025-03-31", ""),
+                MadeXbrl.duration("Year", "2025-01-01", "2025-03-31", ""));
+    }
+
+    @Test
+    void readsAnOlderBankFilingByTheStartDateItStates() throws Exception {
+        String xml = olderXml(MadeXbrl.bank(), "2025-03-31")
+                .replace("http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt",
+                        "http://www.bseindia.com/xbrl/fin/2019-09-30/in-bse-fin")
+                .replace("in-capmkt:LevelOfRounding", "in-capmkt:LevelOfRoundingUsedInFinancialStatements");
+
+        List<XbrlStatement> statements = XbrlReader.read(MadeXbrl.stream(xml));
+
+        assertThat(statements).hasSize(1);
+        assertFigure(statements.get(0), Item.REVENUE, "1000");
+        assertThat(statements.get(0).statement().audited()).isTrue();
+    }
+
+    @Test
+    void keepsTheContextDatesWhenTheStatedEndDisagrees() {
+        assertRefused(MadeXbrl.stream(olderXml(MadeXbrl.consolidated(), "2024-12-31")), "no annual period");
+    }
+
+    @Test
+    void saysThatContextsAreNeverDeclared() {
+        String xml = MadeXbrl.consolidated().xml().replaceAll("(?s)<xbrli:context id=\"Year\">.*?</xbrli:context>", "");
+
+        assertRefused(MadeXbrl.stream(xml), "never declares");
+    }
+
+    @Test
+    void saysThatATaxonomyIsNotSupported() {
+        String xml = MadeXbrl.consolidated().xml()
+                .replace("http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt", "http://example.org/other");
+
+        assertRefused(MadeXbrl.stream(xml), "no supported taxonomy");
+    }
+
+    private static XbrlStatement readOlder(MadeXbrl filing) throws Exception {
+        return XbrlReader.read(MadeXbrl.stream(filing.xml().replace(
+                "http://www.sebi.gov.in/xbrl/2025-01-31/in-capmkt",
+                "http://www.bseindia.com/xbrl/fin/2019-09-30/in-bse-fin"))).get(0);
+    }
+
+    private static MadeXbrl bankWithoutUnits() {
+        return MadeXbrl.bank()
+                .unitless("Assets", "End", "50000000000")
+                .unitless("PercentageOfNpa", "Year", "0.0037");
+    }
+
+    @Test
+    void takesTheUnitThatOlderBankFilingsLeaveOut() throws Exception {
+        XbrlStatement read = readOlder(bankWithoutUnits());
+
+        assertFigure(read, Item.TOTAL_ASSETS, "5000");
+        assertFigure(read, Item.EQUITY, "900");
+        assertFigure(read, Item.TOTAL_LIABILITIES, "4100");
+        assertFigure(read, Item.NET_NPA_PERCENT, "0.37");
+        assertThat(read.readHolds()).isEmpty();
+    }
+
+    @Test
+    void allowsNoMissingUnitInTheCurrentTaxonomy() throws Exception {
+        XbrlStatement read = read(bankWithoutUnits());
+
+        assertThat(read.statement().figures()).doesNotContainKeys(Item.TOTAL_ASSETS, Item.NET_NPA_PERCENT);
+        assertThat(read.readHolds()).extracting(Hold::reason).contains("total_assets is not in the expected unit",
+                "net_npa_percent is not in the expected unit");
+    }
+
+    @Test
+    void allowsNoMissingUnitForOtherTagsOfOlderFilings() throws Exception {
+        XbrlStatement read = readOlder(MadeXbrl.bank()
+                .unitless("Advances", "End", "20000000000")
+                .unitless("PercentageOfGrossNpa", "Year", "0.0141"));
+
+        assertThat(read.statement().figures()).doesNotContainKeys(Item.ADVANCES, Item.GROSS_NPA_PERCENT);
+    }
+
+    @Test
+    void stillChecksABalanceSheetWhoseAssetsHaveNoUnit() throws Exception {
+        XbrlStatement read = readOlder(MadeXbrl.bank().unitless("Assets", "End", "60000000000"));
+
+        assertThat(read.statement().figures()).doesNotContainKeys(Item.EQUITY, Item.TOTAL_LIABILITIES);
+    }
+
+    @Test
+    void raisesNoHoldForAnUnfilledRatioWithoutAUnit() throws Exception {
+        XbrlStatement read = read(MadeXbrl.bank().unitless("PercentageOfNpa", "Year", "0.00"));
+
+        assertThat(read.statement().figures()).doesNotContainKey(Item.NET_NPA_PERCENT);
+        assertThat(read.readHolds()).isEmpty();
+    }
+
+    // Without the amounts, 0.37 could as well be a percentage as a fraction.
+    @ParameterizedTest
+    @CsvSource({"NonPerformingAssets", "Advances"})
+    void holdsAnNpaRatioThatNothingBearsOut(String missing) throws Exception {
+        for (MadeXbrl filing : List.of(MadeXbrl.bank().without(missing),
+                MadeXbrl.bank().money(missing, missing.equals("Advances") ? "End" : "Year", 0))) {
+            XbrlStatement read = read(filing);
+
+            assertThat(read.statement().figures()).doesNotContainKey(Item.NET_NPA_PERCENT);
+            assertThat(read.readHolds()).extracting(Hold::reason).contains("net_npa_percent is in doubt");
+        }
+    }
+
     private static void assertRefused(InputStream file, String reason) {
         assertThatThrownBy(() -> XbrlReader.read(file))
                 .isInstanceOf(XbrlRejectedException.class)
