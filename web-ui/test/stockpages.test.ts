@@ -172,3 +172,17 @@ test('no screen input can be changed while a screen runs', async () => {
   assert.match(html(shortlist.ScreenInputs, { running: true, children: inside }), /^<fieldset[^>]* disabled=""[^>]*><input\/><\/fieldset>$/);
   assert.ok(!html(shortlist.ScreenInputs, { running: false, children: inside }).includes('disabled'));
 });
+
+test('the risk can be ticked only while the terms are unclear', async () => {
+  const { SiteForm } = (await server.ssrLoadModule('/src/Collection.tsx')) as Record<string, ComponentType<any>>;
+  const tick = (verdict: string | null) => {
+    const site = verdict && { listingUrl: 'https://a.example', documentHosts: [], verdict, riskAcceptedOn: null };
+    const page = html(SiteForm, { companyId: 'c1', site, onSaved: () => undefined, onCancel: () => undefined });
+    return page.match(/<input type="checkbox"[^>]*>/)![0];
+  };
+
+  for (const verdict of [null, 'ALLOWED', 'FORBIDDEN']) {
+    assert.ok(tick(verdict).includes('disabled'), String(verdict));
+  }
+  assert.ok(!tick('UNCLEAR').includes('disabled'));
+});

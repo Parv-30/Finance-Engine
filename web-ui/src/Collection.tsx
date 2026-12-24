@@ -94,7 +94,7 @@ function SiteEntry({ companyId, site }: { companyId: string; site: Site | null }
   );
 }
 
-function SiteForm(props: { companyId: string; site: Site | null; onSaved: () => void; onCancel: () => void }) {
+export function SiteForm(props: { companyId: string; site: Site | null; onSaved: () => void; onCancel: () => void }) {
   const { companyId, site, onSaved, onCancel } = props;
   const [values, setValues] = useState(() => siteValues(site));
   const set = (change: Partial<SiteValues>) => setValues((last) => ({ ...last, ...change }));
@@ -132,7 +132,13 @@ function SiteForm(props: { companyId: string; site: Site | null; onSaved: () => 
           </label>
         ))}
         <label className="choice">
-          <input type="checkbox" checked={values.acceptRisk} onChange={(event) => set({ acceptRisk: event.target.checked })} /> If
+          <input
+            type="checkbox"
+            disabled={values.verdict !== 'UNCLEAR'}
+            checked={values.acceptRisk}
+            onChange={(event) => set({ acceptRisk: event.target.checked })}
+          />{' '}
+          If
           unclear: I accept the risk for this site
         </label>
       </fieldset>

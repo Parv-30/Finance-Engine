@@ -227,7 +227,7 @@ export function NoteList({ notes, documents }: { notes: ReportNote[]; documents:
       {notes.map((note) => (
         <section key={note.id} className="card" aria-label={note.topic}>
           <p>
-            <b>{note.topic}</b> <Tag kind="unk">Picked by AI</Tag>
+            <b>{note.topic}</b> <Tag kind="unk">Topic and summary written by AI</Tag>
           </p>
           <p>{note.summary}</p>
           <p className="lab">The report’s own words</p>

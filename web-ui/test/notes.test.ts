@@ -62,12 +62,12 @@ test('all the report text that would be sent is shown before the owner confirms,
   }
 });
 
-test('a note shows its quote, document and page link, and is marked as picked by AI', () => {
+test('a note shows its quote, document and page link, and marks its topic and summary as written by AI', () => {
   const note = { id: 'n1', documentId: 'd1', topic: 'Debt <i>', quote: 'The debt <b> may rise.', page: 3, summary: 'It may rise.', model: 'made-up-model', promptVersion: '1', createdAt: '2026-06-30T10:15:30Z' };
 
   const page = html(pages.NoteList, { notes: [note], documents: [report] });
 
-  for (const words of ['Picked by AI', 'Debt &lt;i&gt;', 'The debt &lt;b&gt; may rise.', 'It may rise.', 'annual.pdf', 'href="/api/v1/documents/d1/pages/3/image"', 'page 3', 'made-up-model', '30 Jun 2026']) {
+  for (const words of ['Topic and summary written by AI', 'Debt &lt;i&gt;', 'The debt &lt;b&gt; may rise.', 'It may rise.', 'annual.pdf', 'href="/api/v1/documents/d1/pages/3/image"', 'page 3', 'made-up-model', '30 Jun 2026']) {
     assert.ok(page.includes(words), words);
   }
   assert.ok(html(pages.NoteList, { notes: [], documents: [] }).includes('No notes yet'));
