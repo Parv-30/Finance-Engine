@@ -57,11 +57,13 @@ class JdbcCallStore implements CallStore {
     public void finish(UUID id, CallResult result) {
         transaction.executeWithoutResult(status -> jdbc.sql("""
                 update ai.model_call
-                set outcome = ?, http_status = ?, input_tokens = ?, output_tokens = ?, reply = ?
+                set outcome = ?, http_status = ?, input_tokens = ?, output_tokens = ?, reply = ?,
+                    finished_at = ?, retry_at = ?
                 where id = ?
                 """)
                 .params(result.outcome().name(), result.httpStatus(), result.inputTokens(),
-                        result.outputTokens(), result.reply(), id)
+                        result.outputTokens(), result.reply(), column(result.finishedAt()),
+                        column(result.retryAt()), id)
                 .update());
     }
 
@@ -75,17 +77,24 @@ class JdbcCallStore implements CallStore {
                 select requested_at from ai.model_call where requested_at > ? order by requested_at
                 """)
                 .param(column(now.minus(Limits.MINUTE)))
-                .query((rs, row) -> requestedAt(rs))
+                .query((rs, row) -> instant(rs, "requested_at"))
                 .list();
         List<Finished> latest = jdbc.sql("""
-                select outcome, requested_at from ai.model_call
+                select outcome, coalesce(finished_at, requested_at) as ended_at from ai.model_call
                 where outcome in ('OK', 'FAILED', 'REJECTED')
-                order by requested_at desc limit ?
+                order by ended_at desc limit ?
                 """)
                 .param(Limits.FAILURES_BEFORE_PAUSE)
-                .query((rs, row) -> new Finished(Outcome.valueOf(rs.getString("outcome")), requestedAt(rs)))
+                .query((rs, row) -> new Finished(Outcome.valueOf(rs.getString("outcome")), instant(rs, "ended_at")))
                 .list();
-        return new Usage(today, lastMinute, latest);
+        Instant retryAt = jdbc.sql("""
+                select retry_at from ai.model_call where retry_at > ? order by retry_at desc limit 1
+                """)
+                .param(column(now))
+                .query((rs, row) -> instant(rs, "retry_at"))
+                .optional()
+                .orElse(null);
+        return new Usage(today, lastMinute, latest, retryAt);
     }
 
     private void insert(NewCall call) {
@@ -100,10 +109,10 @@ class JdbcCallStore implements CallStore {
     }
 
     private static OffsetDateTime column(Instant at) {
-        return at.atOffset(ZoneOffset.UTC);
+        return at == null ? null : at.atOffset(ZoneOffset.UTC);
     }
 
-    private static Instant requestedAt(ResultSet rs) throws SQLException {
-        return rs.getObject("requested_at", OffsetDateTime.class).toInstant();
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        return rs.getObject(column, OffsetDateTime.class).toInstant();
     }
 }

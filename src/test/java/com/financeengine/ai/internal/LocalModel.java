@@ -28,6 +28,7 @@ final class LocalModel implements AutoCloseable {
     private final CountDownLatch closing = new CountDownLatch(1);
     private final List<Received> requests = new CopyOnWriteArrayList<>();
     private volatile Answer answer;
+    private volatile Runnable whenAsked = () -> { };
 
     LocalModel() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
@@ -36,6 +37,7 @@ final class LocalModel implements AutoCloseable {
             requests.add(new Received(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                     Map.copyOf(exchange.getRequestHeaders()),
                     new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            whenAsked.run();
             Answer now = answer;
             try (exchange) {
                 if (now.stall()) {
@@ -84,6 +86,11 @@ final class LocalModel implements AutoCloseable {
 
     void answer(int status, String body, Map<String, String> headers) {
         answer = new Answer(status, body, headers, false, false);
+    }
+
+    /** Runs while a request is being answered, such as to let time pass. */
+    void whenAsked(Runnable action) {
+        whenAsked = action;
     }
 
     void stall() {

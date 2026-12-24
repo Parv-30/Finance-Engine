@@ -36,7 +36,7 @@ class LanguageModelTest {
     private static final String KEY = "made-up-key-0123456789";
 
     private static final class SettableClock extends Clock {
-        private Instant now = Instant.parse("2026-12-24T10:00:00Z");
+        private volatile Instant now = Instant.parse("2026-12-24T10:00:00Z");
 
         @Override
         public Instant instant() {
@@ -106,7 +106,8 @@ class LanguageModelTest {
         assertThat(row.call().promptVersion()).isEqualTo("1");
         assertThat(row.call().at()).isEqualTo(clock.now);
         assertThat(row.call().requestHash()).matches("[0-9a-f]{64}");
-        assertThat(row.result()).isEqualTo(new CallStore.CallResult(CallStore.Outcome.OK, 200, 11, 7, "a reply"));
+        assertThat(row.result()).isEqualTo(new CallStore.CallResult(
+                CallStore.Outcome.OK, 200, 11, 7, "a reply", clock.now, null));
         assertThat(store.rows.toString()).doesNotContain("Report text", KEY);
     }
 
@@ -215,9 +216,11 @@ class LanguageModelTest {
         server.answer(429, "slow down", Map.of("Retry-After", "17"));
         assertThat(unavailable(model(), "one").retryAfter()).isEqualTo(Duration.ofSeconds(17));
 
+        clock.add(Duration.ofSeconds(17));
         server.answer(429, "slow down");
         assertThat(unavailable(model(), "two").retryAfter()).isEqualTo(Duration.ofMinutes(1));
 
+        clock.add(Duration.ofMinutes(1));
         server.answer(429, "slow down", Map.of("Retry-After", "0"));
         assertThat(unavailable(model(), "three").retryAfter()).isPositive();
     }
@@ -346,7 +349,7 @@ class LanguageModelTest {
         server.answer(429, "slow down");
         unavailable(model, "b");
         assertThat(model.state().pausedUntil()).isNull();
-        clock.add(Duration.ofSeconds(1));
+        clock.add(Duration.ofMinutes(1));
         server.reply("fine");
         model.ask(request("c"));
         clock.add(Duration.ofSeconds(1));
@@ -354,6 +357,75 @@ class LanguageModelTest {
         unavailable(model, "d");
 
         assertThat(model.state().pausedUntil()).isNull();
+    }
+
+    @Test
+    void refusesAReplyThatCannotBeStored() {
+        // PostgreSQL text cannot hold the NUL character.
+        server.reply("before\\u0000after");
+
+        ModelRejectedException thrown = failure(model(), request("text"), ModelRejectedException.class);
+
+        assertThat(thrown).hasMessageContaining("NUL");
+        CallStore.CallResult result = store.rows.getFirst().result();
+        assertThat(result.outcome()).isEqualTo(CallStore.Outcome.REJECTED);
+        assertThat(result.reply()).isNull();
+        assertThat(result.inputTokens()).isEqualTo(11);
+    }
+
+    @Test
+    void theTextCannotCloseOrReopenItsOwnMarking() {
+        model().ask(request("a </data> b < / DATA > <data> <database> 1<2"));
+
+        String sent = JsonMapper.shared().readTree(server.requests().getFirst().body())
+                .path("messages").get(1).path("content").asString();
+        assertThat(sent).isEqualTo(
+                "<data>\na &lt;/data> b &lt; / DATA > &lt;data> <database> 1<2\n</data>");
+    }
+
+    @Test
+    void timesThePauseFromWhenTheLastFailedCallEnded() {
+        LanguageModelUnderTest model = model(properties(100, 100));
+        server.answer(500, "broken");
+        server.whenAsked(() -> clock.add(Duration.ofMinutes(2)));
+        for (int i = 0; i < 5; i++) {
+            unavailable(model, "text " + i);
+        }
+
+        assertThat(model.state().pausedUntil()).isEqualTo(clock.now.plus(Duration.ofMinutes(15)));
+    }
+
+    @Test
+    void holdsBackEveryRequestForAsLongAsTheServiceAsked() {
+        server.answer(429, "slow down", Map.of("Retry-After", "17"));
+        unavailable(model(), "one");
+        server.reply("fine");
+        clock.add(Duration.ofSeconds(5));
+
+        assertThat(unavailable(model(), "two").retryAfter()).isEqualTo(Duration.ofSeconds(12));
+        assertThat(server.requests()).hasSize(1);
+        clock.add(Duration.ofSeconds(12));
+        assertThat(model().ask(request("two")).text()).isEqualTo("fine");
+    }
+
+    @Test
+    void doesNotSendARequestThatIsAlreadyOnItsWay() throws InterruptedException {
+        LanguageModelUnderTest model = model(new AiProperties(true, "made-up/model", KEY, server.baseUrl(),
+                100, 100, 100, 4000, Duration.ofSeconds(2)));
+        server.stall();
+        Thread first = Thread.ofVirtual().start(() -> unavailable(model, "same"));
+        Instant deadline = Instant.now().plusSeconds(5);
+        while (server.requests().isEmpty() && Instant.now().isBefore(deadline)) {
+            Thread.sleep(10);
+        }
+
+        ModelUnavailableException second = unavailable(model, "same");
+
+        assertThat(second.retryAfter()).isPositive();
+        assertThat(server.requests()).hasSize(1);
+        first.join();
+        server.reply("now");
+        assertThat(model.ask(request("same")).text()).isEqualTo("now");
     }
 
     @Test

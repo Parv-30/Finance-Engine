@@ -15,9 +15,12 @@ interface CallStore {
     record NewCall(UUID id, String requestHash, String purpose, String model, String promptVersion, Instant at) {
     }
 
-    /** @param reply only for {@link Outcome#OK} */
+    /**
+     * @param reply only for {@link Outcome#OK}
+     * @param retryAt until when the service asked for no more calls; null when it did not
+     */
     record CallResult(Outcome outcome, Integer httpStatus, Integer inputTokens, Integer outputTokens,
-            String reply) {
+            String reply, Instant finishedAt, Instant retryAt) {
     }
 
     record Finished(Outcome outcome, Instant at) {
@@ -26,9 +29,11 @@ interface CallStore {
     /**
      * @param callsToday calls since midnight UTC
      * @param lastMinute when the calls of the last 60 seconds were made, oldest first
-     * @param latest the newest finished calls, newest first, without those told to slow down
+     * @param latest the newest finished calls, newest first, without those told to slow down; each
+     *        with the time it ended
+     * @param retryAt the latest time the service asked to wait until, if still ahead; else null
      */
-    record Usage(int callsToday, List<Instant> lastMinute, List<Finished> latest) {
+    record Usage(int callsToday, List<Instant> lastMinute, List<Finished> latest, Instant retryAt) {
     }
 
     Optional<String> reply(String requestHash);

@@ -40,7 +40,11 @@ record AiProperties(
         return enabled && !model.isEmpty() && HEADER_SAFE.matcher(apiKey).matches();
     }
 
-    /** The key goes to the service over HTTPS, or to this computer, and nowhere else. */
+    boolean sendsToThisComputer() {
+        return LOOPBACK.contains(baseUrl.getHost());
+    }
+
+    /** The key goes to the service over HTTPS, or to this computer in tests, and nowhere else. */
     private static void requireAllowed(URI url) {
         String scheme = url.getScheme();
         String host = url.getHost();

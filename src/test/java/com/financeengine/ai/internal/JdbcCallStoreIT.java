@@ -51,12 +51,12 @@ class JdbcCallStoreIT {
 
         assertThat(store.admit(call, usage -> Optional.empty())).isEmpty();
         assertThat(store.reply("hash-a")).isEmpty();
-        store.finish(call.id(), new CallStore.CallResult(CallStore.Outcome.OK, 200, 11, 7, "a reply"));
+        store.finish(call.id(), new CallStore.CallResult(CallStore.Outcome.OK, 200, 11, 7, "a reply", NOW, null));
 
         assertThat(store.reply("hash-a")).contains("a reply");
         assertThat(store.reply("hash-b")).isEmpty();
         assertThat(store.usage(NOW)).isEqualTo(new CallStore.Usage(1, List.of(NOW),
-                List.of(new CallStore.Finished(CallStore.Outcome.OK, NOW))));
+                List.of(new CallStore.Finished(CallStore.Outcome.OK, NOW)), null));
     }
 
     @Test
@@ -74,6 +74,29 @@ class JdbcCallStoreIT {
         assertThat(usage.lastMinute()).containsExactly(NOW.minusSeconds(30), NOW.minusSeconds(1));
         assertThat(usage.latest()).extracting(CallStore.Finished::outcome).containsExactly(
                 CallStore.Outcome.FAILED, CallStore.Outcome.REJECTED, CallStore.Outcome.FAILED);
+    }
+
+    @Test
+    void keepsWhenACallEndedAndHowLongTheServiceAskedToWait() {
+        CallStore store = store();
+        CallStore.NewCall slow = call("hash-a", NOW.minusSeconds(120));
+        CallStore.NewCall quick = call("hash-b", NOW.minusSeconds(100));
+        CallStore.NewCall limited = call("hash-c", NOW.minusSeconds(90));
+        for (CallStore.NewCall call : List.of(slow, quick, limited)) {
+            store.admit(call, usage -> Optional.empty());
+        }
+        store.finish(slow.id(), new CallStore.CallResult(
+                CallStore.Outcome.FAILED, 500, null, null, null, NOW.minusSeconds(10), null));
+        store.finish(quick.id(), new CallStore.CallResult(
+                CallStore.Outcome.REJECTED, 400, null, null, null, NOW.minusSeconds(99), null));
+        store.finish(limited.id(), new CallStore.CallResult(
+                CallStore.Outcome.RATE_LIMITED, 429, null, null, null, NOW.minusSeconds(89), NOW.plusSeconds(30)));
+
+        assertThat(store.usage(NOW).latest()).containsExactly(
+                new CallStore.Finished(CallStore.Outcome.FAILED, NOW.minusSeconds(10)),
+                new CallStore.Finished(CallStore.Outcome.REJECTED, NOW.minusSeconds(99)));
+        assertThat(store.usage(NOW).retryAt()).isEqualTo(NOW.plusSeconds(30));
+        assertThat(store.usage(NOW.plusSeconds(30)).retryAt()).isNull();
     }
 
     @Test
@@ -124,14 +147,14 @@ class JdbcCallStoreIT {
         store.admit(call, usage -> Optional.empty());
 
         assertThatThrownBy(() -> store.finish(call.id(),
-                new CallStore.CallResult(CallStore.Outcome.FAILED, 500, null, null, "a reply")))
+                new CallStore.CallResult(CallStore.Outcome.FAILED, 500, null, null, "a reply", NOW, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private void add(CallStore store, Instant at, CallStore.Outcome outcome) {
         CallStore.NewCall call = call("hash", at);
         store.admit(call, usage -> Optional.empty());
-        store.finish(call.id(), new CallStore.CallResult(outcome, null, null, null, null));
+        store.finish(call.id(), new CallStore.CallResult(outcome, null, null, null, null, at, null));
     }
 
     private static CallStore.NewCall call(String hash, Instant at) {

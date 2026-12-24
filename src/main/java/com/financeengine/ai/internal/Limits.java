@@ -7,7 +7,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
-/** Whether another call may be made now: the daily and minute limits and the pause after failures. */
+/** Whether another call may be made now: the daily and minute limits, the pause after
+ * failures and the wait the service asked for. */
 record Limits(int requestsPerMinute, int maxCallsPerDay) {
 
     static final int FAILURES_BEFORE_PAUSE = 5;
@@ -26,6 +27,9 @@ record Limits(int requestsPerMinute, int maxCallsPerDay) {
         }
         if (usage.callsToday() >= maxCallsPerDay) {
             return Optional.of(Duration.between(now, dayStart(now).plus(1, ChronoUnit.DAYS)));
+        }
+        if (usage.retryAt() != null && now.isBefore(usage.retryAt())) {
+            return Optional.of(Duration.between(now, usage.retryAt()));
         }
         List<Instant> recent = usage.lastMinute();
         if (recent.size() >= requestsPerMinute) {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,26 @@ class AiPropertiesTest {
     void refusesToSendTheKeyAnywhereElse(String url) {
         assertThat(withUrl(url)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("finance.ai.base-url");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://127.0.0.1:5000/v1", "https://[::1]:5000/v1"})
+    void theRunningApplicationDoesNotSendTheKeyToThisComputer(String url) {
+        assertThat(catchThrowable(() -> bean(true, url))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("finance.ai.base-url");
+        // With the model off nothing is sent, and the test settings point here.
+        assertThat(catchThrowable(() -> bean(false, url))).isNull();
+    }
+
+    @Test
+    void theRunningApplicationAcceptsTheService() {
+        assertThat(catchThrowable(() -> bean(true, "https://integrate.api.nvidia.com/v1"))).isNull();
+    }
+
+    private static void bean(boolean enabled, String url) {
+        AiProperties properties = new AiProperties(enabled, "made-up/model", "made-up-key",
+                URI.create(url), 1, 1, 1, 1, Duration.ofSeconds(1));
+        new AiConfiguration().languageModel(properties, null, null, Clock.systemUTC());
     }
 
     @Test

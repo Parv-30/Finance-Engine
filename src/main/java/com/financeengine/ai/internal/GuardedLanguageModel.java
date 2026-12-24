@@ -15,7 +15,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,12 +25,15 @@ import org.slf4j.LoggerFactory;
 class GuardedLanguageModel implements LanguageModel {
 
     private static final Logger LOG = LoggerFactory.getLogger(GuardedLanguageModel.class);
+    private static final Duration SAME_REQUEST_WAIT = Duration.ofSeconds(10);
 
     private final AiProperties properties;
     private final CallStore calls;
     private final ChatClient client;
     private final Clock clock;
     private final Limits limits;
+    // In memory only: a restart ends the calls that were on their way.
+    private final Set<String> onTheWay = ConcurrentHashMap.newKeySet();
 
     GuardedLanguageModel(AiProperties properties, CallStore calls, ChatClient client, Clock clock) {
         this.properties = properties;
@@ -42,18 +47,40 @@ class GuardedLanguageModel implements LanguageModel {
     public ModelReply ask(ModelRequest request) {
         requireUsable(request);
         String hash = hash(request);
-        Optional<String> earlier = calls.reply(hash);
+        Optional<ModelReply> earlier = earlier(hash);
         if (earlier.isPresent()) {
-            return new ModelReply(earlier.get(), properties.model(), true);
+            return earlier.get();
         }
+        if (!onTheWay.add(hash)) {
+            throw new ModelUnavailableException("The same request is already being asked", SAME_REQUEST_WAIT);
+        }
+        try {
+            // Looked up again: the same request may have ended since the first look.
+            return earlier(hash).orElseGet(() -> askService(request, hash));
+        } finally {
+            onTheWay.remove(hash);
+        }
+    }
+
+    private Optional<ModelReply> earlier(String hash) {
+        return calls.reply(hash).map(text -> new ModelReply(text, properties.model(), true));
+    }
+
+    private ModelReply askService(ModelRequest request, String hash) {
         UUID id = admit(request, hash);
         ChatClient.Answer answer = send(request);
-        calls.finish(id, new CallStore.CallResult(answer.outcome(), answer.httpStatus(), answer.inputTokens(),
-                answer.outputTokens(), answer.reply()));
+        calls.finish(id, result(answer));
         if (answer.outcome() == CallStore.Outcome.OK) {
             return new ModelReply(answer.reply(), properties.model(), false);
         }
         throw failure(request, answer);
+    }
+
+    private CallStore.CallResult result(ChatClient.Answer answer) {
+        Instant now = clock.instant();
+        Instant retryAt = answer.outcome() == CallStore.Outcome.RATE_LIMITED ? now.plus(answer.retryAfter()) : null;
+        return new CallStore.CallResult(answer.outcome(), answer.httpStatus(), answer.inputTokens(),
+                answer.outputTokens(), answer.reply(), now, retryAt);
     }
 
     @Override
@@ -87,7 +114,7 @@ class GuardedLanguageModel implements LanguageModel {
                 request.promptVersion(), now);
         Optional<Duration> wait = calls.admit(call, usage -> limits.refusal(usage, now));
         if (wait.isPresent()) {
-            throw new ModelUnavailableException("The model is not asked now: a call limit or a pause", wait.get());
+            throw new ModelUnavailableException("The model is not asked now: a call limit, a pause or a wait", wait.get());
         }
         return id;
     }

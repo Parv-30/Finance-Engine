@@ -53,10 +53,16 @@ final class InMemoryCallStore implements CallStore {
                 .toList();
         List<Finished> latest = rows.stream()
                 .filter(row -> row.result() != null && row.result().outcome() != Outcome.RATE_LIMITED)
-                .sorted(Comparator.comparing((Row row) -> row.call().at()).reversed())
+                .sorted(Comparator.comparing((Row row) -> row.result().finishedAt()).reversed())
                 .limit(Limits.FAILURES_BEFORE_PAUSE)
-                .map(row -> new Finished(row.result().outcome(), row.call().at()))
+                .map(row -> new Finished(row.result().outcome(), row.result().finishedAt()))
                 .toList();
-        return new Usage(today, lastMinute, latest);
+        Instant retryAt = rows.stream()
+                .filter(row -> row.result() != null && row.result().retryAt() != null)
+                .map(row -> row.result().retryAt())
+                .filter(at -> at.isAfter(now))
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        return new Usage(today, lastMinute, latest, retryAt);
     }
 }
