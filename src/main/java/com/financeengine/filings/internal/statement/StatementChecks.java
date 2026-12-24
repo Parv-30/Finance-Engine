@@ -39,16 +39,20 @@ public final class StatementChecks {
                 holds.add(new Hold(Check.MISSING_ITEM, item.code() + " is missing"));
             }
         }
-        checkSums(current.values(), holds);
+        checkSums(kind, current.values(), holds);
         previous.ifPresent(before -> checkScale(current, before, holds));
         return holds;
     }
 
-    private static void checkSums(Map<Item, BigDecimal> values, List<Hold> holds) {
+    private static void checkSums(ReportingKind kind, Map<Item, BigDecimal> values, List<Hold> holds) {
         if (known(values, TOTAL_ASSETS, EQUITY, TOTAL_LIABILITIES)) {
-            compare(values.get(TOTAL_ASSETS),
-                    values.get(EQUITY).add(orZero(values, MINORITY_INTEREST)).add(values.get(TOTAL_LIABILITIES)),
-                    Check.BALANCE_SHEET, "total_assets is not equity, minority interest and liabilities", holds);
+            BigDecimal assets = values.get(TOTAL_ASSETS);
+            BigDecimal claims = values.get(EQUITY).add(values.get(TOTAL_LIABILITIES));
+            // A bank may print its minority interest inside the liabilities.
+            if (kind != ReportingKind.BANK || !agree(assets, claims)) {
+                compare(assets, claims.add(orZero(values, MINORITY_INTEREST)), Check.BALANCE_SHEET,
+                        "total_assets is not equity, minority interest and liabilities", holds);
+            }
         }
         if (known(values, REVENUE, OTHER_INCOME, TOTAL_EXPENSES, PROFIT_BEFORE_TAX)) {
             compare(values.get(PROFIT_BEFORE_TAX),
@@ -74,9 +78,13 @@ public final class StatementChecks {
     }
 
     private static void compare(BigDecimal reported, BigDecimal sum, Check check, String reason, List<Hold> holds) {
-        if (reported.subtract(sum).abs().compareTo(TOLERANCE) > 0) {
+        if (!agree(reported, sum)) {
             holds.add(new Hold(check, reason));
         }
+    }
+
+    private static boolean agree(BigDecimal reported, BigDecimal sum) {
+        return reported.subtract(sum).abs().compareTo(TOLERANCE) <= 0;
     }
 
     private static void checkScale(Amounts current, Amounts previous, List<Hold> holds) {

@@ -65,6 +65,24 @@ class StatementChecksTest {
         assertThat(check(values)).isEmpty();
     }
 
+    @Test
+    void aBanksMinorityInterestMaySitInsideItsLiabilities() {
+        Map<Item, BigDecimal> values = sound();
+        values.put(Item.MINORITY_INTEREST, new BigDecimal("50"));
+
+        assertThat(StatementChecks.check(
+                ReportingKind.BANK, Basis.CONSOLIDATED, amounts(values), Optional.empty())).isEmpty();
+        // Only a bank prints it that way.
+        for (ReportingKind kind : List.of(ReportingKind.GENERAL, ReportingKind.NBFC, ReportingKind.INSURER)) {
+            assertThat(StatementChecks.check(kind, Basis.CONSOLIDATED, amounts(values), Optional.empty()))
+                    .extracting(Hold::check).containsExactly(Check.BALANCE_SHEET);
+        }
+        values.put(Item.TOTAL_LIABILITIES, new BigDecimal("320"));
+        assertThat(StatementChecks.check(
+                ReportingKind.BANK, Basis.CONSOLIDATED, amounts(values), Optional.empty()))
+                .extracting(Hold::check).containsExactly(Check.BALANCE_SHEET);
+    }
+
     @ParameterizedTest
     @EnumSource(ReportingKind.class)
     void eachMissingRequiredItemHoldsAndIsNotReadAsZero(ReportingKind kind) {

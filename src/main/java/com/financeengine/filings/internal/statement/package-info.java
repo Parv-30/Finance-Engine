@@ -1,4 +1,4 @@
 /**
- * Reading the statement sheet and checking the figures of a statement. Nothing here is stored.
+ * Reading the statement sheet, checking the figures of a statement, and storing and reviewing it.
  */
 package com.financeengine.filings.internal.statement;
