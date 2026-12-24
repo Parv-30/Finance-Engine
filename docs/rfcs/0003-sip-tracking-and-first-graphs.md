@@ -424,3 +424,7 @@ Decided by the owner on 2026-12-23:
   starts.
 
 None open.
+
+Amendment 2026-12-24 (XIRR dates; chosen on the owner's instruction to decide): in the XIRR
+cash flows a purchase is dated by the date of the NAV it was allotted at, not by its due
+date. A purchase with no allotment keeps its current treatment.
