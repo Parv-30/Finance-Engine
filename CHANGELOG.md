@@ -13,6 +13,8 @@ that reaches it.
   `/api/v1/companies` and a Companies page
 - Reading and checking a typed sheet of a company's figures; nothing is saved
 - Company scoring (scorecard version 1) with warning signs
+- A website downloader that follows `robots.txt`, off by default
+  (`finance.filings.scrape-enabled`) and not called by anything
 - Screening rules and saved shortlists (migration `research/V1`); screening is not
   connected to real figures or prices and there is no page
 - Share price storage (migration `marketdata/V7`): import of a simple CSV layout,
