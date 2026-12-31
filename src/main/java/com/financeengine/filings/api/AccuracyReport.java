@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param switchedOnVersion the reader version automatic acceptance is switched on for, empty if none
  * @param yearsHeldXbrl company years with a basis left out because their XBRL is held for review
  * @param filesNotRead files with XBRL for the year that no read finished with a reader version, so that they
- *         are in none of the counts
+ *         are in no version's counts but as missing figures
  * @param versions the current one first; a version with nothing measured is left out
  */
 public record AccuracyReport(String currentVersion, String switchedOnVersion, int filesNotRead,
@@ -27,7 +27,8 @@ public record AccuracyReport(String currentVersion, String switchedOnVersion, in
      * @param uncheckedAccepted figures that could be accepted and that XBRL does not give, so nothing says
      *         they are right
      * @param filesNotRead files with XBRL for the year that other reads know of and this version has not read
-     * @param reading every file read, against XBRL, also where the checks held it
+     * @param reading every file with XBRL for the year, against XBRL, also where the checks held it; all
+     *         the figures of a file in {@code filesNotRead} are missing
      * @param wrongAccepted the number that matters: figures that could be accepted and differ from XBRL
      */
     public record Version(String readerVersion, int statements, int statementsAccepted, int figures,

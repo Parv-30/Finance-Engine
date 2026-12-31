@@ -83,7 +83,7 @@ export function AccuracyView({ report, chosen, onChoose }: ViewProps) {
           <div className="warnbox">
             <b>Version {chosen} has not been measured.</b> Read reports of years whose data file you have saved.
           </div>
-          <NotCounted files={filesNotRead} heldYears={yearsHeldXbrl} />
+          <NotCounted files={filesNotRead} heldYears={yearsHeldXbrl} measured={false} />
         </>
       )}
     </>
@@ -107,7 +107,7 @@ function Switch({ current, switchedOn }: { current: string; switchedOn: string }
 }
 
 /** What is missing from the wrong count, so that it is not taken for more than it is. */
-function NotCounted({ files, heldYears }: { files: number; heldYears: number }) {
+function NotCounted({ files, heldYears, measured }: { files: number; heldYears: number; measured: boolean }) {
   return (
     <>
       {files > 0 && (
@@ -115,7 +115,8 @@ function NotCounted({ files, heldYears }: { files: number; heldYears: number }) 
           {files === 1
             ? '1 file with a data file for the year is not read by this version'
             : `${files} files with a data file for the year are not read by this version`}
-          , so nothing from {files === 1 ? 'it' : 'them'} is counted.
+          , so nothing from {files === 1 ? 'it' : 'them'} {measured ? 'can show as wrong' : 'is counted'}.
+          {measured && ` All ${files === 1 ? 'its' : 'their'} figures count as missing.`}
         </p>
       )}
       {heldYears > 0 && (
@@ -147,7 +148,7 @@ function Measured({ version, on, heldYears }: { version: AccuracyVersion; on: bo
           </p>
         </>
       )}
-      <NotCounted files={version.filesNotRead} heldYears={heldYears} />
+      <NotCounted files={version.filesNotRead} heldYears={heldYears} measured />
       {uncheckedAccepted > 0 && (
         <p>
           {uncheckedAccepted === 1
@@ -184,6 +185,12 @@ function Measured({ version, on, heldYears }: { version: AccuracyVersion; on: bo
           <dt>Figures read correctly</dt>
           <dd>
             {reading.correct} of {reading.total}
+            {version.filesNotRead > 0 && (
+              <div className="lab">
+                including every figure of {version.filesNotRead} {version.filesNotRead === 1 ? 'file' : 'files'} not
+                read
+              </div>
+            )}
           </dd>
         </div>
       </dl>

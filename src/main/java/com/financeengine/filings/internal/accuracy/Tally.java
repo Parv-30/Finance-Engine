@@ -5,6 +5,7 @@ import com.financeengine.filings.api.Company;
 import com.financeengine.filings.api.FigureRecord;
 import com.financeengine.filings.api.Item;
 import com.financeengine.filings.api.StatementRecord;
+import com.financeengine.filings.internal.accuracy.MeasuredAccuracy.Answer;
 import com.financeengine.filings.internal.accuracy.MeasuredAccuracy.FileKey;
 import com.financeengine.filings.internal.accuracy.MeasuredAccuracy.YearKey;
 import com.financeengine.filings.internal.statement.PdfReading;
@@ -13,6 +14,7 @@ import com.financeengine.filings.internal.statement.ReadEvidence;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,8 +29,7 @@ class Tally {
     private final Set<FileKey> counted = new HashSet<>();
     private final Map<YearKey, Year> years = new LinkedHashMap<>();
     private final Count total = new Count();
-    /** By name, as the companies are given. */
-    private final Map<UUID, Named> companies = new LinkedHashMap<>();
+    private final Map<UUID, Count> companies = new HashMap<>();
     private final Map<Item, Count> items = new EnumMap<>(Item.class);
 
     private static final class Count {
@@ -40,9 +41,6 @@ class Tally {
         AccuracyReport.Counts report() {
             return new AccuracyReport.Counts(correct, wrong, missing);
         }
-    }
-
-    private record Named(String name, Count count) {
     }
 
     private static final class Year {
@@ -61,13 +59,12 @@ class Tally {
 
     void statement(Company company, YearKey year, StatementRecord key) {
         years.computeIfAbsent(year, one -> new Year(key.figures().size()));
-        companies.computeIfAbsent(company.id(), id -> new Named(company.name(), new Count()));
     }
 
     /**
      * Counts a file once, by the first reading given of it: the newest.
      *
-     * @param reading null if the read found nothing
+     * @param reading null if the file gave nothing
      */
     void reading(Company company, FileKey file, StatementRecord key, ReadEvidence reading) {
         if (!counted.add(file)) {
@@ -79,7 +76,7 @@ class Tally {
         }
         for (FigureRecord answer : key.figures()) {
             PdfReading.Figure figure = read.get(answer.item());
-            List<Count> counts = List.of(total, companies.get(company.id()).count(),
+            List<Count> counts = List.of(total, companies.computeIfAbsent(company.id(), id -> new Count()),
                     items.computeIfAbsent(answer.item(), item -> new Count()));
             if (figure == null) {
                 counts.forEach(count -> count.missing++);
@@ -124,20 +121,27 @@ class Tally {
         }
     }
 
-    /** @param files all those with XBRL for the year that any read knows of */
-    AccuracyReport.Version report(String version, int files) {
+    /**
+     * To be asked once, after every reading is given.
+     *
+     * @param followed every company, in the order to list them
+     * @param files all those with XBRL for the year that any read knows of
+     */
+    AccuracyReport.Version report(String version, List<Company> followed, Map<FileKey, Answer> files) {
+        int notRead = files.size() - counted.size();
+        files.forEach((file, answer) -> reading(answer.company(), file, answer.key(), null));
         return new AccuracyReport.Version(version, years.size(),
                 (int) years.values().stream().filter(year -> year.accepted).count(),
                 years.values().stream().mapToInt(year -> year.figures).sum(),
                 years.values().stream().mapToInt(year -> year.covered.size()).sum(),
                 years.values().stream().mapToInt(year -> year.judged.size()).sum(),
                 years.values().stream().mapToInt(year -> year.unchecked.size()).sum(),
-                files - counted.size(),
+                notRead,
                 total.report(),
-                companies.entrySet()
-                        .stream()
-                        .map(one -> new AccuracyReport.OfCompany(one.getKey(), one.getValue().name(),
-                                one.getValue().count().report()))
+                followed.stream()
+                        .filter(company -> companies.containsKey(company.id()))
+                        .map(company -> new AccuracyReport.OfCompany(company.id(), company.name(),
+                                companies.get(company.id()).report()))
                         .toList(),
                 items.entrySet()
                         .stream()

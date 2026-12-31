@@ -6,6 +6,8 @@ Writes a dated dump of the database to data\backup.
 pg_dump asks for the database password itself, so it is not stored or printed here.
 The file holds private data and is not encrypted.
 
+To show that a backup can be restored, run restore-check.ps1.
+
 To restore, create an empty database and load the file into it. Creating a database needs
 a role that may do so, which the application's role may not:
 

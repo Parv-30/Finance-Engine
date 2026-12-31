@@ -164,7 +164,7 @@ class MeasuredAccuracyTest {
     }
 
     @Test
-    void aReadThatFoundNothingIsAllMissingAndOneWithoutAVersionIsReported() {
+    void aReadThatFoundNothingIsAllMissingAlsoWhereItHasNoVersion() {
         UUID company = company("First");
         xbrl(company, END, StatementStatus.ACCEPTED);
         UUID empty = document(company, "empty", DocumentKind.ANNUAL_REPORT);
@@ -175,8 +175,32 @@ class MeasuredAccuracyTest {
         AccuracyReport report = report("");
 
         assertThat(report.filesNotRead()).isEqualTo(1);
-        assertThat(report.versions().getFirst().reading()).isEqualTo(new AccuracyReport.Counts(0, 0, 12));
+        assertThat(report.versions().getFirst().reading()).isEqualTo(new AccuracyReport.Counts(0, 0, 24));
         assertThat(report.versions().getFirst().statements()).isEqualTo(1);
+    }
+
+    @Test
+    void aCompanyWhoseOnlyFileWasNeverReadCountsAsMissingInEveryTable() {
+        UUID first = company("First");
+        UUID second = company("Second");
+        xbrl(first, END, StatementStatus.ACCEPTED);
+        xbrl(second, END, StatementStatus.ACCEPTED);
+        UUID refused = document(first, "refused", DocumentKind.ANNUAL_REPORT);
+        reads.addFirst(of(UUID.randomUUID(), refused, ReadStatus.FAILED, null, null));
+        read(second, "alone", DocumentKind.ANNUAL_REPORT, year());
+
+        AccuracyReport.Version version = report("").versions().getFirst();
+
+        assertThat(version.filesNotRead()).isEqualTo(1);
+        assertThat(version.reading()).isEqualTo(new AccuracyReport.Counts(11, 0, 13));
+        assertThat(version.companies()).extracting(AccuracyReport.OfCompany::name, AccuracyReport.OfCompany::reading)
+                .containsExactly(tuple("First", new AccuracyReport.Counts(0, 0, 12)),
+                        tuple("Second", new AccuracyReport.Counts(11, 0, 1)));
+        assertThat(version.items())
+                .contains(new AccuracyReport.OfItem(api(REVENUE), new AccuracyReport.Counts(1, 0, 1)));
+        // Coverage stays a matter of what this version did read.
+        assertThat(version.statements()).isEqualTo(1);
+        assertThat(version.figures()).isEqualTo(12);
     }
 
     @Test
@@ -251,6 +275,8 @@ class MeasuredAccuracyTest {
         assertThat(report.versions()).extracting(AccuracyReport.Version::readerVersion,
                         AccuracyReport.Version::filesNotRead)
                 .containsExactly(tuple(VERSION, 1), tuple("1-old", 0));
+        assertThat(report.versions()).extracting(AccuracyReport.Version::reading)
+                .containsExactly(new AccuracyReport.Counts(11, 0, 13), new AccuracyReport.Counts(22, 0, 2));
     }
 
     @ParameterizedTest

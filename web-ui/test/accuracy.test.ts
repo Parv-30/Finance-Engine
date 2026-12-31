@@ -117,6 +117,17 @@ test('what the wrong count leaves out stands beside it', () => {
   assert.match(text(report({ versions: [], yearsHeldXbrl: 2 })), /2 results are left out/);
 });
 
+test('unread files stand against the figures read correctly', () => {
+  const page = text(report({ versions: [version({ filesNotRead: 2 })] }));
+  assert.match(page, /Figures read correctly 30 of 36 including every figure of 2 files not read/);
+  assert.match(page, /2 files with a data file for the year are not read by this version.*count as missing/);
+  const one = text(report({ versions: [version({ filesNotRead: 1 })] }));
+  assert.match(one, /30 of 36 including every figure of 1 file not read/);
+  assert.doesNotMatch(text(report()), /including every figure/);
+  // With no counts at all there is nothing for them to be missing from.
+  assert.doesNotMatch(text(report({ versions: [], filesNotRead: 2 })), /count as missing/);
+});
+
 test('a wrong figure shows even where coverage has none accepted', () => {
   const none = version({ statementsAccepted: 0, figuresAccepted: 0, wrongAccepted: [wrong] });
   const page = text(report({ versions: [none] }));

@@ -18,6 +18,7 @@ import com.financeengine.filings.internal.statement.StatementStore;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +34,9 @@ import java.util.stream.Collectors;
  * <p>Coverage is judged with all else that is held and no XBRL. The wrong figures are sought more
  * widely, so that they are overstated rather than missed: over any choice of the other files, which
  * stands for any order they could have arrived in, and also with the XBRL of other years.
+ *
+ * <p>What was read is counted against every file whose answer is known: a file a version has not read
+ * is all missing, so that reading less never looks like reading better.
  */
 class MeasuredAccuracy implements Accuracy {
 
@@ -65,26 +69,27 @@ class MeasuredAccuracy implements Accuracy {
         all.forEach(read -> store.document(read.documentId())
                 .ifPresent(document -> documents.put(read.documentId(), document)));
         Map<String, Tally> tallies = new HashMap<>();
-        Set<FileKey> seen = new HashSet<>();
+        Map<FileKey, Answer> seen = new LinkedHashMap<>();
         Set<FileKey> measured = new HashSet<>();
         Set<YearKey> held = new HashSet<>();
-        for (Company company : companies.all()) {
+        List<Company> followed = companies.all();
+        for (Company company : followed) {
             measure(company, all, documents, tallies, seen, measured, held);
         }
-        Set<FileKey> unread = new HashSet<>(seen);
+        Set<FileKey> unread = new HashSet<>(seen.keySet());
         unread.removeAll(measured);
         List<AccuracyReport.Version> versions = tallies.keySet()
                 .stream()
                 .sorted(Comparator.comparing((String version) -> !version.equals(currentVersion))
                         .thenComparing(Comparator.reverseOrder()))
-                .map(version -> tallies.get(version).report(version, seen.size()))
+                .map(version -> tallies.get(version).report(version, followed, seen))
                 .toList();
         return new AccuracyReport(currentVersion, switchedOnVersion, unread.size(), held.size(), versions);
     }
 
     /** @param reads newest first */
     private void measure(Company company, List<ReadRecord> reads, Map<UUID, SourceDocument> documents,
-            Map<String, Tally> tallies, Set<FileKey> seen, Set<FileKey> measured, Set<YearKey> held) {
+            Map<String, Tally> tallies, Map<FileKey, Answer> seen, Set<FileKey> measured, Set<YearKey> held) {
         List<StatementRecord> statements = store.statements(company.id());
         Map<YearKey, StatementRecord> keys = answerKeys(company, statements);
         statements.stream()
@@ -111,7 +116,7 @@ class MeasuredAccuracy implements Accuracy {
                 continue;
             }
             FileKey file = new FileKey(document.sha256(), year);
-            seen.add(file);
+            seen.put(file, new Answer(company, key));
             ReadEvidence evidence = byRead.get(read.id());
             if (!finished(read, evidence)) {
                 continue;
@@ -169,5 +174,9 @@ class MeasuredAccuracy implements Accuracy {
     }
 
     record FileKey(String sha256, YearKey year) {
+    }
+
+    /** What a file should have been read as. */
+    record Answer(Company company, StatementRecord key) {
     }
 }
