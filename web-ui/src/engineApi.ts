@@ -97,6 +97,30 @@ export async function whatWentWrong(runId: string, signal?: AbortSignal): Promis
   return detail.steps.find((step) => step.status === 'DEAD')?.lastError ?? null;
 }
 
+const PLAIN_ERRORS: [RegExp, string][] = [
+  [/^Timed out after|Timeout/, 'It took too long and was stopped.'],
+  [/^Lease expired/, 'The app stopped while doing this, for example because the computer was turned off.'],
+  [/(IO|Connect|UnknownHost|Socket|HttpStatus)\w*Exception/, 'The app could not reach the website, or could not read a file.'],
+  [/SQL|DataAccess|DataIntegrity|Transaction\w*Exception|\.dao\./, 'The database could not read or save the information.'],
+];
+
+/** The server records errors as Java writes them. Only the sentences it wrote itself are shown as they are. */
+export function plainError(error: string | null): string {
+  if (error === null) {
+    return 'Nothing was recorded.';
+  }
+  const [, type, message] = /^((?:[\w$]+\.)+[\w$]+)(?::\s*([\s\S]*))?$/.exec(error) ?? [];
+  if (message && /(PermanentStep|StepDeferred)Exception$/.test(type)) {
+    return message;
+  }
+  // Only the type and the app's own wording are matched: another message may mention anything.
+  const known = PLAIN_ERRORS.find(([pattern]) => pattern.test(type ?? error));
+  if (known) {
+    return known[1];
+  }
+  return type ? 'The app ran into a problem it did not expect.' : error;
+}
+
 export async function decide(id: string, decision: 'approve' | 'reject'): Promise<string> {
   try {
     await post(`/api/v1/repairs/${encodeURIComponent(id)}/${decision}`);

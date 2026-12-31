@@ -75,6 +75,22 @@ class JdbcNavHistory implements NavHistory {
                 .list();
     }
 
+    // The date from which a fund's history is complete; the one rule both queries below use.
+    private static final String COMPLETE_FROM = """
+            coalesce(
+                (select history_from from marketdata.followed_scheme where scheme_code = :scheme),
+                coverage.full_from)""";
+
+    @Override
+    public boolean historyComplete(int schemeCode, LocalDate date) {
+        return jdbc.sql("select exists (select 1 from marketdata.nav_coverage as coverage "
+                        + "where coverage.id = 1 and cast(:date as date) >= " + COMPLETE_FROM + ")")
+                .param("scheme", schemeCode)
+                .param("date", date)
+                .query(Boolean.class)
+                .single();
+    }
+
     // One statement, so that the coverage, the price and the held rows belong to the same moment.
     @Override
     public Optional<NavPoint> allotmentNav(int schemeCode, LocalDate tradeDate, int maxDays) {
@@ -87,9 +103,7 @@ class JdbcNavHistory implements NavHistory {
                     order by nav_date
                     limit 1) as first
                 where coverage.id = 1
-                    and cast(:trade as date) >= coalesce(
-                        (select history_from from marketdata.followed_scheme where scheme_code = :scheme),
-                        coverage.full_from)
+                    and cast(:trade as date) >= %s
                     and first.nav_date <= coverage.covered_through
                     and first.nav_date - cast(:trade as date) <= :maxDays
                     and not exists (
@@ -100,7 +114,7 @@ class JdbcNavHistory implements NavHistory {
                         select 1 from marketdata.nav_held
                         where gap_scheme_code = :scheme
                             and gap_date >= cast(:trade as date) and gap_date < first.nav_date)
-                """)
+                """.formatted(COMPLETE_FROM))
                 .param("scheme", schemeCode)
                 .param("trade", tradeDate)
                 .param("maxDays", maxDays)

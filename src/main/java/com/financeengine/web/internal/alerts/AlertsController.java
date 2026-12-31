@@ -22,6 +22,7 @@ import com.financeengine.marketdata.api.PriceSeries;
 import com.financeengine.marketdata.api.SharePrices;
 import com.financeengine.portfolio.api.Portfolio;
 import com.financeengine.portfolio.api.PortfolioAlerts;
+import com.financeengine.portfolio.api.StuckPurchase;
 import com.financeengine.research.api.ScreenEntry;
 import com.financeengine.research.api.ShortlistAlerts;
 import com.financeengine.research.api.Shortlists;
@@ -247,10 +248,23 @@ class AlertsController {
                 .map(stuck -> new Alert("PURCHASE_STUCK", Severity.ACT,
                         "A SIP purchase in " + stuck.fundName() + " is still waiting",
                         "The purchase of Rs " + stuck.amount().toPlainString() + " dated " + stuck.tradeDate()
-                                + " has no units yet. Check with your bank that it was paid, then confirm it "
-                                + "or mark it as failed.",
+                                + " has no units yet. " + whatToDo(stuck.why()),
                         INVESTMENTS, stuck.tradeDate()))
                 .toList();
+    }
+
+    // Only the last one puts the payment in doubt; the others are the app's own missing prices.
+    private static String whatToDo(StuckPurchase.Why why) {
+        return switch (why) {
+            case HISTORY_NOT_LOADED -> "The fund's price history has not been loaded back to that date. This does "
+                    + "not mean the payment failed. Do not mark it as failed for this: open Investments and press "
+                    + "Load past prices. If it still waits after that, enter the units from your statement.";
+            case PRICE_NOT_CERTAIN -> "The price for that date is not stored, or is not certain. This does not "
+                    + "mean the payment failed. Do not mark it as failed for this: look on the Review page for a "
+                    + "price waiting for you and on the Engine page that the daily download works, or enter the "
+                    + "units from your statement.";
+            case UNEXPLAINED -> "Check with your bank that it was paid, then confirm it or mark it as failed.";
+        };
     }
 
     private List<Alert> fundFalls() {

@@ -93,6 +93,20 @@ class JdbcNavHistoryAllotmentIT {
     }
 
     @Test
+    void historyIsCompleteOnlyFromWhereItHasBeenLoaded() {
+        assertThat(history.historyComplete(FUND, LocalDate.parse("2026-12-10"))).isFalse();
+
+        coverage("2026-12-10", "2026-12-31");
+        assertThat(history.historyComplete(FUND, LocalDate.parse("2026-12-09"))).isFalse();
+        assertThat(history.historyComplete(FUND, LocalDate.parse("2026-12-10"))).isTrue();
+
+        history.follow(FUND);
+        jdbc.sql("update marketdata.followed_scheme set history_from = '2026-12-01'").update();
+        assertThat(history.historyComplete(FUND, LocalDate.parse("2026-12-09"))).isTrue();
+        assertThat(history.historyComplete(OTHER, LocalDate.parse("2026-12-09"))).isFalse();
+    }
+
+    @Test
     void thereIsNoneWhileNothingHasBeenCovered() {
         price(FUND, "2026-12-10", "10");
 

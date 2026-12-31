@@ -6,6 +6,7 @@ import {
   jobName,
   loadJobs,
   pastLine,
+  plainError,
   plainReason,
   whatWentWrong,
   type Repair,
@@ -251,4 +252,28 @@ test('reasons are put in plain words, and past repairs take one line each', () =
   assert.equal(pastLine(repair({ status: 'REJECTED' })), 'Rejected by you');
   assert.equal(pastLine(repair({ status: 'RETRIED' })), 'Tried again by itself');
   assert.match(pastLine(repair({ status: 'NOT_REPAIRABLE', reason: 'The saved file is missing' })), /^Could not be fixed: /);
+});
+
+test('what went wrong is told in plain words, never with a class name', () => {
+  assert.equal(plainError(null), 'Nothing was recorded.');
+  assert.equal(
+    plainError('com.financeengine.engine.api.PermanentStepException: The stored NAV file is missing'),
+    'The stored NAV file is missing',
+  );
+  assert.match(plainError('java.net.ConnectException'), /could not reach/);
+  assert.match(plainError('java.net.http.HttpTimeoutException: request timed out'), /took too long/);
+  assert.match(plainError('Timed out after PT3M'), /took too long/);
+  assert.match(plainError('Lease expired before an outcome was recorded'), /app stopped/);
+  assert.match(plainError('org.springframework.dao.DataIntegrityViolationException: PreparedStatementCallback'), /database/);
+  for (const raw of ['java.lang.IllegalStateException: x', 'a.b.SomeError', 'java.lang.NullPointerException']) {
+    assert.doesNotMatch(plainError(raw), /Exception|Error|java|a\.b/);
+  }
+  assert.equal(plainError('The job was cancelled'), 'The job was cancelled');
+});
+
+test('a failed price download says that Try again reads the same saved file', () => {
+  const run = { id: 'run1', workflowName: 'marketdata.nav-collection', status: 'FAILED', createdAt: '2026-12-28T06:00:00Z', finishedAt: null };
+
+  assert.match(failedJobs({ runs: [run], unchecked: [] }, []), /same saved file.*Run now/s);
+  assert.doesNotMatch(failedJobs({ runs: [{ ...run, workflowName: 'filings.collect-site' }], unchecked: [] }, []), /Run now/);
 });

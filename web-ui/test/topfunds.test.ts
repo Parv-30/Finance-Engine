@@ -72,6 +72,10 @@ test('a ranking shows its date, every figure as it was sent and the funds left o
   assert.match(html, /What is Completeness/);
 });
 
+test('no date is claimed for a list with no fund in it', () => {
+  assert.doesNotMatch(view({ ...ready, funds: [] }), /prices up to/);
+});
+
 test('a fund also shows how bumpy it was and how long a fall took to win back', () => {
   const html = view(ready);
 

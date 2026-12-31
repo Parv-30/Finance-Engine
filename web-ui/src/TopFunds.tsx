@@ -86,7 +86,7 @@ export function RankingView({ ranking }: { ranking: Ranking }) {
 
   return (
     <>
-      <p className="lab gap">Ranked on prices up to {formatDate(ranking.asOf!)}</p>
+      {ranking.funds.length > 0 && <p className="lab gap">Ranked on prices up to {formatDate(ranking.asOf!)}</p>}
       {ranking.funds.length === 0 ? (
         <p role="status">No fund could be ranked here.</p>
       ) : (

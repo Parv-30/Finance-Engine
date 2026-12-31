@@ -10,6 +10,7 @@ import com.financeengine.marketdata.api.NavHistory;
 import com.financeengine.marketdata.api.NavPoint;
 import com.financeengine.marketdata.api.Scheme;
 import com.financeengine.portfolio.api.FundFall;
+import com.financeengine.portfolio.api.StuckPurchase;
 import com.financeengine.portfolio.api.Transaction;
 import com.financeengine.portfolio.api.TransactionKind;
 import com.financeengine.portfolio.api.TransactionStatus;
@@ -121,6 +122,29 @@ class StoredPortfolioAlertsTest {
             assertThat(stuck.tradeDate()).isEqualTo(date("2026-12-20"));
             assertThat(stuck.amount()).isEqualByComparingTo("5000");
         });
+    }
+
+    @Test
+    void aPurchaseWaitingBecausePastPricesWereNotLoadedSaysSo() {
+        holds(sipRow(UUID.randomUUID(), "2026-12-01", TransactionStatus.PENDING));
+        when(navs.historyComplete(FUND, date("2026-12-01"))).thenReturn(false);
+
+        assertThat(alerts.stuck(10)).singleElement()
+                .satisfies(stuck -> assertThat(stuck.why()).isEqualTo(StuckPurchase.Why.HISTORY_NOT_LOADED));
+    }
+
+    @Test
+    void aPurchaseWithLoadedHistoryIsUnexplainedOnlyIfItsPriceIsCertain() {
+        holds(sipRow(UUID.randomUUID(), "2026-12-01", TransactionStatus.PENDING));
+        when(properties.allotmentMaxDays()).thenReturn(7);
+        when(navs.historyComplete(FUND, date("2026-12-01"))).thenReturn(true);
+
+        assertThat(alerts.stuck(10)).singleElement()
+                .satisfies(stuck -> assertThat(stuck.why()).isEqualTo(StuckPurchase.Why.PRICE_NOT_CERTAIN));
+
+        when(navs.allotmentNav(FUND, date("2026-12-01"), 7)).thenReturn(Optional.of(point("2026-12-01", "10")));
+        assertThat(alerts.stuck(10)).singleElement()
+                .satisfies(stuck -> assertThat(stuck.why()).isEqualTo(StuckPurchase.Why.UNEXPLAINED));
     }
 
     private static Transaction row(TransactionKind kind, TransactionStatus status, String units) {

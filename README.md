@@ -562,6 +562,9 @@ the first backfill:
 .\scripts\portfolio.ps1 backfill
 ```
 
+On the site, the **Load past prices** button under your SIPs on the Investments page
+starts the same backfill, after asking you to confirm.
+
 The scheme code and figures above are made up. `-EndDate` and `-Port` are optional.
 The script asks for the login password and works in Windows PowerShell 5.1.
 

@@ -59,6 +59,11 @@ class NavHistoryApiTest {
         }
 
         @Override
+        public boolean historyComplete(int schemeCode, LocalDate date) {
+            throw new AssertionError("not used");
+        }
+
+        @Override
         public void follow(int schemeCode) {
             throw new AssertionError("not used");
         }

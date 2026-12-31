@@ -91,6 +91,18 @@ class RankingServiceTest {
     }
 
     @Test
+    void theDateShownIsThatOfTheNewestPriceUsedNotOfTheDaysCovered() {
+        catalogue.funds(LARGE, 1, 5);
+        // covered for three more days, in which no price was published
+        catalogue.range = new LoadedRange(FIVE_AGO.minusDays(14), AS_OF.plusDays(3));
+
+        Ranking ranking = service.top(FundGroup.EQUITY, Optional.empty(), 20);
+
+        assertThat(ranking.state()).isEqualTo(RankingState.READY);
+        assertThat(ranking.asOf()).isEqualTo(AS_OF);
+    }
+
+    @Test
     void aCategoryNarrowsTheListAndTheCounts() {
         catalogue.funds(LARGE, 1, 5);
         catalogue.funds(MID, 11, 15);
@@ -176,7 +188,8 @@ class RankingServiceTest {
         assertThat(catalogue.listings).isEqualTo(1);
 
         catalogue.range = new LoadedRange(catalogue.range.from(), AS_OF.plusDays(1));
-        assertThat(service.top(FundGroup.EQUITY, Optional.empty(), 20).asOf()).isEqualTo(AS_OF.plusDays(1));
+        // no price is dated on the new day
+        assertThat(service.top(FundGroup.EQUITY, Optional.empty(), 20).asOf()).isEqualTo(AS_OF);
         assertThat(catalogue.listings).isEqualTo(2);
     }
 

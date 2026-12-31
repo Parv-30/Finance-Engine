@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   deleteTransaction,
   portfolioSummary,
+  post,
   sips,
   transactions,
   updateTransaction,
@@ -62,10 +63,88 @@ export function Investments() {
             </p>
           )}
           <Plans plans={plans} nameOf={nameOf} />
+          {plans.length > 0 && <PastPrices />}
           <Entries rows={rows} nameOf={nameOf} />
         </>
       )}
     </>
+  );
+}
+
+const loadPastPrices = () => post('/api/v1/marketdata/nav-jobs', { kind: 'BACKFILL' });
+
+const REFUSALS: Record<string, string> = {
+  'A job is unfinished': 'Past prices or a reload is already running. Wait for it to finish.',
+  'Backfill is switched off': 'Loading past prices is switched off in the settings.',
+  'No NAV history has been collected yet; run the daily collection first':
+    'Run the daily price download on the Engine page first.',
+};
+
+export const loadRefusal = (reason: string) => REFUSALS[reason] ?? reason;
+
+function PastPrices() {
+  const [asking, setAsking] = useState(false);
+  const [started, setStarted] = useState(false);
+  const { blocked, problem, send } = useSend(() => setStarted(true));
+
+  return (
+    <>
+      <LoadPastPrices
+        asking={asking}
+        blocked={blocked}
+        onAsk={(next) => {
+          setStarted(false);
+          setAsking(next);
+        }}
+        onStart={() => {
+          setAsking(false);
+          send(loadPastPrices);
+        }}
+      />
+      {started && (
+        <p role="status">
+          Started. It downloads slowly and carries on while the app is running. See the Engine page for progress.
+        </p>
+      )}
+      {problem && <p role="alert">{loadRefusal(problem)}</p>}
+    </>
+  );
+}
+
+interface LoadProps {
+  asking: boolean;
+  blocked: boolean;
+  onAsk: (asking: boolean) => void;
+  onStart: () => void;
+}
+
+/** Only the owner starts this (ADR 0021), so it says the risk and asks first. */
+export function LoadPastPrices({ asking, blocked, onAsk, onStart }: LoadProps) {
+  if (!asking) {
+    return (
+      <div className="actions">
+        <button type="button" className="act" disabled={blocked} onClick={() => onAsk(true)}>
+          Load past prices
+        </button>
+        <span className="lab">For the funds you have a SIP in, back to your first SIP date.</span>
+      </div>
+    );
+  }
+  return (
+    <div className="confirm" role="group" aria-label="Confirm loading past prices">
+      <p>
+        This downloads past prices from the publisher&rsquo;s website, at least 2 minutes apart. No permission for this
+        has been obtained, so you do it at your own risk. Load them?
+      </p>
+      <div className="actions">
+        <button type="button" className="act fill" disabled={blocked} onClick={onStart}>
+          Yes, load them
+        </button>
+        <button type="button" className="act" onClick={() => onAsk(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

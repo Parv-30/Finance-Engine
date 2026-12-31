@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 class RankingService implements FundRankings {
 
@@ -42,7 +43,8 @@ class RankingService implements FundRankings {
     /** What was worked out for a group; {@code etfs} are in no category. */
     private record GroupResult(LoadedRange range, Map<String, CategoryRanking> categories,
             Map<Integer, ListedFund> funds, Map<Integer, String> categoryOf,
-            Map<String, Map<Exclusion, Integer>> leftOut, int etfs, int unclassified) {
+            Map<String, Map<Exclusion, Integer>> leftOut, int etfs, int unclassified,
+            Map<String, LocalDate> newestPrice) {
     }
 
     @Override
@@ -63,7 +65,13 @@ class RankingService implements FundRankings {
         GroupResult result = kept.compute(group, (key, previous) ->
                 previous != null && previous.range().equals(range.get()) ? previous : calculate(key, range.get()));
         List<String> wanted = category.map(List::of).orElse(names);
-        return new Ranking(RankingState.READY, range.get().through(), names,
+        // The days covered can run past the last published price, so that price's own date is shown.
+        LocalDate newest = wanted.stream()
+                .map(result.newestPrice()::get)
+                .filter(date -> date != null)
+                .max(LocalDate::compareTo)
+                .orElse(range.get().through());
+        return new Ranking(RankingState.READY, newest, names,
                 excluded(result, wanted, category.isEmpty()), result.unclassified(), best(result, wanted, limit));
     }
 
@@ -90,12 +98,14 @@ class RankingService implements FundRankings {
         Map<String, CategoryRanking> rankings = new HashMap<>();
         Map<Integer, ListedFund> funds = new HashMap<>();
         Map<Integer, String> categoryOf = new HashMap<>();
+        Map<String, LocalDate> newestPrice = new HashMap<>();
         listed.forEach((name, peers) -> {
             peers.forEach(fund -> {
                 funds.put(fund.schemeCode(), fund);
                 categoryOf.put(fund.schemeCode(), name);
             });
-            rankings.put(name, rank(peers, asOf));
+            rankings.put(name, rank(peers, asOf, date -> newestPrice.merge(name, date,
+                    (one, other) -> one.isAfter(other) ? one : other)));
         });
         Map<String, Map<Exclusion, Integer>> leftOut = new HashMap<>();
         int etfs = 0;
@@ -111,7 +121,7 @@ class RankingService implements FundRankings {
         }
         // only those with a current price: an old heading of a fund long closed is nothing to report
         int unclassified = catalogue.series(unlisted, asOf.minusDays(DAYS_A_PRICE_STANDS), asOf).size();
-        return new GroupResult(range, rankings, funds, categoryOf, leftOut, etfs, unclassified);
+        return new GroupResult(range, rankings, funds, categoryOf, leftOut, etfs, unclassified, newestPrice);
     }
 
     private static Optional<FundCategories.Category> category(String heading) {
@@ -119,9 +129,10 @@ class RankingService implements FundRankings {
     }
 
     /** One category at a time, so that only its prices are in memory. */
-    private CategoryRanking rank(List<ListedFund> peers, LocalDate asOf) {
+    private CategoryRanking rank(List<ListedFund> peers, LocalDate asOf, Consumer<LocalDate> priceDate) {
         Map<Integer, List<NavPoint>> prices = catalogue.series(
                 peers.stream().map(ListedFund::schemeCode).toList(), earliestPriceNeeded(asOf), asOf);
+        prices.values().forEach(series -> priceDate.accept(series.getLast().date()));
         CategoryRanking ranking = CategoryRanking.of(prices.entrySet().stream()
                 .map(entry -> new FundSeries(entry.getKey(), entry.getValue()))
                 .toList(), asOf);

@@ -766,7 +766,9 @@ saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 2
 ## Fund rankings
 
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. See
-[Top funds](../README.md#top-funds) for the parameters and the method.
+[Top funds](../README.md#top-funds) for the parameters and the method. `asOf` is the date
+of the newest price used; while the history is not loaded it is the date collected up
+to, or null.
 
 Each ranked fund also has these four fields, which are not part of the score. The
 first three are percent as strings, and `recoveryDays` is a number.
@@ -929,7 +931,7 @@ Worked out at each request and stored nowhere.
 | `DELIVERY_FAILED` | There are dead event deliveries |
 | `NAVS_OLD` | The newest NAV date is more than `nav-stale-days` old |
 | `ROWS_HELD` | Fund prices, company results or share prices wait for review (one alert each) |
-| `PURCHASE_STUCK` | A SIP purchase is `PENDING` more than `stuck-days` after its date |
+| `PURCHASE_STUCK` | A SIP purchase is `PENDING` more than `stuck-days` after its date. `whatToDo` suggests checking with the bank only if the fund's history is loaded and its price is certain |
 | `FUND_FELL` (`KNOW`) | A held fund is at least `fund-fall-percent` below its highest price of `fall-days` days |
 | `SHARE_FELL` (`KNOW`) | A company that passed the newest saved shortlist is at least `share-fall-percent` below its highest adjusted close of those days |
 | `NOT_CHECKED` | Something could not be checked: a part failed, no NAV is stored, or prices are missing or cannot be compared for a fall |

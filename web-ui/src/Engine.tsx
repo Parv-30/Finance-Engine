@@ -3,6 +3,7 @@ import { formatDate, formatNav } from './format.ts';
 import {
   checkName,
   checkResult,
+  DAILY_DOWNLOAD,
   decide,
   FAILED_LIMIT,
   jobName,
@@ -12,6 +13,7 @@ import {
   loadRecent,
   loadRepairs,
   pastLine,
+  plainError,
   retryRun,
   retryUpdate,
   startDownload,
@@ -321,6 +323,12 @@ export function FailedJobs({ jobs, dead, blocked, onRetryRun, onRetryDelivery }:
               Try again
             </button>
           </div>
+          {run.workflowName === DAILY_DOWNLOAD && (
+            <p className="lab">
+              If the downloaded file itself was bad, &ldquo;Try again&rdquo; only reads the same saved file again. Use
+              &ldquo;Run now&rdquo; below to download a fresh one.
+            </p>
+          )}
           <RunError runId={run.id} />
         </div>
       ))}
@@ -340,7 +348,7 @@ export function FailedJobs({ jobs, dead, blocked, onRetryRun, onRetryDelivery }:
           </div>
           <details className="entry">
             <summary>What went wrong</summary>
-            <p className="raw">{update.lastError ?? 'Nothing was recorded.'}</p>
+            <p>{plainError(update.lastError)}</p>
           </details>
         </div>
       ))}
@@ -364,7 +372,7 @@ function RunErrorText({ runId }: { runId: string }) {
   if (loaded.state !== 'done') {
     return <p className="lab">{loaded.state === 'failed' ? 'This could not be loaded.' : 'Loading\u2026'}</p>;
   }
-  return <p className="raw">{loaded.value ?? 'Nothing was recorded.'}</p>;
+  return <p>{plainError(loaded.value)}</p>;
 }
 
 function Recent() {

@@ -36,6 +36,12 @@ public interface NavHistory {
     Optional<NavPoint> allotmentNav(int schemeCode, LocalDate tradeDate, int maxDays);
 
     /**
+     * Whether the fund's price history has been loaded back to the date, by the same rule as
+     * {@link #allotmentNav}. False while nothing has been collected.
+     */
+    boolean historyComplete(int schemeCode, LocalDate date);
+
+    /**
      * Records that the owner holds the fund, so that its history is tracked on its own. Joins the
      * caller's transaction. Following again changes nothing. The scheme is not looked up: the
      * caller checks that it exists.

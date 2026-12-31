@@ -55,8 +55,17 @@ class StoredPortfolioAlerts implements PortfolioAlerts {
                 .filter(row -> row.sipId() != null && row.status() == TransactionStatus.PENDING)
                 .filter(row -> row.tradeDate().isBefore(oldestAllowed))
                 .map(row -> new StuckPurchase(row.id(), row.schemeCode(), name(row.schemeCode()),
-                        row.tradeDate(), row.amount()))
+                        row.tradeDate(), row.amount(), why(row)))
                 .toList();
+    }
+
+    private StuckPurchase.Why why(Transaction row) {
+        if (!navs.historyComplete(row.schemeCode(), row.tradeDate())) {
+            return StuckPurchase.Why.HISTORY_NOT_LOADED;
+        }
+        return navs.allotmentNav(row.schemeCode(), row.tradeDate(), properties.allotmentMaxDays()).isEmpty()
+                ? StuckPurchase.Why.PRICE_NOT_CERTAIN
+                : StuckPurchase.Why.UNEXPLAINED;
     }
 
     private List<Integer> heldFunds() {

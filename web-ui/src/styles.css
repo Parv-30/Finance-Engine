@@ -98,7 +98,7 @@ header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 28px;
+  gap: 12px 20px;
   min-height: 64px;
 }
 
@@ -110,7 +110,7 @@ header {
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px;
+  gap: 16px;
 }
 
 nav a {

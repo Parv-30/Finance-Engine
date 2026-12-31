@@ -172,7 +172,7 @@ class AlertsApiTest {
     @Test
     void stuckPurchasesAndFallsAreWordedPlainly() throws Exception {
         when(portfolioAlerts.stuck(10)).thenReturn(List.of(new StuckPurchase(UUID.randomUUID(), 101,
-                "Made-up Fund", date("2026-12-01"), new BigDecimal("5000.00"))));
+                "Made-up Fund", date("2026-12-01"), new BigDecimal("5000.00"), StuckPurchase.Why.UNEXPLAINED)));
         when(portfolioAlerts.falls(TEN, 90)).thenReturn(List.of(new FundFall(101, "Made-up Fund",
                 new BigDecimal("125.00"), date("2026-11-10"), new BigDecimal("110.00"), date("2026-12-30"),
                 new BigDecimal("12.00"))));
@@ -182,12 +182,35 @@ class AlertsApiTest {
 
         assertThat(alerts())
                 .contains("A SIP purchase in Made-up Fund is still waiting",
-                        "The purchase of Rs 5000.00 dated 2026-12-01 has no units yet.")
+                        "The purchase of Rs 5000.00 dated 2026-12-01 has no units yet.",
+                        "Check with your bank that it was paid")
                 .contains("Made-up Fund is 12.00% below its recent high",
                         "It was 125.00 on 2026-11-10 and 110.00 on 2026-12-30.",
                         "not a signal to sell", "\"severity\":\"KNOW\"")
                 .contains("Alpha is 25.00% below its recent high",
                         "\"href\":\"#/companies/" + COMPANY + "\"");
+    }
+
+    @Test
+    void aPurchaseWithoutPastPricesNeverSuggestsThatThePaymentFailed() throws Exception {
+        stuckBecause(StuckPurchase.Why.HISTORY_NOT_LOADED);
+
+        assertThat(alerts())
+                .contains("price history has not been loaded", "Load past prices", "Do not mark it as failed")
+                .doesNotContain("your bank", "or mark it as failed");
+    }
+
+    @Test
+    void aPurchaseWhosePriceIsNotCertainDoesNotSuggestThatThePaymentFailed() throws Exception {
+        stuckBecause(StuckPurchase.Why.PRICE_NOT_CERTAIN);
+
+        assertThat(alerts()).contains("is not stored, or is not certain", "Do not mark it as failed")
+                .doesNotContain("your bank", "or mark it as failed");
+    }
+
+    private void stuckBecause(StuckPurchase.Why why) {
+        when(portfolioAlerts.stuck(10)).thenReturn(List.of(new StuckPurchase(UUID.randomUUID(), 101,
+                "Made-up Fund", date("2026-12-01"), new BigDecimal("5000.00"), why)));
     }
 
     @Test

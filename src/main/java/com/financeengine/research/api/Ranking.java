@@ -7,7 +7,8 @@ import java.util.Map;
 /**
  * One group's list.
  *
- * @param asOf the date the prices go up to; null if there are none
+ * @param asOf the date of the newest price used; while the history is not loaded, the date collected
+ *         up to; null if there is none
  * @param categories all the categories of the group, whichever one was asked for
  * @param excluded how many funds were left out of the group, or of the category asked for
  * @param unclassified how many current funds are in no group, as their heading is not recognised
