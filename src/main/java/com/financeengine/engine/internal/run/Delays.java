@@ -4,7 +4,7 @@ import com.financeengine.engine.api.RetryPolicy;
 import java.time.Duration;
 
 /** How long a step waits before it is due again. */
-final class Delays {
+public final class Delays {
 
     private static final Duration LONGEST = Duration.ofDays(365);
     private static final Duration UNSPECIFIED_DEFERRAL = Duration.ofMinutes(1);
@@ -20,7 +20,7 @@ final class Delays {
     }
 
     // A missing, zero or negative delay would have the step claimed again at once, without end.
-    static Duration deferral(Duration asked) {
+    public static Duration deferral(Duration asked) {
         return asked == null || asked.compareTo(Duration.ZERO) <= 0 ? UNSPECIFIED_DEFERRAL : bounded(asked);
     }
 

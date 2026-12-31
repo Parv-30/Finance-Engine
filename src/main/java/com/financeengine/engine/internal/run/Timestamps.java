@@ -7,18 +7,18 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 /** Times as the database keeps them. */
-final class Timestamps {
+public final class Timestamps {
 
     private Timestamps() {
     }
 
     // timestamptz holds microseconds; anything finer would be rounded, possibly upwards.
-    static Instant now(Clock clock) {
+    public static Instant now(Clock clock) {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     /** The driver does not take an {@link Instant}. */
-    static OffsetDateTime column(Instant instant) {
+    public static OffsetDateTime column(Instant instant) {
         return instant.atOffset(ZoneOffset.UTC);
     }
 }

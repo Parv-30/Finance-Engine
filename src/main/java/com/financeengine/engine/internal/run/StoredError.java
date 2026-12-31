@@ -1,7 +1,7 @@
 package com.financeengine.engine.internal.run;
 
 /** Makes an error message fit for the database. */
-final class StoredError {
+public final class StoredError {
 
     private static final int MAX_LENGTH = 2000;
 
@@ -9,7 +9,7 @@ final class StoredError {
     }
 
     /** Without NUL, which PostgreSQL text rejects, and cut to length. Null stays null. */
-    static String of(String message) {
+    public static String of(String message) {
         if (message == null) {
             return null;
         }

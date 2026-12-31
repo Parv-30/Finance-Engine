@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,13 +86,15 @@ public class StepCompleter {
         return inOwnTransaction(step, () -> failure instanceof StepDeferredException deferred
                 ? defer(step, deferred)
                 : retryOrKill(step, FAILED, StoredError.of(failure.toString()),
-                        failure instanceof PermanentStepException, failure.getClass().getName()));
+                        failure instanceof PermanentStepException, failure.getClass().getName(),
+                        failure.getClass().getName()));
     }
 
     /** Retries or kills a step whose handler ran over its timeout. */
     public boolean timeOut(ClaimedStep step, Duration timeout) {
         String error = "Timed out after " + timeout;
-        return inOwnTransaction(step, () -> retryOrKill(step, TIMED_OUT, error, false, error));
+        return inOwnTransaction(step, () -> retryOrKill(step, TIMED_OUT, error, false,
+                TimeoutException.class.getName(), error));
     }
 
     /**
@@ -103,7 +106,8 @@ public class StepCompleter {
         String error = definition.isPresent()
                 ? "Lease expired before an outcome was recorded"
                 : StepDefinitions.notRegistered(step);
-        return end(step, LEASE_EXPIRED, error, isDead(step, definition, false), Duration.ZERO, error);
+        // Nothing was thrown, so there is no exception type to keep.
+        return end(step, LEASE_EXPIRED, error, isDead(step, definition, false), Duration.ZERO, "", error);
     }
 
     private boolean inOwnTransaction(ClaimedStep step, BooleanSupplier outcome) {
@@ -118,7 +122,7 @@ public class StepCompleter {
         Instant due = Timestamps.now(clock).plus(Delays.deferral(deferred.delay()));
         // The claim is undone: it must not count as an attempt, however often this repeats.
         if (!release(step, StepStatus.READY, step.attempt() - 1, due,
-                StoredError.of(deferred.getMessage()), null)) {
+                StoredError.of(deferred.getMessage()), null, null)) {
             return false;
         }
         jdbc.sql("delete from engine.step_attempt where lease_token = ?")
@@ -129,11 +133,11 @@ public class StepCompleter {
     }
 
     private boolean retryOrKill(ClaimedStep step, String outcome, String error, boolean permanent,
-            String cause) {
+            String exceptionType, String cause) {
         Optional<StepDefinition> definition = StepDefinitions.find(registry, step);
         boolean dead = isDead(step, definition, permanent);
         Duration wait = dead ? Duration.ZERO : Delays.backoff(definition.get().retry(), step.attempt());
-        return end(step, outcome, error, dead, wait, cause);
+        return end(step, outcome, error, dead, wait, exceptionType, cause);
     }
 
     private static boolean isDead(ClaimedStep step, Optional<StepDefinition> definition, boolean permanent) {
@@ -143,15 +147,17 @@ public class StepCompleter {
     }
 
     private boolean end(ClaimedStep step, String outcome, String error, boolean dead, Duration wait,
-            String cause) {
+            String exceptionType, String cause) {
         Instant now = Timestamps.now(clock);
         if (!release(step, dead ? StepStatus.DEAD : StepStatus.READY, step.attempt(), now.plus(wait), error,
-                dead ? now : null)) {
+                exceptionType, dead ? now : null)) {
             return false;
         }
         finishAttempt(step, outcome, error, now);
         if (dead) {
             finishRun(step.runId(), RunStatus.FAILED, now);
+            // In this transaction, so a step is never dead without its event, nor the reverse.
+            insertEvent(new StepDied(step.runId(), step.stepName()).event(), step.traceId(), now);
         }
         log.warn("Step {} of run {} ended {} ({}), now {}", step.stepName(), step.runId(), outcome, cause,
                 dead ? StepStatus.DEAD : StepStatus.READY);
@@ -171,14 +177,14 @@ public class StepCompleter {
     }
 
     private boolean release(ClaimedStep step, StepStatus status, int attempt, Instant availableAt,
-            String error, Instant finishedAt) {
+            String error, String exceptionType, Instant finishedAt) {
         return jdbc.sql("""
                 update engine.step_run
-                set status = ?, attempt = ?, available_at = ?, last_error = ?, finished_at = ?,
+                set status = ?, attempt = ?, available_at = ?, last_error = ?, exception_type = ?, finished_at = ?,
                     lease_owner = null, lease_token = null, lease_expires_at = null
                 where id = ? and status = ? and lease_token = ?
                 """)
-                .params(status.name(), attempt, column(availableAt), error,
+                .params(status.name(), attempt, column(availableAt), error, exceptionType,
                         finishedAt == null ? null : column(finishedAt),
                         step.stepRunId(), StepStatus.RUNNING.name(), step.leaseToken())
                 .update() == 1;

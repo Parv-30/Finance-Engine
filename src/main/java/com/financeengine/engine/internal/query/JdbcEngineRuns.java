@@ -14,6 +14,8 @@ import com.financeengine.engine.api.StepView;
 import com.financeengine.engine.api.WorkflowDefinition;
 import com.financeengine.engine.api.WorkflowSummary;
 import com.financeengine.engine.internal.registry.WorkflowRegistry;
+import com.financeengine.engine.internal.run.FailedRuns;
+import com.financeengine.engine.internal.run.Timestamps;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -22,8 +24,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -107,38 +107,11 @@ class JdbcEngineRuns implements EngineRuns {
     @Override
     public void retry(UUID runId) {
         transaction.executeWithoutResult(status -> {
-            reopenRun(runId);
-            requeueDeadStep(runId);
+            if (!FailedRuns.reopen(jdbc, runId, Timestamps.now(clock))) {
+                throw exists(runId) ? new RunNotFailedException(runId) : new RunNotFoundException(runId);
+            }
         });
         log.info("Run {} is to be retried", runId);
-    }
-
-    // Changing the run only while it is FAILED lets one of several retries through: the others wait
-    // for its row and then no longer match. Workers never touch a DEAD step, so none can interfere.
-    private void reopenRun(UUID runId) {
-        int reopened = jdbc.sql("""
-                update engine.workflow_run set status = ?, finished_at = null
-                where id = ? and status = ?
-                """)
-                .params(RunStatus.RUNNING.name(), runId, RunStatus.FAILED.name())
-                .update();
-        if (reopened == 0) {
-            throw exists(runId) ? new RunNotFailedException(runId) : new RunNotFoundException(runId);
-        }
-    }
-
-    // The last error and the attempt rows stay, as the history of the run.
-    private void requeueDeadStep(UUID runId) {
-        int requeued = jdbc.sql("""
-                update engine.step_run
-                set status = ?, attempt = 0, available_at = ?, finished_at = null
-                where run_id = ? and status = ?
-                """)
-                .params(StepStatus.READY.name(), now(), runId, StepStatus.DEAD.name())
-                .update();
-        if (requeued != 1) {
-            throw new IllegalStateException("Failed run " + runId + " has " + requeued + " dead steps");
-        }
     }
 
     private boolean exists(UUID runId) {
@@ -146,11 +119,6 @@ class JdbcEngineRuns implements EngineRuns {
                 .param(runId)
                 .query(Boolean.class)
                 .single();
-    }
-
-    // timestamptz holds microseconds; anything finer would be rounded, possibly upwards.
-    private OffsetDateTime now() {
-        return clock.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
     }
 
     // The registry allows one scheduled version of a name, which need not be the latest.

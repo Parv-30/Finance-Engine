@@ -25,7 +25,8 @@ class EngineTablesIT {
                 select tablename from pg_tables
                 where schemaname = 'engine' and tablename <> 'flyway_schema_history'
                 """))
-                .containsExactlyInAnyOrder("workflow_run", "step_run", "step_attempt", "outbox", "event_delivery");
+                .containsExactlyInAnyOrder("workflow_run", "step_run", "step_attempt", "outbox", "event_delivery",
+                        "repair");
     }
 
     @Test
@@ -41,7 +42,7 @@ class EngineTablesIT {
                 "id uuid", "run_id uuid", "step_name text", "seq integer", "status text", "attempt integer",
                 "available_at timestamptz", "lease_owner text null", "lease_token uuid null",
                 "lease_expires_at timestamptz null", "input text", "output text null", "last_error text null",
-                "created_at timestamptz", "finished_at timestamptz null");
+                "created_at timestamptz", "finished_at timestamptz null", "exception_type text null");
     }
 
     @Test
@@ -60,6 +61,25 @@ class EngineTablesIT {
     }
 
     @Test
+    void repairColumns() {
+        assertThat(columns("repair")).containsExactly(
+                "id uuid", "run_id uuid", "workflow_name text", "step_name text", "signature text null",
+                "status text", "proposed_by text null", "reason text null", "patch text null",
+                "evidence text null", "created_at timestamptz", "decided_at timestamptz null");
+    }
+
+    @Test
+    void oneOpenProposalPerSignatureAndOneRetryPerRun() {
+        assertThat(strings("""
+                select indexdef from pg_indexes where schemaname = 'engine' and tablename = 'repair'
+                """))
+                .anyMatch(index -> index.contains("UNIQUE") && index.contains("(workflow_name, signature)")
+                        && index.contains("PROPOSED"))
+                .anyMatch(index -> index.contains("UNIQUE") && index.contains("(run_id)")
+                        && index.contains("RETRIED"));
+    }
+
+    @Test
     void keysAndReferences() {
         assertThat(strings("""
                 select conrelid::regclass || ' ' || pg_get_constraintdef(oid) from pg_constraint
@@ -75,7 +95,9 @@ class EngineTablesIT {
                 "engine.step_attempt FOREIGN KEY (step_run_id) REFERENCES engine.step_run(id)",
                 "engine.outbox PRIMARY KEY (id)",
                 "engine.event_delivery PRIMARY KEY (event_id, consumer)",
-                "engine.event_delivery FOREIGN KEY (event_id) REFERENCES engine.outbox(id)");
+                "engine.event_delivery FOREIGN KEY (event_id) REFERENCES engine.outbox(id)",
+                "engine.repair PRIMARY KEY (id)",
+                "engine.repair FOREIGN KEY (run_id) REFERENCES engine.workflow_run(id)");
     }
 
     @Test
