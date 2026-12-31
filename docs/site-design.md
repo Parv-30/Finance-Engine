@@ -62,7 +62,7 @@ Laid out as in `docs/design/reader-mockup.html`. Automatic acceptance is switche
 settings file; the page only shows it. A reading that lacks a needed figure cannot be
 accepted: fill it in on the sheet. Lines quoted from a report keep its own words.
 
-## Engine, Ask and alerts (proposed, awaiting the owner)
+## Engine, Ask and alerts (approved by the owner 2026-12-31)
 
 For [RFC 0007](rfcs/0007-repair-ask-and-alerts.md). The same look as the rest: thin rules,
 cards, serif headings, gold for "look here", no new colours. Figures below are made up.
