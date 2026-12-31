@@ -12,7 +12,8 @@ import java.util.List;
  * {@link #rounded()} gives them as shown.
  */
 public record ScoredFund(int schemeCode, int categoryRank, int categorySize, BigDecimal score,
-        BigDecimal return5y, BigDecimal return3y, BigDecimal worstFall, BigDecimal completeness) {
+        BigDecimal return5y, BigDecimal return3y, BigDecimal worstFall, BigDecimal completeness,
+        FundRisk risk) {
 
     static final Comparator<ScoredFund> BEST_FIRST =
             Comparator.comparing(ScoredFund::score, Comparator.reverseOrder())
@@ -27,7 +28,7 @@ public record ScoredFund(int schemeCode, int categoryRank, int categorySize, Big
     public ScoredFund rounded() {
         return new ScoredFund(schemeCode, categoryRank, categorySize, twoPlaces(score),
                 twoPlaces(return5y), twoPlaces(return3y), twoPlaces(worstFall),
-                twoPlaces(completeness));
+                twoPlaces(completeness), risk.rounded());
     }
 
     private static BigDecimal twoPlaces(BigDecimal value) {

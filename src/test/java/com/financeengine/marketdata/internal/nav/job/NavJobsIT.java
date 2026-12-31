@@ -160,7 +160,7 @@ class NavJobsIT {
 
     @Test
     void historyIsExtendedOnlyForTheFundsFollowedWhenTheJobBegan() throws Exception {
-        files.load("first", row(1, "10", "01-Jan-2025"));
+        files.load("first", row(1, "10", "01-Jan-2025"), row(1, "10", "08-Jan-2025"), row(1, "10", "15-Jan-2025"));
         jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) "
                 + "values (1, '2025-01-31', '2025-01-20', '2025-01-01')").update();
         history.follow(1);
@@ -175,6 +175,20 @@ class NavJobsIT {
                 .containsExactly("1 2025-01-01", "2 -");
         assertThat(step.events()).extracting(NewEvent::type).containsExactly("marketdata.nav-job-finished");
         assertThat(jobs.jobs()).extracting(NavJob::status).containsExactly(NavJobStatus.FINISHED);
+    }
+
+    @Test
+    void aBreakInAFundsPricesIsNotMarkedCovered() throws Exception {
+        files.load("first", row(1, "10", "01-Jan-2025"), row(1, "10", "13-Jan-2025"), row(1, "10", "17-Jan-2025"));
+        jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) "
+                + "values (1, '2025-01-31', '2025-01-20', '2025-01-01')").update();
+        history.follow(1);
+        UUID id = jobs.start(NavJobKind.RELOAD);
+
+        apply(execute(id, 1));
+
+        assertThat(jdbc.sql("select history_from::text from marketdata.followed_scheme")
+                .query(String.class).list()).containsExactly("2025-01-13");
     }
 
     @Test

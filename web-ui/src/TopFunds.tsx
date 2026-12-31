@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { fundRankings, type FundGroup, type RankedFund, type Ranking } from './api.ts';
 import { formatDate } from './format.ts';
 import { formatPercent, tone } from './portfolio.ts';
-import { GROUPS, leftOut, LIMITS, MEASURES } from './ranking.ts';
+import { GROUPS, leftOut, LIMITS, MEASURES, riskFacts, type FundRisk } from './ranking.ts';
 import { useLoad } from './useLoad.ts';
 
 export function TopFunds() {
@@ -165,6 +165,11 @@ function Row({ fund }: { fund: RankedFund }) {
         <span className="block lab">
           {fund.category} &middot; rank in category {fund.categoryRank} of {fund.categorySize}
         </span>
+        {riskFacts(fund as RankedFund & FundRisk).map((fact) => (
+          <span key={fact} className="block lab">
+            {fact}
+          </span>
+        ))}
       </span>
       <span data-name="Score">{fund.score}</span>
       <span data-name="5-year return">

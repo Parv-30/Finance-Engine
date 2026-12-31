@@ -43,7 +43,63 @@ export const MEASURES = [
     name: 'Completeness',
     help: 'The share of expected price dates for which this fund has a price. Below 95% a fund is not ranked.',
   },
+  {
+    name: 'Volatility',
+    help:
+      'How much the price jumped around from month to month over the last 5 years, stated as a yearly figure. ' +
+      'Higher means a bumpier ride. It is not part of the score.',
+  },
+  {
+    name: 'Rolling 1-year returns',
+    help:
+      'What you would have earned holding the fund for one year, worked out from each month of the last 5 years. ' +
+      '"Lowest" is the worst of those years and "middle" has as many years above it as below. Not part of the score.',
+  },
+  {
+    name: 'Time to recover',
+    help:
+      'After the worst fall, how many days it took to climb from the lowest point back to the earlier high. ' +
+      'Shorter is better. Not part of the score.',
+  },
 ];
+
+// The server sends these with each ranked fund. A null means it could not say.
+export interface FundRisk {
+  volatility?: string | null;
+  lowestYearReturn?: string | null;
+  middleYearReturn?: string | null;
+  recoveryDays?: number | null;
+}
+
+const TOO_FEW = 'not enough prices';
+
+export function riskFacts({ volatility, lowestYearReturn, middleYearReturn, recoveryDays }: FundRisk) {
+  const facts: string[] = [];
+  if (volatility !== undefined) {
+    facts.push(volatility === null ? `Volatility: ${TOO_FEW}` : `Volatility ${volatility}%`);
+  }
+  if (lowestYearReturn !== undefined) {
+    facts.push(
+      lowestYearReturn === null
+        ? `Rolling 1-year returns: ${TOO_FEW}`
+        : `Rolling 1-year returns: lowest ${lowestYearReturn}%, middle ${middleYearReturn}%`,
+    );
+  }
+  if (recoveryDays !== undefined) {
+    facts.push(`Time to recover: ${recovery(recoveryDays)}`);
+  }
+  return facts;
+}
+
+function recovery(days: number | null) {
+  if (days === null) {
+    return 'not yet back to its earlier high';
+  }
+  if (days === 0) {
+    return 'no fall to recover from';
+  }
+  return days === 1 ? '1 day' : `${days} days`;
+}
 
 export const LIMITS = [
   'Past returns do not predict future returns.',

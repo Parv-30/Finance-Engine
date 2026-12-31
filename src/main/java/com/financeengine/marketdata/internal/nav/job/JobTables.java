@@ -17,10 +17,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** The SQL of the jobs. */
 class JobTables {
+
+    private static final Logger log = LoggerFactory.getLogger(JobTables.class);
 
     private static final String JOB =
             "select id, kind, status, sequence, target_from, cursor, created_at from marketdata.nav_job";
@@ -177,18 +181,55 @@ class JobTables {
     }
 
     /**
-     * The funds followed when the job began are now complete from where the stored files are.
-     * {@code least} passes over an empty history_from.
+     * The funds followed when the job began are now complete from where the stored files are, each
+     * only as far back as its own prices run without a break ({@link HistoryCompleteness}).
      */
     void extendHistory(UUID id) {
-        jdbc.sql("""
-                update marketdata.followed_scheme as followed
-                set history_from = least(followed.history_from, coalesce(coverage.files_from, coverage.full_from))
-                from marketdata.nav_coverage as coverage, marketdata.nav_job as job
+        int broken = 0;
+        for (Followed fund : followed(id)) {
+            LocalDate from = HistoryCompleteness.completeFrom(priceDates(fund), fund.filesFrom(), fund.knownFrom());
+            if (from.isAfter(fund.filesFrom())) {
+                broken++;
+            }
+            if (from.isBefore(fund.knownFrom())) {
+                jdbc.sql("update marketdata.followed_scheme set history_from = ? where scheme_code = ?")
+                        .params(from, fund.schemeCode())
+                        .update();
+            }
+        }
+        // A count only: which funds are followed shows what the owner holds.
+        if (broken > 0) {
+            log.warn("Followed funds whose prices do not run unbroken from the start of the stored files: {}",
+                    broken);
+        }
+    }
+
+    private record Followed(int schemeCode, LocalDate filesFrom, LocalDate knownFrom) {
+    }
+
+    private List<Followed> followed(UUID job) {
+        return jdbc.sql("""
+                select followed.scheme_code, coalesce(coverage.files_from, coverage.full_from),
+                    coalesce(followed.history_from, coverage.full_from)
+                from marketdata.followed_scheme as followed, marketdata.nav_coverage as coverage,
+                    marketdata.nav_job as job
                 where coverage.id = 1 and job.id = ? and followed.scheme_code = any (job.scheme_codes)
                 """)
-                .param(id)
-                .update();
+                .param(job)
+                .query((row, number) -> new Followed(row.getInt(1), row.getObject(2, LocalDate.class),
+                        row.getObject(3, LocalDate.class)))
+                .list();
+    }
+
+    private List<LocalDate> priceDates(Followed fund) {
+        return jdbc.sql("""
+                select nav_date from marketdata.nav
+                where scheme_code = ? and nav_date >= ?
+                order by nav_date
+                """)
+                .params(fund.schemeCode(), fund.filesFrom())
+                .query((row, number) -> row.getObject(1, LocalDate.class))
+                .list();
     }
 
     private static OffsetDateTime timestamp(Instant instant) {

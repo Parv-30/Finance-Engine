@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { fundRankings } from '../src/api.ts';
-import { GROUPS, leftOut, LIMITS, MEASURES } from '../src/ranking.ts';
+import { GROUPS, leftOut, LIMITS, MEASURES, riskFacts } from '../src/ranking.ts';
 
 let urls: string[] = [];
 
@@ -63,9 +63,41 @@ test('a reason the site does not know is still counted', () => {
 test('each measure in a row is explained', () => {
   assert.deepEqual(
     MEASURES.map((measure) => measure.name),
-    ['Group place', 'Rank in category', 'Score', '5-year return', '3-year return', 'Worst fall', 'Completeness'],
+    [
+      'Group place',
+      'Rank in category',
+      'Score',
+      '5-year return',
+      '3-year return',
+      'Worst fall',
+      'Completeness',
+      'Volatility',
+      'Rolling 1-year returns',
+      'Time to recover',
+    ],
   );
   assert.ok(MEASURES.every((measure) => measure.help.length > 20));
+});
+
+test('the further measures are put into plain words', () => {
+  assert.deepEqual(
+    riskFacts({ volatility: '14.44', lowestYearReturn: '-20.00', middleYearReturn: '8.20', recoveryDays: 183 }),
+    ['Volatility 14.44%', 'Rolling 1-year returns: lowest -20.00%, middle 8.20%', 'Time to recover: 183 days'],
+  );
+  assert.deepEqual(
+    riskFacts({ volatility: null, lowestYearReturn: null, middleYearReturn: null, recoveryDays: null }),
+    [
+      'Volatility: not enough prices',
+      'Rolling 1-year returns: not enough prices',
+      'Time to recover: not yet back to its earlier high',
+    ],
+  );
+  assert.equal(
+    riskFacts({ volatility: '0.00', lowestYearReturn: '0.00', middleYearReturn: '0.00', recoveryDays: 0 })[2],
+    'Time to recover: no fall to recover from',
+  );
+  assert.equal(riskFacts({ recoveryDays: 1 }).at(-1), 'Time to recover: 1 day');
+  assert.deepEqual(riskFacts({}), []);
 });
 
 test('the limits of the list are all said', () => {

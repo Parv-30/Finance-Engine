@@ -33,7 +33,8 @@ class CategoryRankingTest {
                 hand(5, "100", "90", "110", "121", "133.1", "146.41", "161.051")), AS_OF);
 
         assertThat(ranking.excluded()).isEmpty();
-        assertThat(ranking.funds()).map(ScoredFund::rounded).containsExactly(
+        assertThat(ranking.funds()).map(ScoredFund::rounded)
+                .usingRecursiveFieldByFieldElementComparatorIgnoringFields("risk").containsExactly(
                 scored(2, 1, "96.25", "20.00", "25.00", "0.00"),
                 scored(1, 2, "70.00", "10.00", "10.00", "0.00"),
                 scored(5, 3, "58.75", "10.00", "10.00", "10.00"),
@@ -217,6 +218,91 @@ class CategoryRankingTest {
         }
     }
 
+    @Test
+    void anUnchangedPriceHasNoVolatilityNoFallAndNothingToRecover() {
+        FundRisk risk = riskOf(withPeers(flat(9)), 9);
+
+        assertThat(risk).isEqualTo(risk("0.00", "0.00", "0.00", 0));
+    }
+
+    @Test
+    void aFallThatWasWonBackShowsHowLongThatTook() {
+        List<NavPoint> points = MONTHS.stream().map(date -> point(date,
+                !date.isBefore(MONTHS.get(30)) && date.isBefore(MONTHS.get(36)) ? "80" : "100")).toList();
+
+        FundRisk risk = riskOf(withPeers(new FundSeries(9, points)), 9);
+
+        // 58 months unchanged, one of -20% and one of +25%; 6 one-year periods of 49 lose 20%
+        assertThat(risk).isEqualTo(risk("14.44", "-20.00", "0.00", 183));
+    }
+
+    @Test
+    void aFallNotYetWonBackHasNoRecoveryTime() {
+        FundRisk risk = riskOf(withPeers(steppedTo(9, MONTHS.get(30), "80")), 9);
+
+        assertThat(risk.recoveryDays()).isNull();
+        assertThat(risk.lowestYearReturn()).isEqualByComparingTo("-20");
+    }
+
+    @Test
+    void theTimeToRecoverIsThatOfTheLargestFall() {
+        FundSeries fund = hand(9, "100", "90", "100", "80", "90", "100", "100");
+
+        CategoryRanking ranking = CategoryRanking.of(List.of(fund, hand(1, "100", "100", "100", "100", "100",
+                "100", "100"), hand(2, "100", "100", "100", "100", "100", "100", "100"), hand(3, "100", "100",
+                "100", "100", "100", "100", "100"), hand(4, "100", "100", "100", "100", "100", "100", "100")),
+                AS_OF);
+
+        // from the low of 80 on 30 June 2023 to 100 again on 30 June 2025
+        assertThat(riskOf(ranking, 9).recoveryDays()).isEqualTo(731);
+    }
+
+    @Test
+    void theRecoveryIsMeasuredFromTheSamePricesAsTheWorstFall() {
+        // the high is the price the five years start from, three days before the date five years ago
+        LocalDate high = FIVE_AGO.minusDays(3);
+        List<NavPoint> points = new ArrayList<>(MONTHS.subList(1, 61).stream()
+                .map(date -> point(date, date.isBefore(MONTHS.get(6)) ? "80" : "100")).toList());
+        points.add(point(high, "100"));
+
+        CategoryRanking ranking = withPeers(new FundSeries(9, points));
+
+        assertThat(ranking.funds()).filteredOn(fund -> fund.schemeCode() == 9).singleElement()
+                .satisfies(fund -> assertThat(fund.worstFall()).isEqualByComparingTo("20"));
+        // from the low on 30 July 2021 to 30 December 2021
+        assertThat(riskOf(ranking, 9).recoveryDays()).isEqualTo(153);
+    }
+
+    @Test
+    void ofTwoEquallyLargeFallsOneNotWonBackMeansNotRecovered() {
+        CategoryRanking ranking = CategoryRanking.of(List.of(
+                hand(9, "100", "80", "100", "80", "90", "90", "90"),
+                hand(1, "100", "100", "100", "100", "100", "100", "100"),
+                hand(2, "100", "100", "100", "100", "100", "100", "100"),
+                hand(3, "100", "100", "100", "100", "100", "100", "100"),
+                hand(4, "100", "100", "100", "100", "100", "100", "100")), AS_OF);
+
+        assertThat(riskOf(ranking, 9).recoveryDays()).isNull();
+    }
+
+    @Test
+    void withTooFewMonthlyPricesNeitherVolatilityNorOneYearReturnsAreGiven() {
+        CategoryRanking ranking = CategoryRanking.of(IntStream.rangeClosed(1, 5)
+                .mapToObj(code -> hand(code, "100", "100", "100", "100", "100", "100", "100")).toList(), AS_OF);
+
+        assertThat(riskOf(ranking, 1)).isEqualTo(new FundRisk(null, null, null, 0));
+    }
+
+    private static FundRisk riskOf(CategoryRanking ranking, int schemeCode) {
+        return ranking.funds().stream().filter(fund -> fund.schemeCode() == schemeCode)
+                .findFirst().orElseThrow().rounded().risk();
+    }
+
+    private static FundRisk risk(String volatility, String lowest, String middle, Integer recoveryDays) {
+        return new FundRisk(new BigDecimal(volatility), new BigDecimal(lowest), new BigDecimal(middle),
+                recoveryDays);
+    }
+
     private static CategoryRanking withPeers(FundSeries fund) {
         return CategoryRanking.of(
                 List.of(flat(1), flat(2), flat(3), flat(4), flat(5), fund), AS_OF);
@@ -273,6 +359,6 @@ class CategoryRankingTest {
             String return3y, String worstFall) {
         return new ScoredFund(code, rank, 5, new BigDecimal(score).setScale(2),
                 new BigDecimal(return5y).setScale(2), new BigDecimal(return3y).setScale(2),
-                new BigDecimal(worstFall).setScale(2), new BigDecimal("100.00"));
+                new BigDecimal(worstFall).setScale(2), new BigDecimal("100.00"), FundRisk.UNKNOWN);
     }
 }

@@ -32,7 +32,8 @@ class FundRankingApiTest {
     private Ranking answer = new Ranking(RankingState.READY, LocalDate.of(2026, 6, 30), List.of("Large Cap"),
             Map.of(Exclusion.ETF, 3), 2, List.of(new RankedFund(1, 101, "Made-up Fund", "Large Cap", 2, 9,
                     new BigDecimal("85.00"), new BigDecimal("12.50"), new BigDecimal("-1.05"),
-                    new BigDecimal("1E+1"), new BigDecimal("100.00"))));
+                    new BigDecimal("1E+1"), new BigDecimal("100.00"), new BigDecimal("14.44"), new BigDecimal("-2E+1"),
+                    new BigDecimal("8.20"), null)));
 
     private final FundRankings rankings = (group, category, limit) -> {
         if (failure != null) {
@@ -52,7 +53,9 @@ class FundRankingApiTest {
                         + "\"excluded\":{\"ETF\":3},\"unclassified\":2,\"funds\":[{\"position\":1,"
                         + "\"schemeCode\":101,\"name\":\"Made-up Fund\",\"category\":\"Large Cap\","
                         + "\"categoryRank\":2,\"categorySize\":9,\"score\":\"85.00\",\"return5y\":\"12.50\","
-                        + "\"return3y\":\"-1.05\",\"worstFall\":\"10\",\"completeness\":\"100.00\"}]}");
+                        + "\"return3y\":\"-1.05\",\"worstFall\":\"10\",\"completeness\":\"100.00\","
+                        + "\"volatility\":\"14.44\",\"lowestYearReturn\":\"-20\",\"middleYearReturn\":\"8.20\","
+                        + "\"recoveryDays\":null}]}");
         assertThat(asked).containsExactly("EQUITY - 20");
     }
 

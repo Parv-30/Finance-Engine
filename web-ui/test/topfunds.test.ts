@@ -40,6 +40,10 @@ const ready = {
       return3y: '-1.05',
       worstFall: '23.00',
       completeness: '99.60',
+      volatility: '14.44',
+      lowestYearReturn: '-20.00',
+      middleYearReturn: '8.20',
+      recoveryDays: 183,
     },
   ],
 };
@@ -66,6 +70,15 @@ test('a ranking shows its date, every figure as it was sent and the funds left o
   }
   assert.match(html, /41<\/span>/);
   assert.match(html, /What is Completeness/);
+});
+
+test('a fund also shows how bumpy it was and how long a fall took to win back', () => {
+  const html = view(ready);
+
+  for (const fact of ['Volatility 14.44%', 'lowest -20.00%, middle 8.20%', 'Time to recover: 183 days']) {
+    assert.ok(html.includes(fact), fact);
+  }
+  assert.match(html, /What is Volatility/);
 });
 
 test('a fund name is shown as text', () => {

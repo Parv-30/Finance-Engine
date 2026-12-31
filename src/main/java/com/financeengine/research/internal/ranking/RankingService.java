@@ -163,7 +163,9 @@ class RankingService implements FundRankings {
             ScoredFund fund = unrounded.rounded();
             best.add(new RankedFund(best.size() + 1, fund.schemeCode(), result.funds().get(fund.schemeCode()).name(),
                     result.categoryOf().get(fund.schemeCode()), fund.categoryRank(), fund.categorySize(),
-                    fund.score(), fund.return5y(), fund.return3y(), fund.worstFall(), fund.completeness()));
+                    fund.score(), fund.return5y(), fund.return3y(), fund.worstFall(), fund.completeness(),
+                    fund.risk().volatility(), fund.risk().lowestYearReturn(), fund.risk().middleYearReturn(),
+                    fund.risk().recoveryDays()));
         }
         return List.copyOf(best);
     }

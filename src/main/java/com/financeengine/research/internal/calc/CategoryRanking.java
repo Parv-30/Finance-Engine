@@ -29,7 +29,7 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
 
     /** What one fund is compared by. */
     private record Measures(int schemeCode, BigDecimal return5y, BigDecimal return3y,
-            BigDecimal worstFall, BigDecimal completeness) {
+            BigDecimal worstFall, BigDecimal completeness, FundRisk risk) {
     }
 
     /** {@code funds} are all the funds of the category, one series each. */
@@ -104,7 +104,8 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
                 YearlyReturn.percent(start.getValue(), end.getValue(), 5),
                 YearlyReturn.percent(middle.getValue(), end.getValue(), 3),
                 history.worstFall(start.getKey(), end.getKey()),
-                completeness);
+                completeness,
+                FundRisk.of(history, asOf));
     }
 
     private static List<ScoredFund> ranked(List<Measures> peers) {
@@ -114,7 +115,7 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
         for (ScoredFund fund : best) {
             ranked.add(new ScoredFund(fund.schemeCode(), ranked.size() + 1, fund.categorySize(),
                     fund.score(), fund.return5y(), fund.return3y(), fund.worstFall(),
-                    fund.completeness()));
+                    fund.completeness(), fund.risk()));
         }
         return List.copyOf(ranked);
     }
@@ -130,7 +131,7 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
         BigDecimal score = BigDecimal.valueOf(5L * weighted)
                 .divide(BigDecimal.valueOf(peers.size() - 1L), PRECISION);
         return new ScoredFund(fund.schemeCode(), 0, peers.size(), score, fund.return5y(),
-                fund.return3y(), fund.worstFall(), fund.completeness());
+                fund.return3y(), fund.worstFall(), fund.completeness(), fund.risk());
     }
 
     /** Two for each peer that is worse and one for each that is equal. */

@@ -1,0 +1,202 @@
+## general
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 17.78 score 38.89
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=41.32, GROWTH=56.81, RISK=66.99, VALUATION=72.92}
+overall 58.73
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## insurer
+basis STANDALONE
+components {}
+overall -
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## nothing known
+basis -
+ROE value - score -
+ROCE value - score -
+REVENUE_CAGR value - score -
+PROFIT_CAGR value - score -
+DEBT_TO_EQUITY value - score -
+INTEREST_COVER value - score -
+PRICE_TO_EARNINGS value - score -
+PRICE_TO_BOOK value - score -
+components {}
+overall -
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## debt and cover at the limits
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 11.11 score 5.56
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 2.00 score 0.00
+INTEREST_COVER value 1.50 score 0.00
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=24.65, GROWTH=56.81, RISK=0.00, VALUATION=72.92}
+overall 36.99
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## debt and cover past the limits
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 11.03 score 5.16
+REVENUE_CAGR value -88.74 score 0.00
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 2.00 score 0.00
+INTEREST_COVER value 1.49 score 0.00
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=24.46, GROWTH=25.25, RISK=0.00, VALUATION=72.92}
+overall 30.62
+warnings [HIGH_DEBT, LOW_INTEREST_COVER, REVENUE_DOWN, PROFIT_WITHOUT_CASH]
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## loss and no equity
+basis STANDALONE
+ROE value - score 0.00
+ROCE value 21.67 score 58.33
+REVENUE_CAGR value -100.00 score 0.00
+PROFIT_CAGR value - score 0.00
+DEBT_TO_EQUITY value - score 0.00
+INTEREST_COVER value - score 100.00
+PRICE_TO_EARNINGS value - score 0.00
+PRICE_TO_BOOK value - score 0.00
+components {QUALITY=29.17, GROWTH=0.00, RISK=50.00, VALUATION=0.00}
+overall 21.25
+warnings [LOSS, EQUITY_NOT_POSITIVE, REVENUE_DOWN]
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## profit fell to nothing, group of owners
+basis STANDALONE
+ROE value 0.00 score 0.00
+ROCE value 16.00 score 30.00
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value -100.00 score 0.00
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=15.00, GROWTH=31.56, RISK=66.99, VALUATION=72.92}
+overall 45.79
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## bank without capital, bad loans at the limit
+basis STANDALONE
+ROA value 1.43 score 46.43
+ROE value 15.00 score 70.00
+ADVANCES_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+NET_NPA value 3.00 score 40.00
+CAPITAL_ADEQUACY value - score -
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 75.00
+components {QUALITY=58.21, GROWTH=56.81, RISK=40.00, VALUATION=68.75}
+overall 56.01
+warnings []
+stale false false capitalNotIncluded true badLoansCompanyAlone false
+## bank with bad loans past the limit
+basis STANDALONE
+ROA value 1.43 score 46.43
+ROE value 15.00 score 70.00
+ADVANCES_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+NET_NPA value 3.01 score 39.80
+CAPITAL_ADEQUACY value 17.00 score 60.00
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 75.00
+components {QUALITY=58.21, GROWTH=56.81, RISK=49.90, VALUATION=68.75}
+overall 58.49
+warnings [HIGH_NPA]
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## bank's bad loans from the company alone
+basis CONSOLIDATED
+ROA value 1.43 score 46.43
+ROE value 15.00 score 70.00
+ADVANCES_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+NET_NPA value 1.50 score 70.00
+CAPITAL_ADEQUACY value 17.00 score 60.00
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 75.00
+components {QUALITY=58.21, GROWTH=56.81, RISK=65.00, VALUATION=68.75}
+overall 62.26
+warnings [STATEMENT_HELD, POSSIBLE_MISSING_ACTION]
+stale false false capitalNotIncluded false badLoansCompanyAlone true
+## nbfc
+basis STANDALONE
+ROA value 1.43 score 46.43
+ROE value 15.00 score 70.00
+ADVANCES_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+NET_NPA value 1.50 score 70.00
+CAPITAL_ADEQUACY value 17.00 score 60.00
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 75.00
+components {QUALITY=58.21, GROWTH=56.81, RISK=65.00, VALUATION=68.75}
+overall 62.26
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## figures and price just in date
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 17.78 score 38.89
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=41.32, GROWTH=56.81, RISK=66.99, VALUATION=72.92}
+overall 58.73
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## figures and price too old
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 17.78 score 38.89
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value 20.00 score 62.50
+PRICE_TO_BOOK value 2.00 score 83.33
+components {QUALITY=41.32, GROWTH=56.81, RISK=66.99, VALUATION=72.92}
+overall 58.73
+warnings [STALE]
+stale true true capitalNotIncluded false badLoansCompanyAlone false
+## unpublished day, action 5 months after
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 17.78 score 38.89
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value - score -
+PRICE_TO_BOOK value 4.00 score 41.67
+components {QUALITY=41.32, GROWTH=56.81, RISK=66.99}
+overall -
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false
+## unpublished day, action 7 months after
+basis STANDALONE
+ROE value 15.00 score 43.75
+ROCE value 17.78 score 38.89
+REVENUE_CAGR value 12.62 score 63.12
+PROFIT_CAGR value 12.62 score 50.50
+DEBT_TO_EQUITY value 0.50 score 75.00
+INTEREST_COVER value 5.33 score 58.97
+PRICE_TO_EARNINGS value 40.00 score 0.00
+PRICE_TO_BOOK value 4.00 score 41.67
+components {QUALITY=41.32, GROWTH=56.81, RISK=66.99, VALUATION=20.83}
+overall 45.71
+warnings []
+stale false false capitalNotIncluded false badLoansCompanyAlone false

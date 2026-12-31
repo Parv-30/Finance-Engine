@@ -82,7 +82,8 @@ class NavReloadIT {
         // As a backfill leaves it: only followed funds are stored, and none is followed yet.
         jdbc.sql("insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at, followed_only) "
                 + "values ('third', 'HISTORY', 'url', 'third.gz', 1, '2025-02-01T00:02:00Z', true)").update();
-        files.load("third", row(2, "20", "05-Jan-2025"), row(3, "30", "05-Jan-2025"));
+        files.load("third", row(2, "20", "05-Jan-2025"), row(2, "20", "12-Jan-2025"), row(2, "20", "19-Jan-2025"),
+                row(3, "30", "05-Jan-2025"));
         jdbc.sql("insert into marketdata.nav_coverage (id, covered_through, full_from, files_from) "
                 + "values (1, '2025-01-31', '2025-01-20', '2025-01-01')").update();
     }
@@ -101,8 +102,8 @@ class NavReloadIT {
                 .containsExactlyInAnyOrder(key(job, 1), key(job, 2), key(job, 3));
         assertThat(column("select reason || ' ' || raw_line from marketdata.nav_held"))
                 .containsExactly("zero NAV after a real price " + row(1, "0", "02-Jan-2025"));
-        assertThat(column("select scheme_code || ' ' || nav_date from marketdata.nav where scheme_code > 1"))
-                .containsExactly("2 2025-01-05");
+        assertThat(column("select scheme_code || ' ' || nav_date from marketdata.nav where scheme_code > 1 order by 1"))
+                .containsExactly("2 2025-01-05", "2 2025-01-12", "2 2025-01-19");
         assertThat(column("select concat_ws(' ', covered_through, full_from, files_from) "
                 + "from marketdata.nav_coverage")).containsExactly("2025-01-31 2025-01-20 2025-01-01");
         assertThat(column("select history_from from marketdata.followed_scheme")).containsExactly("2025-01-01");
