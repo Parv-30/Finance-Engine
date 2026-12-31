@@ -551,12 +551,12 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 
 Recorded 2026-12-24. Starts only after phase 4. Each item is checked against the code before work begins.
 
-### C1 Warn on old prices and mixed price dates in values and totals. Status: Not started
-### C2 XIRR: say why it cannot be shown; handle more than one answer. Status: Not started
-### C3 Check holdings again after a price is corrected; flag what no longer adds up. Status: Not started
-### C4 SIP payments: record confirmed or failed, so a failed payment never counts. Status: Not started
-### C5 History load: check each fund's dates are complete before marking them covered. Status: Not started
-### C6 New scorecard version whenever a scoring rule changes. Status: Version 2 recorded for the bank rule; nothing forces a bump on later changes
-### C7 Fund ranking: add volatility, rolling returns and time to recover from a fall. Status: Not started
-### C8 Restore a backup into a test database to show it works. Status: Not started
+### C1 Warn on old prices and mixed price dates in values and totals. Status: Done
+### C2 XIRR: say why it cannot be shown; handle more than one answer. Status: Done
+### C3 Check holdings again after a price is corrected; flag what no longer adds up. Status: Done
+### C4 SIP payments: record confirmed or failed, so a failed payment never counts. Status: Done
+### C5 History load: check each fund's dates are complete before marking them covered. Status: Done for held funds; gaps of 7 days or less are not detected
+### C6 New scorecard version whenever a scoring rule changes. Status: Done; a test fails when a rule changes without a new version
+### C7 Fund ranking: add volatility, rolling returns and time to recover from a fall. Status: Done
+### C8 Restore a backup into a test database to show it works. Status: Script written; not yet run against a database (owner)
 ### C9 Compare computed units with a real account statement. Status: Waiting for a first SIP
