@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-/** The module boundaries of RFC 0001, for any base package so that fixtures can be checked too. */
+/** The module boundaries of RFC 0001 and RFC 0007, for any base package so that fixtures can be checked too. */
 final class ModuleRules {
 
     static final List<String> MODULES =
@@ -22,7 +22,7 @@ final class ModuleRules {
     private static final Map<String, Set<String>> ALLOWED = Map.of(
             "engine", Set.of(),
             "ai", Set.of("engine"),
-            "marketdata", Set.of("engine"),
+            "marketdata", Set.of("engine", "ai"),
             "filings", Set.of("engine", "ai"),
             "research", Set.of("engine", "marketdata", "filings", "ai"),
             "portfolio", Set.of("engine", "marketdata"),

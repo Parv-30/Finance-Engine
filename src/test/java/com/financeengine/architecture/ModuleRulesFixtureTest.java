@@ -40,6 +40,12 @@ class ModuleRulesFixtureTest {
     }
 
     @Test
+    void marketdataUsingPortfolioFails() {
+        assertThat(failure("marketdataportfolio", ModuleRules::allowedModuleDependencies))
+                .contains("MarketdataUsesPortfolio");
+    }
+
+    @Test
     void useOfForeignInternalFails() {
         assertThat(failure("foreigninternal", ModuleRules::noForeignInternals))
                 .contains("UsesQuoteStore");

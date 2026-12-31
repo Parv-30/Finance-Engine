@@ -58,6 +58,16 @@ logging:
     correlation: "[%X{traceId:-}] "
 
 finance:
+  alerts:
+    # Worked out when asked for, never stored (RFC 0007). A fall is measured from the highest price
+    # of the last fall-days days.
+    fund-fall-percent: 10
+    share-fall-percent: 20
+    fall-days: 90
+    # NAVs are old if the newest is more than this many days old.
+    nav-stale-days: 4
+    # A SIP purchase is stuck if still pending this many days after its date.
+    stuck-days: 10
   ai:
     # Risk notes and explanations by a language model (RFC 0006). Off: everything else works
     # without it. Trial and evaluation use only; read docs/research/ai-terms-and-models.md first.
