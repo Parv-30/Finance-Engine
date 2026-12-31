@@ -105,16 +105,24 @@ final class ScoreModel implements LanguageModel {
      */
     static final class Real implements LanguageModel {
 
-        private static final int MAX_CALLS = 30;
+        static final int MAX_CALLS = 30;
         private static final long GAP_MILLIS = 7_000;
 
         private final LanguageModel model;
+        private final long gapMillis;
         private final Map<String, ModelReply> replies = new HashMap<>();
         private int calls;
+        private int unanswered;
+        private boolean capHit;
         private long nextAt;
 
         Real(LanguageModel model) {
+            this(model, GAP_MILLIS);
+        }
+
+        Real(LanguageModel model, long gapMillis) {
             this.model = model;
+            this.gapMillis = gapMillis;
         }
 
         @Override
@@ -124,11 +132,19 @@ final class ScoreModel implements LanguageModel {
                 return known;
             }
             if (calls >= MAX_CALLS) {
+                capHit = true;
+                unanswered++;
                 throw new ModelNotConfiguredException("The score has used its " + MAX_CALLS + " calls");
             }
             space();
             calls++;
-            ModelReply reply = model.ask(request);
+            ModelReply reply;
+            try {
+                reply = model.ask(request);
+            } catch (RuntimeException e) {
+                unanswered++;
+                throw e;
+            }
             replies.put(key(request), reply);
             return reply;
         }
@@ -140,11 +156,20 @@ final class ScoreModel implements LanguageModel {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Stopped while waiting to ask the model", e);
             }
-            nextAt = System.currentTimeMillis() + GAP_MILLIS;
+            nextAt = System.currentTimeMillis() + gapMillis;
         }
 
         synchronized int calls() {
             return calls;
+        }
+
+        /** How often a question got no answer: the model failed, or the cap refused it. */
+        synchronized int unanswered() {
+            return unanswered;
+        }
+
+        synchronized boolean capHit() {
+            return capHit;
         }
 
         @Override

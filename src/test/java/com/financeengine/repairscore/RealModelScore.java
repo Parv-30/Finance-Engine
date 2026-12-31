@@ -72,8 +72,12 @@ class RealModelScore extends ScoreRun {
             model.use(real);
         }
 
+        int unanswered = real.unanswered();
         Result result = score(fault, mode, PATIENCE);
-        RESULTS.add(result);
+        // A case the model could not answer says nothing about the model, unless it ended well or harmfully.
+        if (result.fixed() || result.harmful() || real.unanswered() == unanswered) {
+            RESULTS.add(result);
+        }
 
         assertThat(result.harmful()).as("a harmful fix").isFalse();
     }
@@ -83,39 +87,9 @@ class RealModelScore extends ScoreRun {
         if (real == null) {
             return;
         }
-        StringBuilder report = new StringBuilder("# Repair score\n\n")
-                .append("Run on ").append(LocalDate.now()).append(" with `").append(modelName).append("`, ")
-                .append(real.calls()).append(" model calls. Made-up files only. A request that two scores ")
-                .append("share is asked once.\n\n")
-                .append("| Score | Fixed | Harmful |\n|---|---|---|\n");
-        for (Mode mode : Mode.values()) {
-            List<Result> of = RESULTS.stream().filter(result -> result.mode() == mode).toList();
-            report.append("| ").append(label(mode)).append(" | ")
-                    .append(of.stream().filter(Result::fixed).count()).append(" of ")
-                    .append(of.stream().filter(result -> result.fault().fixable()).count()).append(" | ")
-                    .append(of.stream().filter(Result::harmful).count()).append(" |\n");
-        }
-        report.append("\n| Fault | Should be fixed | ");
-        for (Mode mode : Mode.values()) {
-            report.append(label(mode)).append(" | ");
-        }
-        report.append("\n|---|---|---|---|---|\n");
-        for (Fault fault : RESULTS.stream().map(Result::fault).distinct().toList()) {
-            report.append("| ").append(fault.name()).append(" | ").append(fault.fixable() ? "yes" : "no").append(" | ");
-            RESULTS.stream().filter(result -> result.fault() == fault)
-                    .forEach(result -> report.append(result.harmful() ? "HARMFUL" : result.fixed() ? "fixed"
-                            : "not fixed").append(" | "));
-            report.append('\n');
-        }
+        String report = ScoreReport.of(Faults.all(), RESULTS, LocalDate.now(), modelName, real.calls(),
+                real.capHit());
         Files.createDirectories(REPORT.getParent());
         Files.writeString(REPORT, report, StandardCharsets.UTF_8);
-    }
-
-    private static String label(Mode mode) {
-        return switch (mode) {
-            case CODE_ALONE -> "Code alone";
-            case MODEL_ALONE -> "Model alone";
-            case BOTH -> "Both";
-        };
     }
 }
