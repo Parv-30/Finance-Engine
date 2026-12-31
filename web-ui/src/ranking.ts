@@ -1,4 +1,4 @@
-import type { Exclusion, FundGroup } from './api.ts';
+import type { Exclusion, FundGroup, RankedFund } from './api.ts';
 
 // The words of the Top funds page. Every figure on it comes from the server.
 
@@ -63,17 +63,14 @@ export const MEASURES = [
   },
 ];
 
-// The server sends these with each ranked fund. A null means it could not say.
-export interface FundRisk {
-  volatility?: string | null;
-  lowestYearReturn?: string | null;
-  middleYearReturn?: string | null;
-  recoveryDays?: number | null;
-}
-
 const TOO_FEW = 'not enough prices';
 
-export function riskFacts({ volatility, lowestYearReturn, middleYearReturn, recoveryDays }: FundRisk) {
+export function riskFacts({
+  volatility,
+  lowestYearReturn,
+  middleYearReturn,
+  recoveryDays,
+}: Partial<Pick<RankedFund, 'volatility' | 'lowestYearReturn' | 'middleYearReturn' | 'recoveryDays'>>) {
   const facts: string[] = [];
   if (volatility !== undefined) {
     facts.push(volatility === null ? `Volatility: ${TOO_FEW}` : `Volatility ${volatility}%`);

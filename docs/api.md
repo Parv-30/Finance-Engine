@@ -713,7 +713,7 @@ with nothing measured is left out. Each has:
 | `figuresJudged` | Figures that could be accepted with any of the files held, in any order |
 | `uncheckedAccepted` | Figures that could be accepted and that XBRL does not give |
 | `filesNotRead` | Files with XBRL for the year that this version has not read |
-| `reading` | `correct`, `wrong`, `missing`, `total`, over every file read |
+| `reading` | `correct`, `wrong`, `missing`, `total`, over every file with XBRL for the year; a file in `filesNotRead` counts as all missing |
 | `companies`, `items` | The same counts by company and by figure |
 | `wrongAccepted` | Figures that could be accepted and differ from XBRL: `companyId`, `company`, `periodEnd`, `basis`, `item`, `read`, `readUnitScale`, `xbrl`, `xbrlUnitScale`, `documentId`, `page`, `byChecks` |
 
@@ -761,6 +761,16 @@ saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 2
 
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. See
 [Top funds](../README.md#top-funds) for the parameters and the method.
+
+Each ranked fund also has these four fields, which are not part of the score. The
+first three are percent as strings, and `recoveryDays` is a number.
+
+| Field | Meaning |
+|---|---|
+| `volatility` | How much the monthly returns varied, as a yearly figure; null if too few prices |
+| `lowestYearReturn` | The worst of the one-year returns ending in each month; null if too few prices |
+| `middleYearReturn` | The middle one of them; null with the lowest |
+| `recoveryDays` | Days from the low of the worst fall back to the earlier high; zero if there was no fall, null if not yet back |
 
 ## Explanations
 

@@ -107,6 +107,10 @@ export interface RankedFund {
   return3y: string;
   worstFall: string;
   completeness: string;
+  volatility: string | null;
+  lowestYearReturn: string | null;
+  middleYearReturn: string | null;
+  recoveryDays: number | null;
 }
 
 export interface Ranking {

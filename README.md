@@ -516,6 +516,20 @@ createdb -h 127.0.0.1 -U postgres -W -O finance <empty database>
 pg_restore -h 127.0.0.1 -U finance -W --no-owner --exit-on-error -d <empty database> <file>
 ```
 
+To check that a backup can be restored, `.\scripts\restore-check.ps1` loads the newest
+one into `finance_engine_restore` and compares the row counts of its tables with those
+in the file. Set it up once, as the PostgreSQL superuser:
+
+```powershell
+createuser -h 127.0.0.1 -U postgres -W --pwprompt finance_restore
+createdb -h 127.0.0.1 -U postgres -W -O finance_restore finance_engine_restore
+psql -h 127.0.0.1 -U postgres -W -c "REVOKE CONNECT ON DATABASE finance_engine FROM PUBLIC"
+```
+
+The script refuses a role that can reach `finance_engine`. The restored copy holds
+private data: drop `finance_engine_restore` afterwards, and create it again before the
+next run. `Get-Help .\scripts\restore-check.ps1` has the details.
+
 ## Daily NAV download
 
 The workflow `marketdata.nav-collection` runs by itself once per calendar day
