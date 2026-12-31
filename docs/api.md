@@ -332,7 +332,7 @@ A job is a chain of short runs. Only one job can be unfinished at a time.
   ranges of at most 31 days, at least 2 minutes apart, stores only the funds held,
   and then starts a reload. The request cannot choose the date.
 - With scope `DIRECT_GROWTH` it goes back five years and 14 days instead, needs no
-  SIP, and also stores every Direct Growth fund (see [Top funds](../README.md#top-funds)).
+  SIP, and also stores every Direct Growth fund (see [Top funds](user-guide.md#top-funds)).
 
 | Status | When |
 |---|---|
@@ -766,7 +766,7 @@ saved ones and `.../shortlists/{id}` returns one. `limit` is 1 to 100, default 2
 ## Fund rankings
 
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. See
-[Top funds](../README.md#top-funds) for the parameters and the method. `asOf` is the date
+[Top funds](user-guide.md#top-funds) for the parameters and the method. `asOf` is the date
 of the newest price used; while the history is not loaded it is the date collected up
 to, or null.
 

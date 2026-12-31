@@ -484,7 +484,7 @@ flowchart LR
 
 `research` compares open-ended Direct Growth funds within their category, using
 `marketdata`'s fund catalogue and stored NAVs. The score, the exclusions and the
-limits of the method are described in the [README](../README.md#top-funds). A result
+limits of the method are described in the [user guide](user-guide.md#top-funds). A result
 is worked out on request and kept in memory until the loaded date range changes;
 nothing is stored. Each fund also gets volatility, rolling one-year returns and
 recovery time, which are not part of the score.
