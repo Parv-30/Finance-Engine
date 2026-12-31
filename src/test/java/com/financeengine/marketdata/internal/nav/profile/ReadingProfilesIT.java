@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @DatabaseTest
 class ReadingProfilesIT {
@@ -45,6 +46,9 @@ class ReadingProfilesIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     @Test
     void findsAStoredProfileByLayoutAndHeader() {
@@ -111,7 +115,8 @@ class ReadingProfilesIT {
             var parsed = NavParser.parse(PROFILE.layout(),
                     PROFILE.convert(new StringReader(HEADER + "\n" + line)));
             var file = new NavFile(sha256, "url", "path", 1, Instant.parse("2026-12-23T05:00:00Z"));
-            loader.prepare(file, parsed).writes().run();
+            var prepared = loader.prepare(file, parsed);
+            transaction.executeWithoutResult(status -> prepared.writes().run());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
