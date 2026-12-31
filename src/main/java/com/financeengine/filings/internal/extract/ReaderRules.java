@@ -35,7 +35,7 @@ public final class ReaderRules {
     private static final Pattern RUPEES_IN = Pattern.compile(
             "(?:[\u20b9`]|(?<![a-z])(?:rs\\.?|inr|rupees))\\s*in\\s+([a-z0-9',.]+)");
     /** The rupee sign, and the letters it comes out as in some fonts. */
-    private static final String RUPEE_SIGN = "(?:\u20b9|`|rs\\.?|[hik](?![a-z]))";
+    private static final String RUPEE_SIGN = "(?:\u20b9|`|rs\\.?|[chik](?![a-z]))";
     private static final Pattern IN_RUPEES = Pattern.compile("in " + RUPEE_SIGN);
     private static final Pattern FACE_VALUE_HEADING =
             // The number may be gone, taken for a note number where it stands under that column.

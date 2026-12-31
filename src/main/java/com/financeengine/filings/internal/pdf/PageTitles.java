@@ -26,14 +26,16 @@ public final class PageTitles {
     static final String PERIOD = "((as at|as on|for the( financial)? (year|period)( (ended|ending))?( on)?) )?"
             + DATE;
     /** A letter for the rupee sign is what some fonts give. */
-    static final String UNIT_CAPTION = "\\(?(all )?(amounts? )?(are )?((in|\u20b9|`|rs\\.?|inr|rupees|[hik](?= in)) ?)+"
+    static final String UNIT_CAPTION = "\\(?(all )?(amounts? )?(are )?((in|\u20b9|`|rs\\.?|inr|rupees|[chik](?= in)) ?)+"
             + "((crores?|lakhs?|lacs?|millions?|billions?|thousands?|hundreds?|cr\\.?|mn\\.?|'000|000s)"
             + "( (of )?)?)+(,? (except|unless) [^()]{0,60})?\\)?";
     static final String CONTINUED = "[(\\-\u2013\u2014]? ?(contd|cont'd|continued)\\.? ?\\)?";
 
     private static final Pattern RUNNING_HEAD =
             Pattern.compile("(standalone|consolidated) financial statements( ?" + CONTINUED + ")?");
-    private static final Pattern PERIOD_OR_UNIT = Pattern.compile(PERIOD + "|" + UNIT_CAPTION);
+    private static final Pattern PERIOD_OR_UNIT = Pattern.compile(
+            // A spread prints the caption over each of its columns, on one line.
+            PERIOD + "|" + UNIT_CAPTION + "( " + UNIT_CAPTION + ")*");
     private static final Pattern DATES = Pattern.compile("\\b" + DATE);
     private static final Pattern UNITS = Pattern.compile(UNIT_CAPTION.replace("\\(?(all", "\\((all"));
     private static final Pattern NAMES_A_COLUMN = Pattern.compile("\\b(particulars|notes?|as at as at)\\b");

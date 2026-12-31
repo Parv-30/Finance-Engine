@@ -37,11 +37,13 @@ public final class StatementReader {
     private final ReaderRules rules;
     private final PositionalRows positional;
     private final FileOrderRows fileOrder;
+    private final Spreads spreads;
 
     public StatementReader(ReaderRules rules) {
         this.rules = rules;
         this.positional = new PositionalRows(rules);
         this.fileOrder = new FileOrderRows(rules);
+        this.spreads = new Spreads(rules, positional::text);
     }
 
     /** One of the two readings. A null unit means nothing was read, for the reason given. */
@@ -58,11 +60,13 @@ public final class StatementReader {
      * @param pages of the requested basis, in page order
      */
     public Reading read(ReportingKind kind, LocalDate periodEnd, String company, List<PageText> pages) {
-        Attempt first = attempt(kind, pages, positional::text, page -> positional.read(page, periodEnd));
+        // The first reading takes the two columns of a spread as two pages.
+        List<PageText> columns = pages.stream().flatMap(page -> spreads.columns(page).stream()).toList();
+        Attempt first = attempt(kind, columns, positional::text, page -> positional.read(page, periodEnd));
         if (first.failure() != null) {
             return nothing(first.failure());
         }
-        Optional<PageText> foreign = firstNotShownToBe(company, pages);
+        Optional<PageText> foreign = firstNotShownToBe(company, columns);
         if (foreign.isPresent()) {
             return nothing(new Problem(Problem.Kind.ENTITY, null, "page " + foreign.get().number()
                     + ": not shown to be a statement of the company"));
@@ -110,7 +114,9 @@ public final class StatementReader {
     }
 
     private boolean carriesOn(PageTitles titles, PageText before, PageText page, Set<Basis> basis) {
-        return before.part() == page.part() && before.number() + 1 == page.number()
+        // Two of the same number are the two sides of a spread.
+        return before.part() == page.part()
+                && (before.number() + 1 == page.number() || before.number() == page.number())
                 && titles.isContinuation(positional.text(page), basis);
     }
 

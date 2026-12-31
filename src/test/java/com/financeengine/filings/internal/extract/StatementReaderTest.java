@@ -695,7 +695,7 @@ class StatementReaderTest {
     @Test
     void theVersionChangesWithTheRules() {
         assertThat(read(pages(balanceSheet(), profitAndLoss())).readerVersion())
-                .matches("6-[0-9a-f]{12}");
+                .matches("7-[0-9a-f]{12}");
     }
 
     @Test
