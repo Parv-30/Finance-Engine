@@ -792,6 +792,10 @@ export async function runState(id: string, signal?: AbortSignal): Promise<RunSta
   return { status: detail.run.status, lastError: detail.steps.find((step) => step.lastError)?.lastError ?? null };
 }
 
+export function get<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return send(url, { signal });
+}
+
 export function post<T>(url: string, body?: unknown): Promise<T> {
   return change('POST', url, body);
 }

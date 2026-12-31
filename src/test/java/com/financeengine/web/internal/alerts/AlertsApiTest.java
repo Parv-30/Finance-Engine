@@ -117,7 +117,8 @@ class AlertsApiTest {
     void aFailedRunShowsUntilALaterOneSucceeds() throws Exception {
         workflow("made-up.job", run(RunStatus.FAILED, "2026-12-30T01:00:00Z"),
                 run(RunStatus.SUCCEEDED, "2026-12-29T01:00:00Z"));
-        assertThat(alerts()).contains("\"kind\":\"RUN_FAILED\"", "made-up.job", "\"asOf\":\"2026-12-30\"");
+        assertThat(alerts()).contains("\"kind\":\"RUN_FAILED\"", "A background job failed: another job",
+                "\"asOf\":\"2026-12-30\"").doesNotContain("made-up.job");
 
         workflow("made-up.job", run(RunStatus.FAILED, "2026-12-30T01:00:00Z"),
                 run(RunStatus.SUCCEEDED, "2026-12-31T01:00:00Z"));
@@ -129,6 +130,19 @@ class AlertsApiTest {
         workflow("made-up.job", run(RunStatus.FAILED, "2026-12-30T01:00:00Z"), null);
 
         assertThat(alerts()).contains("\"kind\":\"RUN_FAILED\"");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"marketdata.nav-collection, daily price download",
+            "marketdata.nav-backfill, price history download", "marketdata.nav-reload, price reload",
+            "filings.collect-site, company website check", "filings.read-pdf, report reading",
+            "filings.risk-notes, risk notes", "research.explain, company explanation",
+            "engine.repair, repair check"})
+    void aFailedJobIsNamedInPlainWords(String workflow, String name) throws Exception {
+        workflow(workflow, run(RunStatus.FAILED, "2026-12-30T01:00:00Z"), null);
+
+        assertThat(alerts()).contains("\"title\":\"A background job failed: " + name + "\"")
+                .doesNotContain(workflow);
     }
 
     @Test

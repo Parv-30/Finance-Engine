@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -70,6 +71,17 @@ class AlertsController {
     private static final String INVESTMENTS = "#/investments";
     private static final String SHORTLIST = "#/shortlist";
     private static final String NOT_A_SELL_SIGNAL = " A fall is a reason to look, not a signal to sell.";
+
+    /** What the owner calls each job; the pages use the same names. */
+    private static final Map<String, String> JOBS = Map.of(
+            "marketdata.nav-collection", "daily price download",
+            "marketdata.nav-backfill", "price history download",
+            "marketdata.nav-reload", "price reload",
+            "filings.collect-site", "company website check",
+            "filings.read-pdf", "report reading",
+            "filings.risk-notes", "risk notes",
+            "research.explain", "company explanation",
+            "engine.repair", "repair check");
 
     private final AlertProperties settings;
     private final Clock clock;
@@ -181,7 +193,7 @@ class AlertsController {
         Optional<RunSummary> succeeded = newest(workflow, RunStatus.SUCCEEDED);
         return failed
                 .filter(run -> succeeded.isEmpty() || run.createdAt().isAfter(succeeded.get().createdAt()))
-                .map(run -> new Alert("RUN_FAILED", Severity.ACT, "A background job failed: " + workflow,
+                .map(run -> new Alert("RUN_FAILED", Severity.ACT, "A background job failed: " + JOBS.getOrDefault(workflow, "another job"),
                         "Open the Engine page to see what failed and retry it.", ENGINE,
                         date(run.finishedAt() != null ? run.finishedAt() : run.createdAt())));
     }

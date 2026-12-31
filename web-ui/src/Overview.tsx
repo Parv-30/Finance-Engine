@@ -30,8 +30,6 @@ import { fundName, useReloadable, useSchemes } from './usePortfolio.ts';
 import { ValueChart } from './ValueChart.tsx';
 
 interface Props {
-  /** How many prices wait for a decision, or null if none do. */
-  waiting: string | null;
   theme: string;
   onOpenFund: (fund: Scheme) => void;
 }
@@ -39,19 +37,13 @@ interface Props {
 const loadAll = (signal: AbortSignal) =>
   Promise.all([portfolioSummary(signal), portfolioHistory(signal), sips(signal), transactions(signal)]);
 
-export function Overview({ waiting, theme, onOpenFund }: Props) {
+export function Overview({ theme, onOpenFund }: Props) {
   const loaded = useReloadable(loadAll);
   const nameOf = useSchemes(loaded.value?.[0].funds.map((fund) => fund.schemeCode) ?? []);
 
   return (
     <>
       <Alerts />
-      {waiting && (
-        <div className="strip">
-          <span>{waiting === '1' ? '1 item needs' : `${waiting} items need`} your decision</span>
-          <a href="#/review">Review &rarr;</a>
-        </div>
-      )}
       <h1>Overview</h1>
       {loaded.failed && <p role="alert">Your figures could not be loaded. Reload the page and try again.</p>}
       {!loaded.failed && !loaded.value && (

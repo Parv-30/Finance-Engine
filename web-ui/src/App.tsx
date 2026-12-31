@@ -23,13 +23,13 @@ declare global {
 
 const PLACES = [
   { hash: '#/', name: 'Overview' },
+  { hash: '#/ask', name: 'Ask' },
   { hash: '#/funds', name: 'Funds' },
   { hash: '#/top-funds', name: 'Top funds' },
   { hash: '#/investments', name: 'Investments' },
   { hash: '#/companies', name: 'Companies' },
   { hash: '#/shortlist', name: 'Shortlist' },
   { hash: '#/review', name: 'Review' },
-  { hash: '#/ask', name: 'Ask' },
   { hash: '#/engine', name: 'Engine' },
 ];
 
@@ -91,7 +91,7 @@ export function App() {
         ) : place.name === 'Engine' ? (
           <Engine />
         ) : (
-          <Overview waiting={waiting} theme={theme} onOpenFund={setFund} />
+          <Overview theme={theme} onOpenFund={setFund} />
         )}
       </main>
     </>
