@@ -16,6 +16,7 @@ import com.financeengine.filings.api.ListingStatus;
 import com.financeengine.marketdata.api.Scheme;
 import com.financeengine.portfolio.api.Figures;
 import com.financeengine.portfolio.api.FundSummary;
+import com.financeengine.portfolio.api.NoReturnReason;
 import com.financeengine.portfolio.api.PortfolioSummary;
 import com.financeengine.research.api.Explanation;
 import java.math.BigDecimal;
@@ -168,9 +169,9 @@ class AskCarefulTest {
     @Test
     void aFundWithoutAPriceDateCitesNoNav() {
         BigDecimal zero = BigDecimal.ZERO;
-        Figures figures = new Figures(zero, zero, zero, zero, null, false, zero);
+        Figures figures = new Figures(zero, zero, zero, zero, null, false, zero, NoReturnReason.NOTHING_COUNTED);
         when(data.portfolio.summary()).thenReturn(new PortfolioSummary(
-                List.of(new FundSummary(100001, zero, null, figures)), figures));
+                List.of(new FundSummary(100001, zero, null, figures, List.of())), figures));
 
         assertThat(ask.answer("my investments").sources()).extracting(Answer.Source::kind)
                 .containsOnly(Answer.Kind.OWN_ENTRIES);
@@ -198,6 +199,29 @@ class AskCarefulTest {
             "what is my total gain", "what is my yearly return"})
     void theCurrentValueAndTheAllTimeTotalsAreStillAnswered(String question) {
         assertThat(ask.answer(question).lines()).extracting(Answer.Line::value).contains("1100.00");
+    }
+
+    @Test
+    void aYearlyReturnThatCannotBeGivenIsSaidToBeMissing() {
+        BigDecimal ten = BigDecimal.TEN;
+        Figures figures = new Figures(ten, BigDecimal.ZERO, ten, BigDecimal.ZERO, null, false, BigDecimal.ZERO,
+                NoReturnReason.SAME_DAY);
+        when(data.portfolio.summary()).thenReturn(new PortfolioSummary(
+                List.of(new FundSummary(100001, ten, null, figures, List.of())), figures));
+
+        assertThat(ask.answer("what is my yearly return").missing()).extracting(Answer.Missing::text)
+                .anySatisfy(text -> assertThat(text).contains("yearly return"));
+    }
+
+    @Test
+    void totalsBuiltOnASellOfMoreUnitsThanHeldAreFlagged() {
+        BigDecimal ten = BigDecimal.TEN;
+        Figures figures = new Figures(ten, ten, ten, ten, ten, false, BigDecimal.ZERO, null);
+        when(data.portfolio.summary()).thenReturn(new PortfolioSummary(
+                List.of(new FundSummary(100001, ten, null, figures, List.of(UUID.randomUUID()))), figures));
+
+        assertThat(ask.answer("my investments").missing()).extracting(Answer.Missing::text)
+                .anySatisfy(text -> assertThat(text).contains("more units than"));
     }
 
     @Test

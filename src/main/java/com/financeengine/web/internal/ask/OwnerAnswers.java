@@ -46,6 +46,10 @@ class OwnerAnswers {
         int entries = reply.source(Answer.Kind.OWN_ENTRIES, "Your own entries", "#/investments",
                 LocalDate.now(clock));
         total(summary.total(), entries, reply);
+        if (summary.funds().stream().anyMatch(fund -> !fund.shortSells().isEmpty())) {
+            reply.missing("A sell is for more units than you held on its date, so these totals may be wrong",
+                    "#/investments");
+        }
         for (FundSummary fund : summary.funds()) {
             String name = navs.scheme(fund.schemeCode()).map(Scheme::name).orElse("Fund " + fund.schemeCode());
             if (fund.figures().value() == null) {
@@ -86,6 +90,9 @@ class OwnerAnswers {
         }
         if (total.value() == null) {
             reply.missing("The total worth is not known: a fund has no price", "#/funds");
+        } else if (total.xirrPercent() == null) {
+            reply.missing("No yearly return can be worked out for these entries; the Investments page says why",
+                    "#/investments");
         }
     }
 

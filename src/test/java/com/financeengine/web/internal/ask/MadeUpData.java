@@ -100,7 +100,7 @@ class MadeUpData {
         funds();
         when(portfolio.summary()).thenReturn(new PortfolioSummary(
                 List.of(new FundSummary(100001, new BigDecimal("12.345"), LocalDate.of(2026, 6, 29),
-                        figures("1000.00", "1100.00", "100.00", "9.50"))),
+                        figures("1000.00", "1100.00", "100.00", "9.50"), List.of())),
                 figures("1000.00", "1100.00", "100.00", "9.50")));
         when(navStatus.summary()).thenReturn(new NavSummary(Optional.of(LocalDate.of(2026, 6, 28)),
                 Optional.of(LocalDate.of(2026, 6, 29)), 3, 300, 7));
@@ -169,7 +169,7 @@ class MadeUpData {
                 new NavPoint(LocalDate.of(2026, 6, 29), new BigDecimal("89.1234"))));
         RankedFund ranked = new RankedFund(1, 100001, "Gamma Flexi Cap Fund", "Flexi Cap", 3, 40,
                 new BigDecimal("81.25"), new BigDecimal("14.00"), new BigDecimal("12.00"),
-                new BigDecimal("-20.00"), new BigDecimal("100.00"));
+                new BigDecimal("-20.00"), new BigDecimal("100.00"), null, null, null, null);
         when(rankings.top(any(), any(), anyInt())).thenAnswer(call -> {
             FundGroup group = call.getArgument(0);
             Optional<String> category = call.getArgument(1);
@@ -182,6 +182,6 @@ class MadeUpData {
 
     private static Figures figures(String invested, String value, String gain, String xirr) {
         return new Figures(new BigDecimal(invested), BigDecimal.ZERO, new BigDecimal(value),
-                new BigDecimal(gain), new BigDecimal(xirr), false, BigDecimal.ZERO);
+                new BigDecimal(gain), new BigDecimal(xirr), false, BigDecimal.ZERO, null);
     }
 }

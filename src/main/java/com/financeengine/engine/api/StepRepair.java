@@ -11,7 +11,11 @@ public interface StepRepair {
 
     String workflow();
 
-    /** Writes nothing. May throw {@link StepDeferredException}. */
+    /**
+     * Changes nothing that it proposes: only {@link #apply} does. It may keep its own record of what it has
+     * tried, such as the model calls made, and that record stays whatever becomes of the examination.
+     * May throw {@link StepDeferredException}.
+     */
     RepairOutcome examine(FailedStep step);
 
     /**
