@@ -4,6 +4,7 @@ import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
 import java.io.IOException;
+import java.io.Reader;
 import java.time.LocalDate;
 
 /** Where NAVs come from. Another publisher means another implementation and other settings. */
@@ -31,6 +32,14 @@ public interface NavSource {
      *         of that layout
      */
     ParsedNavFile read(NavLayout layout, String path) throws IOException;
+
+    /**
+     * A stored file's text as it is, decoded as {@link #read} decodes it, with no profile applied. The
+     * caller closes it.
+     *
+     * @throws com.financeengine.engine.api.PermanentStepException if the file is gone
+     */
+    Reader text(String path) throws IOException;
 
     /** Whether the source of the latest NAVs accepts a connection. Sends and downloads nothing. */
     boolean isOnline();

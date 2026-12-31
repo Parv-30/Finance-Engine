@@ -6,6 +6,8 @@ import com.financeengine.marketdata.internal.nav.parse.NavRow;
 import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
 import java.io.IOException;
+import java.io.Reader;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,6 +50,11 @@ final class FakeNavSource implements NavSource {
                         BigDecimal.TEN, date))
                 .toList();
         return new ParsedNavFile(layout, rows, List.of());
+    }
+
+    @Override
+    public Reader text(String path) {
+        return new StringReader("");
     }
 
     @Override

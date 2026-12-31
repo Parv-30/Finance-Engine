@@ -3,9 +3,11 @@ package com.financeengine.marketdata.internal.nav.fetch;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.parse.NavParser;
 import com.financeengine.marketdata.internal.nav.parse.ParsedNavFile;
+import com.financeengine.marketdata.internal.nav.profile.ReadingProfile;
+import com.financeengine.marketdata.internal.nav.profile.ReadingProfiles;
 import com.financeengine.marketdata.internal.nav.store.NavFile;
+import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.InetSocketAddress;
@@ -17,6 +19,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 
 /** The NAV files of the Association of Mutual Funds in India. */
 public class AmfiNavSource implements NavSource {
@@ -29,12 +33,19 @@ public class AmfiNavSource implements NavSource {
     private final Clock clock;
     private final NavFileStore files;
     private final Downloader downloader;
+    private final ReadingProfiles profiles;
 
+    /** Reads the built-in layouts only. The application passes its profiles; some tests have none. */
     public AmfiNavSource(AmfiSettings settings, Clock clock) {
+        this(settings, clock, noProfiles());
+    }
+
+    public AmfiNavSource(AmfiSettings settings, Clock clock, ReadingProfiles profiles) {
         this.settings = settings;
         this.clock = clock;
         this.files = new NavFileStore(settings.cacheDir());
         this.downloader = new Downloader(settings.maxBytes(), settings.deadline());
+        this.profiles = profiles;
     }
 
     @Override
@@ -60,11 +71,43 @@ public class AmfiNavSource implements NavSource {
 
     @Override
     public ParsedNavFile read(NavLayout layout, String path) throws IOException {
-        // Malformed bytes are replaced, not refused: the encoding of the latest file is not confirmed.
-        try (InputStream content = files.open(path);
-                Reader text = new InputStreamReader(content, StandardCharsets.UTF_8)) {
-            return NavParser.parse(layout, text);
+        Optional<ReadingProfile> profile = profileFor(layout, path);
+        try (Reader text = text(path)) {
+            return NavParser.parse(layout, profile.map(found -> found.convert(text)).orElse(text));
         }
+    }
+
+    // Looked up by the file's own header line, so a file of another layout is read as it always was.
+    private Optional<ReadingProfile> profileFor(NavLayout layout, String path) throws IOException {
+        try (BufferedReader lines = new BufferedReader(text(path))) {
+            String first = lines.readLine();
+            if (first == null) {
+                return Optional.empty();
+            }
+            Optional<ReadingProfile> profile =
+                    profiles.find(layout, first.startsWith("\uFEFF") ? first.substring(1) : first);
+            return profile.isPresent() && profile.get().appliesTo(lines) ? profile : Optional.empty();
+        }
+    }
+
+    // Malformed bytes are replaced, not refused: the encoding of the latest file is not confirmed.
+    @Override
+    public Reader text(String path) throws IOException {
+        return new InputStreamReader(files.open(path), StandardCharsets.UTF_8);
+    }
+
+    private static ReadingProfiles noProfiles() {
+        return new ReadingProfiles() {
+            @Override
+            public Optional<ReadingProfile> find(NavLayout layout, String headerLine) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void add(ReadingProfile profile, UUID repairId) {
+                throw new UnsupportedOperationException("This source keeps no profiles");
+            }
+        };
     }
 
     @Override
