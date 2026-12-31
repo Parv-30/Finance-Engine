@@ -81,6 +81,10 @@ server listens on `127.0.0.1` only and has no TLS.
 | `GET /api/v1/companies/{id}/notes` | A company's risk notes |
 | `GET /api/v1/companies/{id}/explanation/preview` | What an explanation would send |
 | `GET`, `POST /api/v1/companies/{id}/explanation` | Read or ask for an explanation |
+| `GET /api/v1/repairs` | Repairs, newest first |
+| `POST /api/v1/repairs/{id}/approve`, `.../reject` | Decide a proposed repair |
+| `POST /api/v1/ask` | Ask a question of the stored data |
+| `GET /api/v1/alerts` | What needs attention |
 
 The website's files are served at `/` by the same application and also need the
 login. Responses carry `Content-Security-Policy: default-src 'self'`.
@@ -89,12 +93,13 @@ login. Responses carry `Content-Security-Policy: default-src 'self'`.
 
 ### `GET /api/v1/workflows`
 
-Each workflow name once, with its latest version. There are seven:
+Each workflow name once, with its latest version. There are eight:
 `marketdata.nav-collection`, `marketdata.nav-backfill`, `marketdata.nav-reload`,
-`filings.collect-site`, `filings.read-pdf`, `filings.risk-notes` and
-`research.explain`. The last four need input, so start them with their own requests,
-not by name: [site collection](#sites), [PDF reads](#pdf-reads),
-[risk notes](#risk-notes) and [explanations](#explanations).
+`filings.collect-site`, `filings.read-pdf`, `filings.risk-notes`, `research.explain`
+and `engine.repair`. The `filings` and `research` ones need input, so start them with
+their own requests, not by name: [site collection](#sites), [PDF reads](#pdf-reads),
+[risk notes](#risk-notes) and [explanations](#explanations). `engine.repair` is started
+by the engine when a step dies; do not start it by hand.
 
 ```json
 [{"name": "marketdata.nav-collection", "version": 1,
@@ -215,6 +220,7 @@ Deliveries that failed 5 times (the default), latest failure first. `limit` is 1
 | `portfolio.reallot` | `marketdata.nav-corrected` |
 | `portfolio.allot-after-job` | `marketdata.nav-job-finished` |
 | `marketdata.nav-job` | `marketdata.nav-job-advanced` |
+| `engine.repair-starter` | `engine.step-dead` |
 
 ### `POST /api/v1/events/dead/{eventId}/{consumer}/retry`
 
@@ -826,6 +832,112 @@ off or not set up.
 `GET /api/v1/documents/{id}/pages/{n}/image`), `summary`, `model`, `promptVersion` and
 `createdAt`, and `dropped`: how many notes of the same reply failed their checks and were
 not kept. It gets 404 if there is no such company.
+
+## Repairs
+
+Repairs of dead steps. Only the daily NAV collection is repaired.
+
+### `GET /api/v1/repairs`
+
+Newest first. `limit` is 1 to 200, default 50 (400 otherwise). Each entry has `id`,
+`runId`, `workflowName`, `stepName`, `status`, `proposedBy` (`RULES`, `MODEL` or
+null), `reason` (why it could not be repaired, else null), `evidence` (a JSON object,
+or null), `createdAt` and `decidedAt`.
+
+| `status` | Meaning |
+|---|---|
+| `PROPOSED` | A reading profile waits for the owner |
+| `APPLIED` | The owner approved it |
+| `REJECTED` | The owner rejected it |
+| `RETRIED` | A failed download was tried again by itself |
+| `NOT_REPAIRABLE` | Nothing was proposed; see `reason` |
+
+`evidence` of a proposal has `layout` (`LATEST` or `HISTORY`), `oldHeader`,
+`newHeader`, `separator`, `dateFormat`, `columns` (`field`, `column`, `heading`),
+`checks` (`name`, `passed`, `of`, `ok`) and `samples` (up to five funds: `schemeCode`,
+`name`, `storedDate`, `storedNav`, `newDate`, `newNav`). The header lines and names come
+from the downloaded file: show them as plain text.
+
+The checks are `size`, `held rows`, `identity`, `names`, `prices`, `recent prices`,
+`dates`, `new dates` and `price column`. A proposal is made only if all pass.
+
+### `POST /api/v1/repairs/{id}/approve` and `.../reject`
+
+No body; login and CSRF token needed. Approve answers 202: it stores the reading
+profile and, if the run is still failed, retries it from the dead step, in one
+transaction. Reject answers 204 and changes nothing else.
+
+| Status | When |
+|---|---|
+| 400 | `id` is not a UUID |
+| 404 | No repair has this ID |
+| 409 | The repair is not `PROPOSED` |
+
+## Ask
+
+### `POST /api/v1/ask`
+
+Login and CSRF token needed. No model is called, and the question is not stored or
+logged.
+
+```json
+{"question": "What is NAV?"}
+```
+
+`question` is text of 1 to 300 characters, not blank (400 otherwise). The answer:
+
+```json
+{"topic": "GLOSSARY",
+ "lines": [{"text": "NAV (net asset value) is the price of one unit of a mutual fund on a given day.",
+            "writtenBy": "CODE", "sources": [1]}],
+ "sources": [{"n": 1, "kind": "GLOSSARY", "label": "Our glossary: NAV", "href": null,
+              "asOf": null}],
+ "choices": [], "missing": []}
+```
+
+- `topic`: `COMPANY_OVERVIEW`, `COMPANY_FIGURE`, `SHARE_PRICE`, `COMPANY_RISKS`,
+  `FUND`, `TOP_FUNDS`, `MY_INVESTMENTS`, `GLOSSARY`, `DATA_STATUS` or `UNKNOWN`
+- A line has `text`, `writtenBy` (`CODE` or `AI`) and `sources`, and may have `value`
+  (a string) and `unit`: `INR` (whole rupees, not crores), `PERCENT`, `DATE`, `SCORE`,
+  `RANK` or `COUNT`
+- A source `kind` is `STATEMENT_PAGE`, `STATEMENT_TAG`, `REPORT_QUOTE`, `PRICE`, `NAV`,
+  `SCORECARD`, `RANKING`, `OWN_ENTRIES` or `GLOSSARY`. `href` is a page of the site
+  (`#/...`) or a file of the API, and null only for the glossary. Stored AI explanations
+  are cited with the kind `SCORECARD`
+- `choices` (`label`, `question`) are asked again as they are
+- `missing` (`text`, `href`) says what is not stored or cannot be shown
+
+## Alerts
+
+### `GET /api/v1/alerts`
+
+Worked out at each request and stored nowhere.
+
+```json
+[{"kind": "ROWS_HELD", "severity": "ACT",
+  "title": "2 fund price rows are waiting for your review",
+  "whatToDo": "These failed a check and are not used until you accept or reject them.",
+  "href": "#/review", "asOf": null}]
+```
+
+`severity` is `ACT` or `KNOW`; `asOf` may be null.
+
+| `kind` | When |
+|---|---|
+| `REPAIR_WAITING` | A repair is `PROPOSED` |
+| `RUN_FAILED` | A workflow's newest failed run is newer than its newest successful one |
+| `DELIVERY_FAILED` | There are dead event deliveries |
+| `NAVS_OLD` | The newest NAV date is more than `nav-stale-days` old |
+| `ROWS_HELD` | Fund prices, company results or share prices wait for review (one alert each) |
+| `PURCHASE_STUCK` | A SIP purchase is `PENDING` more than `stuck-days` after its date |
+| `FUND_FELL` (`KNOW`) | A held fund is at least `fund-fall-percent` below its highest price of `fall-days` days |
+| `SHARE_FELL` (`KNOW`) | A company that passed the newest saved shortlist is at least `share-fall-percent` below its highest adjusted close of those days |
+| `NOT_CHECKED` | Something could not be checked: a part failed, no NAV is stored, or prices are missing or cannot be compared for a fall |
+
+A fall is not reported for a share whose prices are flagged as doubtful, or that
+dropped more than 12 percent in one day after its high (it may be an unrecorded split
+or bonus); a `NOT_CHECKED` alert says so instead. Settings are listed in
+[architecture](architecture.md#settings).
 
 ## Actuator
 

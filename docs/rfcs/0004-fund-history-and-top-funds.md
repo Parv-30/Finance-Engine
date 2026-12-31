@@ -312,6 +312,18 @@ good funds are absent. The page shows the count.
 The size estimate above was made before ETFs and unclaimed options were dropped (about
 1,830 rows a day against about 1,770 funds), so it is slightly high.
 
+### Amendment: measures shown beside the score
+Recorded 2026-12-31 (financial correctness backlog, C7). `RankedFund` also carries
+four values that are **not part of the score**, worked out on prices a month apart over
+the five years:
+
+| Value | Definition | Null when |
+|---|---|---|
+| `volatility` | sample standard deviation of monthly returns, times the square root of 12, in percent | fewer than 54 monthly returns |
+| `lowestYearReturn` | the lowest one-year return ending in each month, in percent | fewer than 44 one-year returns |
+| `middleYearReturn` | the middle (median) one of them | with the lowest |
+| `recoveryDays` | days from the low of the worst fall back to the earlier high; zero if there was no fall | not yet recovered |
+
 ## Tasks
 Test and report rules as in `docs/plan.md`. All come after 2.15. R2, R3 and R5 own
 `marketdata` contracts or migrations and never run beside each other or another

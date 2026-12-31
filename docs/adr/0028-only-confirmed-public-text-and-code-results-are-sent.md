@@ -2,6 +2,7 @@
 
 Date: 2026-12-24. Status: accepted by the owner
 ([RFC 0006](../rfcs/0006-ai-filing-reader.md)).
+[ADR 0031](0031-repair-sends-public-file-lines-without-a-preview.md) adds one exception.
 
 ## Context
 What is sent to the model may be kept and used by the service.

@@ -35,8 +35,9 @@ tracking, a website with graphs, fund rankings, and stock research: company figu
 can be loaded and reviewed, and scores and shortlists are worked out from them and
 the imported prices; see [Companies and stock research](#companies-and-stock-research).
 Saved PDF reports can be read for figures by the application's own code, without AI.
-Optional AI risk notes and score explanations are built but **off by default**, and the
-application has never called the model service.
+Also built: repair of a changed NAV file, questions and answers from stored data, and
+alerts; see [Repair, Ask and alerts](#repair-ask-and-alerts). AI is **off by default**.
+The AI risk notes are **not working** with the real model service at present.
 
 What exists today:
 
@@ -49,8 +50,11 @@ What exists today:
 - SIPs and transactions, with units, invested amount, value, gain and XIRR
 - A job that loads five years of prices for every Direct Growth fund, and a ranking
   of them in four groups ([Top funds](#top-funds))
-- A website: overview, fund price graph, top funds, investments, companies, a page for
-  each company, shortlist and review
+- A website: overview with alerts, Ask, fund price graph, top funds, investments,
+  companies, a page for each company, shortlist, review and engine
+- Repair of the daily NAV download when the publisher changes the file's layout, with
+  the owner's approval
+- Questions answered from stored data with sources, and alerts worked out when asked
 - A list of companies to study, with share prices, documents and sites, figures with
   checks and review, scores and shortlists
 - Reading figures from a saved PDF report, with a picture of the page behind each
@@ -62,7 +66,14 @@ What exists today:
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
   `127.0.0.1` only
 
-What has been checked, and what has not (as of 2026-12-24):
+What has been checked, and what has not (as of 2026-12-31):
+
+- **The repair score with the real model has not been run.** What the tests show uses
+  a scripted stand-in for the model; see [Repair](#repair-of-a-changed-nav-file).
+- **Approving a repair has not been tried in a browser.**
+- **The restore check has not been run against a database.**
+- **AI risk notes are not working** with the real service, and no successful use of
+  AI explanations is recorded.
 
 - The first real five-year download for the rankings ran on 2026-12-24. The owner
   has checked the fund pages with real funds, and one fund matched the fund house.
@@ -85,8 +96,6 @@ What has been checked, and what has not (as of 2026-12-24):
   ([report layouts](docs/research/report-layouts.md)).
 - **Automatic acceptance of PDF readings is off**, and no reader version has been
   measured for it.
-- **AI is off by default and has never been tried against the real service from the
-  application.**
 - Scanned reports are not read. The owner has set that work aside; an
   [OCR trial](docs/research/ocr-trial.md) read no page.
 
@@ -97,8 +106,8 @@ What has been checked, and what has not (as of 2026-12-24):
 | 2 | SIP tracking and first graphs | Built; real backfill and statement check not done |
 | Added after 2 | Five-year fund history and Top funds ([RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md)) | Built; first real run done |
 | 3 | Stock data, scoring and shortlists ([RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md)) | Built, with pages; not accepted with real data |
-| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Built and reviewed; accuracy not measured; AI off and untried; scanned reports set aside |
-| 5 | AI-assisted repair of failed steps, questions and answers, alerts | Planned |
+| 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](docs/rfcs/0006-ai-filing-reader.md)) | Built and reviewed; accuracy not measured; AI off by default, risk notes not working; scanned reports set aside |
+| 5 | AI-assisted repair of failed steps, questions and answers, alerts ([RFC 0007](docs/rfcs/0007-repair-ask-and-alerts.md)) | Built and reviewed; real-model repair score not run; repair approval not tried in a browser |
 
 ## Prerequisites
 
@@ -152,7 +161,7 @@ Copy `.env.example` to `.env` in the project root and fill it in. Git ignores `.
 |---|---|
 | `DB_PASSWORD` | Password of the `finance` role. Required |
 | `APP_PASSWORD` | Login password for the application. Required |
-| `NVIDIA_API_KEY` | Only for the optional [AI analysis](#ai-analysis-off-by-default), which is off by default. Leave it empty otherwise |
+| `NVIDIA_API_KEY` | Only for the optional [AI analysis](#ai-analysis-off-by-default) and the AI part of [repair](#repair-of-a-changed-nav-file). AI is off by default. Leave it empty otherwise |
 
 `.env` is read as a Java properties file:
 
@@ -229,7 +238,9 @@ light and dark modes.
 
 | Page | What it does |
 |---|---|
-| Overview | Current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price |
+| Overview | [Alerts](#alerts), current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price. It warns when the prices behind a total are old or from different days |
+| Ask | A question box; answers from stored data with numbered sources; see [Ask](#ask) |
+| Engine | Repairs waiting for you, failed jobs with a retry button, "Run now" for the daily download, recent jobs and past repairs |
 | Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date |
 | Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
 | Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
@@ -255,6 +266,12 @@ gave its units; with entered units, on its trade date.
 A SIP cannot be deleted, and its fund, day and start date cannot be changed. It can
 be given a new amount or end date, and each of its purchases can be skipped. Check
 those three before saving.
+
+A SIP purchase can be marked **confirmed** or **failed** after you check your bank
+statement. A failed payment is not counted. Until you say either, the purchase counts
+as before and the page shows it as not confirmed. When XIRR cannot be shown, the page
+says why. If a corrected price leaves a sale larger than the units held on its date,
+the figures are flagged for you to check.
 
 ### Held prices
 
@@ -299,6 +316,10 @@ no permission**, and is closer to what the publisher's terms forbid
 `backfill-enabled=false` setting below switches this job off too.
 
 ### How the score works
+
+The page also shows, for each ranked fund, its volatility, its lowest and middle
+one-year returns and how long it took to recover from its worst fall. These four are
+information only and are not part of the score.
 
 Funds are compared only with others of their own category (large cap, liquid and so
 on). Categories are collected into four groups: equity, hybrid, debt, and index and
@@ -422,6 +443,10 @@ reads them in two ways. No AI is used and nothing leaves the computer.
 - **Not read:** scanned pages; protected (encrypted) files, including ones that open
   without a password but forbid copying; and, at the last check, bank annual reports.
   Layouts the rules do not know are read partly or not at all.
+- A page that prints a statement as **two columns side by side** is split into its two
+  sides when each side has its own unit caption, the same two column dates and lines of
+  figures (reader version 7). Otherwise the page is read whole. No accuracy figure
+  exists for this.
 - The rules were changed after that bank check, and no new check is recorded
   ([report layouts](docs/research/report-layouts.md)). Compare a reading with its page
   before accepting it.
@@ -456,9 +481,70 @@ checked NVIDIA terms allow trial and evaluation use only, and treat what is sent
 possibly kept and used for training; read the
 [notes](docs/research/ai-terms-and-models.md) before switching it on.
 
-**Neither has been tried against the real service from the application.** Its tests use
-a local imitation. With AI off, everything else works and text already stored stays
-visible.
+**Risk notes are not working with the real service at present**, and no successful
+real use of explanations is recorded. The tests use a local imitation. With AI off,
+everything else works and text already stored stays visible.
+
+Switching AI on also lets [repair](#repair-of-a-changed-nav-file) ask the model, and
+that call is made **without showing you the text first**.
+
+## Repair, Ask and alerts
+
+### Repair of a changed NAV file
+
+When a step of the daily NAV collection gives up, the application examines it:
+
+- A **download failure** is retried once by itself, an hour later.
+- A **changed file layout** (renamed or reordered columns, another separator or date
+  format) leads to a proposed *reading profile*: which column is which, the separator
+  and the date format. Code proposes it when the publisher's column names are still
+  there. Otherwise the model is asked, if AI is on. The proposal is tested against the
+  prices already stored.
+- Anything else is reported as not repairable. No other workflow is repaired.
+
+**Nothing changes until you approve** on the Engine page, where you see sample prices
+and the checks. Approving stores the profile and retries the failed run. The AI never
+changes code, checks, addresses or stored figures. A profile cannot be removed from
+the application once approved.
+
+The model is sent a fixed description of eight fields, the file's header line and its
+first three data rows (public data, each line cut to 500 characters), at most two
+calls for one header.
+
+**How well it works with the real model is not known.** The build's tests run 20
+made-up faults (12 that should be fixed, 8 that must not be). They expect code alone to
+fix 8 of the 12 and, with a scripted stand-in for the model, all 12, with no harmful
+fix. To score the real model:
+
+```powershell
+.\scripts\score-repair.ps1
+```
+
+It needs `NVIDIA_API_KEY` and the database password in `.env`, **empties
+`finance_engine_test`**, makes about 25 model calls (never more than 30) from your
+quota, and writes `docs/research/repair-score.md`. It has not been run.
+
+### Ask
+
+The Ask page answers from stored data: a company's score, figures, share price or
+report notes, a fund's price and rank, the top funds of a type, your investments as a
+whole, a few glossary terms and whether the data is current. It is code only. It
+recognises a list of words and followed names, does not guess, and offers choices when
+it is unsure. Every line has a source. It calls no model, and the question is not
+stored or logged. Text that AI wrote earlier is labelled "written by AI". It
+understands a limited set of questions, and gives no totals for a period or for one
+fund of yours.
+
+### Alerts
+
+Overview shows what needs you (a repair waiting, a failed job or update, old prices,
+rows to review, a SIP purchase stuck over 10 days) and what is worth knowing (a held
+fund 10% or a shortlisted share 20% below its highest of 90 days). Where a fall cannot
+be checked, for example because prices are missing, it says so. Alerts are worked out
+when the page asks and are never stored, so there is no history, and nothing is sent
+by email or phone. The limits are
+[settings](docs/architecture.md#settings). A fall is a reason to look, not a signal to
+sell.
 
 ## Past prices: backfill and reload
 
@@ -528,7 +614,8 @@ psql -h 127.0.0.1 -U postgres -W -c "REVOKE CONNECT ON DATABASE finance_engine F
 
 The script refuses a role that can reach `finance_engine`. The restored copy holds
 private data: drop `finance_engine_restore` afterwards, and create it again before the
-next run. `Get-Help .\scripts\restore-check.ps1` has the details.
+next run. `Get-Help .\scripts\restore-check.ps1` has the details. **The script has not
+yet been run against a database.**
 
 ## Daily NAV download
 
@@ -620,7 +707,8 @@ It is listed and retried through the [API](docs/api.md#dead-event-deliveries).
   [RFC 0002](docs/rfcs/0002-engine-and-nav-collection.md),
   [RFC 0003](docs/rfcs/0003-sip-tracking-and-first-graphs.md),
   [RFC 0004](docs/rfcs/0004-fund-history-and-top-funds.md),
-  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md) and
-  [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (parts A and B built)
+  [RFC 0005](docs/rfcs/0005-stocks-and-shortlists.md),
+  [RFC 0006](docs/rfcs/0006-ai-filing-reader.md) (parts A and B built) and
+  [RFC 0007](docs/rfcs/0007-repair-ask-and-alerts.md)
 - [Decision records](docs/adr/)
 - [Changelog](CHANGELOG.md)

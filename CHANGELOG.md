@@ -2,6 +2,52 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Repair, Ask and alerts (RFC 0007)
+
+The repair score with the real model has not been run, and approving a repair has not
+been tried in a browser.
+
+#### Added
+
+- Repair of the daily NAV collection: an automatic retry of a failed download once,
+  and a proposed reading profile for a changed file layout, checked against stored
+  prices and applied only when the owner approves (migrations `engine/V3`,
+  `marketdata/V8` and `V9`; event `engine.step-dead`; workflow `engine.repair`)
+- `GET /api/v1/repairs` and requests to approve or reject one
+- `POST /api/v1/ask`: answers from stored data with sources, by code only
+- `GET /api/v1/alerts`: alerts worked out on request and not stored, with the settings
+  `finance.alerts.*`
+- Website: Engine and Ask pages, and alerts on Overview
+- `scripts/score-repair.ps1`, a score of 20 made-up faults with the real model
+
+#### Changed
+
+- `marketdata` now uses `ai`. With AI on, repair sends the header and three rows of
+  the public NAV file without a preview
+
+### Correctness fixes and two-column pages
+
+#### Added
+
+- A SIP payment can be recorded as confirmed or failed; a failed one is not counted
+  (migration `portfolio/V2`)
+- Volatility, lowest and middle one-year returns and recovery time on the fund
+  rankings; the score is unchanged
+- `scripts/restore-check.ps1` to restore a backup into a separate database. Not yet
+  run against a database
+- Reading a statement printed as two columns side by side (reader version 7). Its
+  accuracy is not measured
+
+#### Fixed
+
+- Values and totals warn when a price is old or the prices are from different days
+- A missing XIRR says why, including when more than one rate fits
+- A sell of more units than were held, for example after a corrected price, is flagged
+- A held fund's history is marked complete only as far back as its prices run without a
+  break; breaks of 7 days or less are not detected
+- A test now fails if a scoring rule changes without a new scorecard version
+- The accuracy report counts a file that was not read as missing
+
 ### Stocks and shortlists (RFC 0005)
 
 Scores have not been checked with real companies.

@@ -1,7 +1,6 @@
 # Architecture
 
-This describes the code on `main` at the end of phase 4. Anything marked "planned"
-is not built.
+This describes the code on `main` at the end of phase 5.
 
 ## Overview
 
@@ -24,6 +23,7 @@ flowchart LR
     ai["ai: language model client, off by default"]
     fl --> ai
     rs --> ai
+    md --> ai
     web --> engine
     web --> md
     web --> pf
@@ -80,6 +80,7 @@ flowchart LR
   web --> research
   web --> portfolio
   marketdata --> engine
+  marketdata --> ai
   filings --> engine
   research --> engine
   portfolio --> engine
@@ -92,7 +93,8 @@ flowchart LR
 ```
 
 `engine` depends on no module. `portfolio` and `ai` do not depend on each other, and
-`web` does not use `ai` ([ADR 0029](adr/0029-research-may-use-ai.md)).
+`web` does not use `ai` ([ADR 0029](adr/0029-research-may-use-ai.md),
+[ADR 0031](adr/0031-repair-sends-public-file-lines-without-a-preview.md)).
 
 ### Shared code
 
@@ -140,9 +142,12 @@ stop one module from reading another's schema.
 | `EventPublisher` | Writes an event to the outbox inside the caller's transaction |
 | `EventHandler`, `Event` | A named consumer of one event type and version |
 | `DeadDeliveries` | Lists and retries deliveries that gave up |
+| `StepRepair`, `FailedStep`, `RepairOutcome` | How a module repairs a dead step |
+| `Repairs` | Lists, approves and rejects repairs |
 
-Steps run in order; there is no branching or compensation. The `aiRepairAllowed`
-flag on a definition is declared but nothing uses it yet.
+Steps run in order; there is no branching or compensation. A `StepRepair` is accepted
+only for a workflow whose definition has `aiRepairAllowed`; otherwise startup stops.
+Only `marketdata.nav-collection` has one.
 
 A faulty set of definitions (no steps, duplicate names, two scheduled versions,
 invalid retry or timeout values) stops startup, as does a consumer name registered
@@ -242,6 +247,7 @@ sequenceDiagram
 | `marketdata.nav-corrected` | Accepting a held row that changes a price | `portfolio.reallot` |
 | `marketdata.nav-job-advanced` | A backfill or reload run | `marketdata.nav-job` |
 | `marketdata.nav-job-finished` | The last run of a job | `portfolio.allot-after-job` |
+| `engine.step-dead` | The transaction that makes a step `DEAD`; holds the run ID and step name, no error text | `engine.repair-starter` |
 
 The portfolio consumers ignore the payload. Each one creates the SIP purchases that
 have fallen due and allots from what is stored, so a repeated or missed event is made
@@ -320,6 +326,88 @@ A load never overwrites a price. Only the owner's accept does
 stores the price, adds a `nav_change` row with the old value, resolves the held rows
 and publishes `marketdata.nav-corrected`.
 
+## Repair
+
+A repair changes no code, address, check or stored figure
+([ADR 0030](adr/0030-repair-is-data-checked-by-code-and-approved.md)).
+
+```mermaid
+flowchart TD
+  dead["Step goes DEAD"] --> event["event engine.step-dead"]
+  event --> run["engine.repair run, step examine<br/>(only if the workflow has a StepRepair)"]
+  run --> kind{"Which step?"}
+  kind -->|"fetch, temporary failure"| once{"Already retried this run?"}
+  once -->|No| retried["RETRIED: run again in 1 hour"]
+  once -->|Yes| no["NOT_REPAIRABLE, with a reason"]
+  kind -->|"fetch, permanent failure"| no
+  kind -->|"load"| file{"Saved file looks like a table<br/>with a changed layout?"}
+  file -->|No| no
+  file -->|Yes| rules{"Columns headed by the<br/>publisher's names?"}
+  rules -->|Yes| verify
+  rules -->|No| model["Ask the model which column is which<br/>(at most 2 calls for a header)"]
+  model -->|"usable reply"| verify{"All checks pass against<br/>stored data?"}
+  model -->|"AI off or no usable reply"| no
+  verify -->|No| no
+  verify -->|Yes| proposed["PROPOSED"]
+  proposed -->|"owner approves"| applied["APPLIED: store the profile,<br/>retry the run, one transaction"]
+  proposed -->|"owner rejects"| rejected["REJECTED"]
+```
+
+- The `engine.repair` step has 3 attempts and a 10 minute timeout, and is never itself
+  repaired. An examination that is killed or repeated leaves one result or none. A
+  model limit defers it.
+- One open proposal for each workflow and fault; one automatic retry for each run.
+- **Reading profile** (`marketdata.read_profile`): for one layout and header line, a
+  separator, a date format and eight column positions. It converts the file line by
+  line into the built-in layout, then the unchanged parser and load checks apply. It is
+  used only for files with its exact header, including reloads of them.
+- **Checks.** Enough rows; held rows within `max-held-percent`; 99% of stored funds
+  with the same ISINs; 95% with the same name, plan and option; 99% of same-date prices
+  equal; 95% of the other funds within 20% of their last price; dates not in the future
+  and, for history, inside the range asked for; in a latest file, 99% not older than
+  stored; and no second column that could be the price. The thresholds are constants.
+  With nothing stored to compare, nothing is proposed.
+- **What is sent** to the model (purpose `nav-repair`): the field descriptions, the
+  header line and three data rows, each cut to 500 characters. The reply is one
+  `field=number` line per field; a bad reply is discarded and asked once more.
+- `marketdata.repair_header` keeps, per layout and header, the calls made, a usable
+  reply and whether the owner rejected a fix. A rejection is copied there at the next
+  examination of that header, from the 100 newest repairs.
+- **Score.** `src/test/java/com/financeengine/repairscore/` holds 20 made-up faults.
+  The build runs them with code only and with a scripted model and fails on a harmful
+  fix. `scripts/score-repair.ps1` runs them with the real model; **it has not been
+  run**, so there is no `docs/research/repair-score.md`.
+
+## Ask
+
+`web/internal/ask` recognises a topic and a followed company or a fund from word lists
+(`resources/ask/`), reads the modules' `api` interfaces and attaches sources
+([ADR 0032](adr/0032-ask-is-code-only.md)). It works out no financial figure. The answer
+types refuse a line without a source. `web` may not use `ai`, and Ask only reads, so no
+question reaches a model.
+
+```mermaid
+flowchart LR
+  q["POST /api/v1/ask"] --> match["Word lists and names"]
+  match --> fl["filings.api"]
+  match --> rs["research.api"]
+  match --> md["marketdata.api"]
+  match --> pf["portfolio.api"]
+  match --> gl["Glossary"]
+  match --> a["Lines with numbered sources,<br/>choices, what is missing"]
+```
+
+## Alerts
+
+`GET /api/v1/alerts` is worked out on each request, with no table, job or event
+([ADR 0033](adr/0033-alerts-are-not-stored.md)). `portfolio.api.PortfolioAlerts` gives
+fund falls and stuck purchases, `research.api.ShortlistAlerts` share falls and
+`marketdata.api.NavFreshness` old NAVs (`newerThan` returns the newest NAV date only if
+it is older than the given days). `web/internal/alerts` words them, and itself checks
+whether the prices cover the period well enough for a fall to be judged. Each part is
+tried on its own; one that fails becomes a `NOT_CHECKED` alert. The kinds are listed in
+the [API reference](api.md#alerts).
+
 ## Reload and backfill jobs
 
 A job is a chain of runs: each run does one file or one range, and writes
@@ -359,7 +447,9 @@ flowchart TD
 
 **History completeness.** Every fund is complete from `nav_coverage.full_from` to
 `covered_through`. A followed fund (one recorded in the portfolio) is complete from
-`followed_scheme.history_from` once a reload has set it.
+`followed_scheme.history_from` once a reload has set it. A reload sets it only as far
+back as the fund's prices run with no break longer than 7 days; shorter breaks are not
+detected.
 
 ## Portfolio
 
@@ -381,8 +471,11 @@ flowchart LR
 - **Which NAV:** the first stored NAV on or after the trade date, only if the fund's
   history is complete from that date, the NAV is within coverage and at most 10 days
   later, and no held row leaves a gap in between. Otherwise the row stays `PENDING`
+- A SIP purchase can be marked `CONFIRMED` or `FAILED`; a failed one is skipped
 - Figures are worked out on each request, in `BigDecimal`. XIRR is solved by
-  bisection on a daily growth factor, and left empty when there is no single rate
+  bisection on a daily growth factor, and left empty, with a reason, when there is no
+  single rate
+- Sells larger than the units held on their date are listed for checking
 - The calculations are checked against a hand-worked example and against saved
   Excel XIRR answers for made-up cash flows. They have not been checked against a
   real account statement
@@ -393,7 +486,8 @@ flowchart LR
 `marketdata`'s fund catalogue and stored NAVs. The score, the exclusions and the
 limits of the method are described in the [README](../README.md#top-funds). A result
 is worked out on request and kept in memory until the loaded date range changes;
-nothing is stored.
+nothing is stored. Each fund also gets volatility, rolling one-year returns and
+recovery time, which are not part of the score.
 
 ## Companies and documents
 
@@ -504,8 +598,9 @@ Scores are calculated by code on each request, from accepted statements and stor
 closes. The scorecard in use is `research/scorecard-2.properties`, version 2. Its
 numbers are those of version 1; the new version records that a lender is scored without
 capital adequacy when it is unknown and that a bank's own bad-loan ratio may be used.
-Saved shortlists name the version they were made with. Nothing forces a new version
-when a scoring rule changes later.
+Saved shortlists name the version they were made with. A test
+(`ScoringRulesVersionTest`) holds each version to its recorded rules, so a changed rule
+fails the build until there is a new version.
 
 ```mermaid
 flowchart LR
@@ -567,8 +662,12 @@ flowchart TD
 - **Limits.** PDFBox, one page at a time with disk scratch space; 80 MB, 1,000 pages,
   10 pages per statement. Encrypted files are refused, also those that open with an
   empty password.
-- **Version.** The reader version is the number in the label list plus a hash of the
-  label and layout files, so any change to them gives a new version.
+- **Version.** The reader version is the number in the label list (now 7) plus a hash
+  of the label and layout files, so any change to them gives a new version.
+- **Two columns.** For the reading by position, a page is split into a left and a right
+  side when exactly one wide blank strip near its middle leaves two sides that each have
+  a unit caption, the same two column dates in the same order and at least two lines of
+  figures. The reading in file order takes the whole page.
 - **Not read.** Scanned pages (no words) and layouts the rules do not know. At the last
   recorded check a bank's annual report gave no figure
   ([report layouts](research/report-layouts.md)).
@@ -600,8 +699,9 @@ accuracy of the reader is unknown.
 
 ## AI analysis
 
-Off by default (`finance.ai.enabled=false`). The application has not called the real
-service; tests use a local imitation.
+Off by default (`finance.ai.enabled=false`). Tests use a local imitation. **Risk notes
+are not working with the real service at present**, and no successful real use of
+explanations or repair is recorded. Repair also uses the model; see [Repair](#repair).
 
 ```mermaid
 sequenceDiagram
@@ -644,7 +744,9 @@ into `src/main/resources/static/`. No Node.js process runs with the application.
 
 | Page | Shows |
 |---|---|
-| Overview | Portfolio summary and history |
+| Overview | Alerts, portfolio summary and history |
+| Ask | A question and its answer with sources |
+| Engine | Repairs to decide, failed runs and deliveries with retry, recent runs, past repairs |
 | Funds | Fund search and NAV graph |
 | Top funds | Fund rankings |
 | Investments | SIPs and transactions, with forms |
@@ -656,7 +758,7 @@ into `src/main/resources/static/`. No Node.js process runs with the application.
 | Explanation and risk notes, under a company | AI text, with the text to be sent shown first |
 
 The site formats figures and does not calculate scores or portfolio figures. It has
-no page for runs, jobs or dead deliveries.
+no page for reload and backfill jobs.
 
 ## Tables
 
@@ -665,6 +767,7 @@ erDiagram
   workflow_run ||--|{ step_run : has
   step_run ||--o{ step_attempt : has
   outbox ||--o{ event_delivery : "delivered as"
+  workflow_run ||--o{ repair : "repaired by"
   nav_scheme ||--o{ nav : has
   nav_file ||--o{ nav : "source of"
   nav_file ||--o{ nav_held : "source of"
@@ -692,6 +795,9 @@ erDiagram
 | `engine.step_attempt` | One row per attempt |
 | `engine.outbox` | Events |
 | `engine.event_delivery` | One row per event and consumer |
+| `engine.repair` | Repairs, their evidence and the owner's decisions |
+| `marketdata.read_profile` | Approved ways of reading a changed NAV file |
+| `marketdata.repair_header` | Model calls and rejections per changed header |
 | `marketdata.nav_file` | Each loaded file: hash, address, path, size, time |
 | `marketdata.nav_scheme` | Scheme code, ISINs, name, plan, option, category |
 | `marketdata.nav` | NAV by scheme and date, with source file and line |
@@ -724,8 +830,8 @@ foreign key, because the schemas are kept apart.
 ## Database
 
 At startup Flyway runs once for each of the six schemas, with scripts from
-`db/migration/<module>/` and a separate history table. `engine` has two scripts,
-`marketdata` seven, `filings` six, `portfolio` one, `research` two and `ai` three. Data
+`db/migration/<module>/` and a separate history table. `engine` has three scripts,
+`marketdata` nine, `filings` seven, `portfolio` two, `research` two and `ai` three. Data
 access uses Spring JDBC, not JPA
 ([ADR 0006](adr/0006-jdbc-and-flyway-per-module.md)).
 
@@ -734,7 +840,9 @@ Pool size 5; connection wait and connect timeout 5 s; socket timeout 30 s;
 `idle_in_transaction_session_timeout` 30 s. These also apply to migrations.
 
 `scripts/backup.ps1` writes an unencrypted `pg_dump` of the database to
-`data/backup/`. It does not copy the files under `data/`.
+`data/backup/`. It does not copy the files under `data/`. `scripts/restore-check.ps1`
+restores one into `finance_engine_restore` and compares row counts; it has not yet been
+run against a database.
 
 ### Test database protection
 
@@ -763,7 +871,10 @@ Downloaded and imported files are treated as untrusted: they are stored under th
 hash, served as attachments, and XML is parsed without external entities. PDFs are
 read within size and time limits. Report text is treated as data, not instructions,
 and replies are checked in code. Nothing is sent to a language model unless AI is
-switched on and the owner confirms the text.
+switched on. Risk notes and explanations are sent only after the owner confirms the
+text; repair sends lines of the public NAV file without a preview. Portfolio data is
+never sent. Approving and rejecting a repair and asking a question need the login and
+a CSRF token.
 
 ## Settings
 
@@ -823,6 +934,11 @@ startup.
 | `finance.ai.max-input-chars` | `60000` |
 | `finance.ai.max-output-tokens` | `4000` |
 | `finance.ai.timeout` | `120s` |
+| `finance.alerts.fund-fall-percent` | `10` (above 0) |
+| `finance.alerts.share-fall-percent` | `20` (above 0) |
+| `finance.alerts.fall-days` | `90` (at least 1) |
+| `finance.alerts.nav-stale-days` | `4` |
+| `finance.alerts.stuck-days` | `10` |
 
 ## Logging and shutdown
 
@@ -849,7 +965,15 @@ startup.
 - The share count from XBRL is approximate and sometimes unknown
 - The PDF reader's accuracy is not measured; scanned reports, protected files and bank
   annual reports are not read
-- AI risk notes and explanations have not been tried against the real service
+- AI risk notes are not working with the real service; explanations and repair have no
+  recorded successful real use
+- The repair score with the real model has not been run, and approving a repair has not
+  been tried in a browser
+- Repair covers only the daily NAV collection and only a changed layout or a failed
+  download; an approved reading profile cannot be removed
+- Ask understands a limited set of questions
+- Alerts have no history and are seen only while the application runs
+- The restore check has not been run against a database
 - There is no request to add a single document address by hand, and no download of
   an empty figure sheet
 - More than a few workers can run short of database connections (pool size 5);

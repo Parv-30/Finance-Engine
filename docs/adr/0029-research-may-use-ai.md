@@ -2,6 +2,8 @@
 
 Date: 2026-12-24. Status: accepted by the owner
 ([RFC 0006](../rfcs/0006-ai-filing-reader.md)).
+[ADR 0031](0031-repair-sends-public-file-lines-without-a-preview.md) lets `marketdata`
+use `ai` too.
 
 ## Context
 An explanation is built from scores that `research` works out. The alternative, `web`

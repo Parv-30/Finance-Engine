@@ -10,7 +10,7 @@ and the owner's approval.
 | 2 | SIP tracking and first graphs | Value and XIRR match a hand-worked example; NAV and SIP graphs shown | Code done and reviewed; first backfill and statement check wait for a first SIP |
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Built; 15 of about 50 companies loaded |
 | 4 | Filing reader and AI analysis | Accuracy measured against XBRL; every figure links to its page | Built and reviewed; accuracy not measured (4.10 not done) |
-| 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Design approved (RFC 0007); building |
+| 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Built and reviewed; real-model score not run |
 
 Phase 2 also includes loading past NAVs of held funds from the first SIP date (then
 reloading the stored files, so that zero NAVs are judged again) and accepting held
@@ -546,6 +546,24 @@ From `docs/rfcs/0006-ai-filing-reader.md`, which gives files and acceptance crit
 ### 4.16 OCR trial (no code). Status: Set aside by the owner 2026-12-24
 ### 4.17 OCR reading. Status: Set aside by the owner 2026-12-24
 ### 4.18 Measure OCR (owner). Status: Set aside by the owner 2026-12-24
+
+## Phase 5 tasks
+
+From [RFC 0007](rfcs/0007-repair-ask-and-alerts.md), which gives files and acceptance
+criteria.
+
+### 5.1 Contracts and shared files. Status: Done
+### 5.2 Repair in the engine. Status: Done
+### 5.3 Reading profiles. Status: Done
+### 5.4 NAV repair. Status: Done; not tried with the real model
+### 5.5 Ask. Status: Done
+### 5.6 Alerts. Status: Done
+### 5.7 Repair API. Status: Done
+### 5.8 Score harness. Status: Done; the run with the real model is not done
+### 5.9 Page design with owner. Status: Done
+### 5.10 Ask page. Status: Done
+### 5.11 Alerts on Overview. Status: Done
+### 5.12 Engine page, real score (owner). Status: Page built; approving a repair not tried in a browser, score not run, Ask sources not checked by the owner
 
 ## Backlog: financial correctness
 

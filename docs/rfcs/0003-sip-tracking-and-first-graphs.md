@@ -428,3 +428,10 @@ None open.
 Amendment 2026-12-24 (XIRR dates; chosen on the owner's instruction to decide): in the XIRR
 cash flows a purchase is dated by the date of the NAV it was allotted at, not by its due
 date. A purchase with no allotment keeps its current treatment.
+
+Amendment (financial correctness backlog, C5), recorded 2026-12-31: at the end of a
+reload, `history_from` of a followed fund is no longer simply set to `files_from`. It
+is set only as far back as that fund's own stored prices run with no break longer than
+7 days, and an earlier mark is never moved forward. A file that was cut short or left
+the fund out is therefore not taken as its history. Breaks of 7 days or less are not
+detected, and funds that are not followed are not checked.
