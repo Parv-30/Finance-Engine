@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Alerts } from './Alerts.tsx';
 import {
   portfolioHistory,
   portfolioSummary,
@@ -44,6 +45,7 @@ export function Overview({ waiting, theme, onOpenFund }: Props) {
 
   return (
     <>
+      <Alerts />
       {waiting && (
         <div className="strip">
           <span>{waiting === '1' ? '1 item needs' : `${waiting} items need`} your decision</span>

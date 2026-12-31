@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Accuracy } from './Accuracy.tsx';
+import { Ask } from './Ask.tsx';
 import { HELD_LIMIT, HELD_PRICE_LIMIT, heldPrices, heldStatements, STATEMENT_LIMIT, type Scheme } from './api.ts';
 import { Companies } from './Companies.tsx';
+import { Engine } from './Engine.tsx';
 import { Funds } from './Funds.tsx';
 import { Investments } from './Investments.tsx';
 import { Overview } from './Overview.tsx';
@@ -27,6 +29,8 @@ const PLACES = [
   { hash: '#/companies', name: 'Companies' },
   { hash: '#/shortlist', name: 'Shortlist' },
   { hash: '#/review', name: 'Review' },
+  { hash: '#/ask', name: 'Ask' },
+  { hash: '#/engine', name: 'Engine' },
 ];
 
 export function App() {
@@ -82,6 +86,10 @@ export function App() {
           <Review held={held} statements={statements} prices={prices} />
         ) : place.name === 'Investments' ? (
           <Investments />
+        ) : place.name === 'Ask' ? (
+          <Ask />
+        ) : place.name === 'Engine' ? (
+          <Engine />
         ) : (
           <Overview waiting={waiting} theme={theme} onOpenFund={setFund} />
         )}

@@ -445,6 +445,16 @@ export interface ReportNote {
   dropped?: number;
 }
 
+/** ACT needs the owner to do something; KNOW is only to be read. */
+export interface Alert {
+  kind: string;
+  severity: 'ACT' | 'KNOW';
+  title: string;
+  whatToDo: string;
+  href: string;
+  asOf: string | null;
+}
+
 export type RunStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 /** The server said no to a change, and the message says why in words meant for the owner. */
