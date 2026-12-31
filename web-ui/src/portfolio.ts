@@ -1,5 +1,5 @@
 import type { Figures, HistoryPoint, Sip, Transaction } from './api.ts';
-import { formatDate, formatNav } from './format.ts';
+import { formatDate, formatNav, staleNote } from './format.ts';
 
 // Everything here works on the text of a decimal, so that no digit is ever rounded.
 
@@ -41,20 +41,70 @@ export function whyNoValue(figures: Figures): string | null {
   return figures.value === null ? NO_PRICE : null;
 }
 
+const NO_RETURN = {
+  NO_PRICE,
+  NOTHING_COUNTED: 'Nothing has been counted yet, so there is no yearly return.',
+  ONE_WAY: 'Money has moved only one way (only paid in, or only received), so there is no yearly return.',
+  SAME_DAY: 'Everything falls on the same day, so there is no yearly return yet.',
+  TOO_HIGH: 'The yearly return would be too large to mean anything, so it is not shown.',
+  TOO_LOW:
+    'Spread over a whole year, the loss would be close to everything, which says little about so steep a fall. ' +
+    'Go by the gain in rupees instead.',
+  NO_ANSWER:
+    'No single yearly return can be worked out from your buying and selling. Go by the gain in rupees instead.',
+  SEVERAL_ANSWERS:
+    'Your buying and selling give more than one possible yearly return, so none is shown. ' +
+    'Go by the gain in rupees instead.',
+};
+
 export function whyNoReturn(figures: Figures): string | null {
-  if (figures.xirrPercent !== null) {
+  return figures.xirrReason === null ? null : NO_RETURN[figures.xirrReason];
+}
+
+/** Warnings about the prices behind a value. Funds with no units left add nothing to it. */
+export function priceWarnings(funds: { navDate: string | null; units: string }[], now: Date): string[] {
+  const dates = funds
+    .filter((fund) => !isZero(fund.units))
+    .map((fund) => fund.navDate)
+    .filter((date) => date !== null)
+    .sort();
+  if (dates.length === 0) {
+    return [];
+  }
+  const [first, last] = [dates[0], dates[dates.length - 1]];
+  const warnings: string[] = [];
+  const old = staleNote(first, now);
+  if (old) {
+    warnings.push(old);
+  }
+  if (first !== last) {
+    warnings.push(
+      `The prices used are from different days (${formatDate(first)} to ${formatDate(last)}), ` +
+        'so this total is not the value on any one day.',
+    );
+  }
+  return warnings;
+}
+
+export function shortSellNote(shortSells: string[], rows: Transaction[]): string | null {
+  if (shortSells.length === 0) {
     return null;
   }
-  if (figures.value === null) {
-    return NO_PRICE;
-  }
-  if (isZero(figures.invested) && isZero(figures.withdrawn)) {
-    return 'Nothing has been counted yet, so there is no yearly return.';
-  }
+  const dates = rows.filter((row) => shortSells.includes(row.id)).map((row) => formatDate(row.tradeDate));
   return (
-    'No yearly return can be given. This happens when everything falls on the same day, ' +
-    'when the result is too extreme to work out, or when buying and selling allow more than one answer.'
+    `This does not add up: the money taken out on ${dates.join(', ')} used more units than were held then. ` +
+    'A corrected price may have changed your units. Check these entries against your statement.'
   );
+}
+
+export function paymentStatus(row: Transaction): string {
+  if (row.status === 'SKIPPED') {
+    return row.payment === 'FAILED' ? 'Payment failed' : 'Skipped';
+  }
+  if (row.status === 'PENDING') {
+    return 'Waiting for a price';
+  }
+  return row.sipId && row.payment !== 'CONFIRMED' ? 'Counted, not confirmed' : 'Counted';
 }
 
 export function priceDates(dates: (string | null)[]): string | null {

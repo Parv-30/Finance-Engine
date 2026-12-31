@@ -1,5 +1,6 @@
 package com.financeengine.portfolio.internal.store;
 
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.Sip;
 import com.financeengine.portfolio.api.Transaction;
 import com.financeengine.portfolio.api.TransactionKind;
@@ -105,12 +106,12 @@ public class PortfolioStore {
         jdbc.sql("""
                 insert into portfolio.txn
                     (id, sip_id, due_date, scheme_code, kind, trade_date, amount, status, units,
-                     units_source, nav, nav_date, created_at, updated_at)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     units_source, nav, nav_date, payment, created_at, updated_at)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
                 .params(txn.id(), txn.sipId(), txn.dueDate(), txn.schemeCode(), txn.kind().name(),
                         txn.tradeDate(), txn.amount(), txn.status().name(), txn.units(),
-                        name(txn.unitsSource()), txn.nav(), txn.navDate(), now(), now())
+                        name(txn.unitsSource()), txn.nav(), txn.navDate(), name(txn.payment()), now(), now())
                 .update();
     }
 
@@ -133,11 +134,11 @@ public class PortfolioStore {
         jdbc.sql("""
                 update portfolio.txn
                 set trade_date = ?, amount = ?, status = ?, units = ?, units_source = ?, nav = ?,
-                    nav_date = ?, updated_at = ?
+                    nav_date = ?, payment = ?, updated_at = ?
                 where id = ?
                 """)
                 .params(txn.tradeDate(), txn.amount(), txn.status().name(), txn.units(),
-                        name(txn.unitsSource()), txn.nav(), txn.navDate(), now(), txn.id())
+                        name(txn.unitsSource()), txn.nav(), txn.navDate(), name(txn.payment()), now(), txn.id())
                 .update();
     }
 
@@ -149,8 +150,8 @@ public class PortfolioStore {
         return clock.instant().atOffset(ZoneOffset.UTC);
     }
 
-    private static String name(UnitsSource source) {
-        return source == null ? null : source.name();
+    private static String name(Enum<?> value) {
+        return value == null ? null : value.name();
     }
 
     private static Sip sip(ResultSet rs) throws SQLException {
@@ -161,11 +162,13 @@ public class PortfolioStore {
 
     private static Transaction transaction(ResultSet rs) throws SQLException {
         String source = rs.getString("units_source");
+        String payment = rs.getString("payment");
         return new Transaction(rs.getObject("id", UUID.class), rs.getObject("sip_id", UUID.class),
                 rs.getObject("due_date", LocalDate.class), rs.getInt("scheme_code"),
                 TransactionKind.valueOf(rs.getString("kind")), rs.getObject("trade_date", LocalDate.class),
                 rs.getBigDecimal("amount"), TransactionStatus.valueOf(rs.getString("status")),
                 rs.getBigDecimal("units"), source == null ? null : UnitsSource.valueOf(source),
-                rs.getBigDecimal("nav"), rs.getObject("nav_date", LocalDate.class));
+                rs.getBigDecimal("nav"), rs.getObject("nav_date", LocalDate.class),
+                payment == null ? null : PaymentStatus.valueOf(payment));
     }
 }

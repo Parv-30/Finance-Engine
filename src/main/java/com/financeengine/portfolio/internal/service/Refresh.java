@@ -80,6 +80,6 @@ class Refresh {
         return new Transaction(txn.id(), txn.sipId(), txn.dueDate(), txn.schemeCode(), txn.kind(),
                 txn.tradeDate(), txn.amount(), TransactionStatus.ALLOTTED,
                 rules.units(txn.amount(), txn.tradeDate(), price.nav()), UnitsSource.NAV, price.nav(),
-                price.date());
+                price.date(), txn.payment());
     }
 }

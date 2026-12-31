@@ -4,6 +4,7 @@ import static com.financeengine.portfolio.internal.calc.Trade.Kind.BUY;
 import static com.financeengine.portfolio.internal.calc.Trade.Kind.SELL;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.financeengine.portfolio.api.NoReturnReason;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -180,6 +181,16 @@ class PerformanceTest {
                         LocalDate.parse("2022-03-01")))));
 
         assertThat(result.xirr()).isEqualTo(new Xirr(number("10.00"), false));
+    }
+
+    @Test
+    void saysWhyThereIsNoXirrAndNothingWhenThereIsOne() {
+        Trade buy = trade(BUY, "2023-01-01", "10000", "100");
+
+        assertThat(Performance.of(List.of()).noReturn()).isEqualTo(NoReturnReason.NOTHING_COUNTED);
+        assertThat(Performance.of(List.of(fund("2023-01-01", "101", buy))).noReturn())
+                .isEqualTo(NoReturnReason.SAME_DAY);
+        assertThat(Performance.of(List.of(fund("2024-01-01", "101", buy))).noReturn()).isNull();
     }
 
     private static Trade allotted(Trade.Kind kind, String date, String navDate) {

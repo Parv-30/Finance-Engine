@@ -22,13 +22,22 @@ final class SellCheck {
     }
 
     /** Both lists are all of one fund's rows. */
-    static void require(List<Transaction> before, List<Transaction> after) {
+    static void require(List<Transaction> before, List<Transaction> after, String refusal) {
         Map<UUID, BigDecimal> earlier = leftAfterSells(before);
         leftAfterSells(after).forEach((sell, left) -> {
             if (left.compareTo(earlier.getOrDefault(sell, BigDecimal.ZERO).min(BigDecimal.ZERO)) < 0) {
-                throw new PortfolioConflictException("A sell would exceed the units held on its date");
+                throw new PortfolioConflictException(refusal);
             }
         });
+    }
+
+    /** The sells of more units than the fund held on their date. The rows are all of one fund's. */
+    static List<UUID> shortSells(List<Transaction> rows) {
+        Map<UUID, BigDecimal> left = leftAfterSells(rows);
+        return rows.stream()
+                .map(Transaction::id)
+                .filter(id -> left.containsKey(id) && left.get(id).signum() < 0)
+                .toList();
     }
 
     /** For each sell, the units held at the end of its date. */

@@ -69,6 +69,21 @@ class PortfolioSchemaIT {
                 + "created_at) values (gen_random_uuid(), 101, 100, " + day + ", '2026-01-01', now())").update());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "null, null, 'BUY', 'PENDING', 'CONFIRMED'",
+        "'00000000-0000-0000-0000-000000000001', '2026-02-05', 'BUY', 'PENDING', 'FAILED'",
+        "'00000000-0000-0000-0000-000000000001', '2026-02-05', 'BUY', 'SKIPPED', 'CONFIRMED'",
+        "'00000000-0000-0000-0000-000000000001', '2026-02-05', 'BUY', 'SKIPPED', 'LOST'"
+    })
+    void aPaymentAnswerMustFitItsRow(String values) {
+        String[] parts = values.split(", ");
+        refused(() -> jdbc.sql("insert into portfolio.txn (id, sip_id, due_date, scheme_code, kind, trade_date, "
+                + "amount, status, payment, created_at, updated_at) values (gen_random_uuid(), " + parts[0] + ", "
+                + parts[1] + ", 101, " + parts[2] + ", '2026-02-05', 100, " + parts[3] + ", " + parts[4]
+                + ", now(), now())").update());
+    }
+
     private Runnable txn(String sipAndDue, String kind, String amount, String rest) {
         return () -> jdbc.sql("insert into portfolio.txn (id, sip_id, due_date, scheme_code, kind, trade_date, "
                 + "amount, status, units, units_source, nav, nav_date, created_at, updated_at) values "

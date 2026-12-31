@@ -3,6 +3,8 @@ package com.financeengine.portfolio.internal.service;
 import static com.financeengine.portfolio.internal.service.Entries.require;
 
 import com.financeengine.marketdata.api.NavHistory;
+import com.financeengine.portfolio.api.InvalidPortfolioEntryException;
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.HistoryPoint;
 import com.financeengine.portfolio.api.NewSip;
 import com.financeengine.portfolio.api.NewTransaction;
@@ -29,6 +31,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Each change is one transaction, which also allots what it can. */
 @Service
 class JdbcPortfolio implements Portfolio {
+
+    private static final String SELL_NOT_COVERED = "A sell would exceed the units held on its date";
+    private static final String PAYMENT_NEEDED_BY_SELL =
+            "A later sell uses the units from this payment. Correct or delete that sell first, then try again.";
 
     private final PortfolioStore store;
     private final NavHistory navs;
@@ -111,7 +117,7 @@ class JdbcPortfolio implements Portfolio {
         Transaction added = new Transaction(UUID.randomUUID(), null, null, entry.schemeCode(), entry.kind(),
                 entry.tradeDate(), entry.amount(),
                 entered ? TransactionStatus.ALLOTTED : TransactionStatus.PENDING, entry.units(),
-                entered ? UnitsSource.ENTERED : null, null, null);
+                entered ? UnitsSource.ENTERED : null, null, null, null);
         return inTransaction(() -> {
             navs.follow(added.schemeCode());
             changeKeepingSellsCovered(added.schemeCode(), () -> store.insert(added));
@@ -141,10 +147,14 @@ class JdbcPortfolio implements Portfolio {
         if (change.units() != null) {
             entries.units(change.units());
         }
+        require(change.skipped() == null || change.payment() == null,
+                "Send either skipped or payment, not both");
         return inTransaction(() -> {
             store.lockForWriting();
             int schemeCode = stored(id).schemeCode();
-            changeKeepingSellsCovered(schemeCode, () -> store.save(changed(stored(id), change)));
+            boolean leftOut = change.payment() == PaymentStatus.FAILED || Boolean.TRUE.equals(change.skipped());
+            changeKeepingSellsCovered(schemeCode, leftOut ? PAYMENT_NEEDED_BY_SELL : SELL_NOT_COVERED,
+                    () -> store.save(changed(stored(id), change)));
             return stored(id);
         });
     }
@@ -173,21 +183,36 @@ class JdbcPortfolio implements Portfolio {
 
     /** Refreshes before looking, so that only what this change does is judged. */
     private void changeKeepingSellsCovered(int schemeCode, Runnable change) {
+        changeKeepingSellsCovered(schemeCode, SELL_NOT_COVERED, change);
+    }
+
+    private void changeKeepingSellsCovered(int schemeCode, String refusal, Runnable change) {
         refresh.run();
         List<Transaction> before = store.transactionsOf(schemeCode);
         change.run();
         refresh.run();
-        SellCheck.require(before, store.transactionsOf(schemeCode));
+        SellCheck.require(before, store.transactionsOf(schemeCode), refusal);
     }
 
     /**
      * Units worked out from a price are dropped when the amount or the trade date changes, and the
      * refresh that follows works them out again.
      */
-    private static Transaction changed(Transaction old, TransactionChange change) {
+    static Transaction changed(Transaction old, TransactionChange change) {
         BigDecimal amount = change.amount() != null ? change.amount() : old.amount();
         LocalDate tradeDate = change.tradeDate() != null ? change.tradeDate() : old.tradeDate();
         boolean skipped = change.skipped() != null ? change.skipped() : old.status() == TransactionStatus.SKIPPED;
+        PaymentStatus payment = old.payment();
+        if (change.payment() != null) {
+            if (old.sipId() == null) {
+                throw new InvalidPortfolioEntryException("Only a SIP payment can be confirmed or marked failed");
+            }
+            payment = change.payment();
+            skipped = payment == PaymentStatus.FAILED;
+        } else if (change.skipped() != null
+                && payment == (skipped ? PaymentStatus.CONFIRMED : PaymentStatus.FAILED)) {
+            payment = null;
+        }
         boolean stale = skipped || amount.compareTo(old.amount()) != 0 || !tradeDate.equals(old.tradeDate());
 
         BigDecimal units = old.units();
@@ -208,7 +233,7 @@ class JdbcPortfolio implements Portfolio {
         TransactionStatus status = skipped ? TransactionStatus.SKIPPED
                 : units != null ? TransactionStatus.ALLOTTED : TransactionStatus.PENDING;
         return new Transaction(old.id(), old.sipId(), old.dueDate(), old.schemeCode(), old.kind(), tradeDate,
-                amount, status, units, source, nav, navDate);
+                amount, status, units, source, nav, navDate, payment);
     }
 
     private Transaction stored(UUID id) {

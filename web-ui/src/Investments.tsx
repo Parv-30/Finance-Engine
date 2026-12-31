@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   deleteTransaction,
+  portfolioSummary,
   sips,
   transactions,
   updateTransaction,
@@ -10,13 +11,14 @@ import {
 } from './api.ts';
 import { EditEntryForm, EditSipForm, NewEntryForm, NewSipForm } from './forms.tsx';
 import { formatDate, formatNav } from './format.ts';
-import { formatMoney, formatUnits, latestFirst, localDate, sipStatus } from './portfolio.ts';
+import { formatMoney, formatUnits, latestFirst, localDate, paymentStatus, shortSellNote, sipStatus } from './portfolio.ts';
 import { closeOnly } from './saving.ts';
 import { fundName, useReloadable, useSaving, useSchemes, useSend } from './usePortfolio.ts';
 
 const PAGE = 12;
 
-const loadAll = (signal: AbortSignal) => Promise.all([sips(signal), transactions(signal)]);
+const loadAll = (signal: AbortSignal) =>
+  Promise.all([sips(signal), transactions(signal), portfolioSummary(signal)]);
 
 type NameOf = (code: number) => Scheme | undefined;
 
@@ -25,6 +27,7 @@ export function Investments() {
   const [adding, setAdding] = useState<'sip' | 'entry' | null>(null);
   const saving = useSaving();
   const [plans, rows] = loaded.value ?? [[], []];
+  const short = shortSellNote(loaded.value?.[2].funds.flatMap((fund) => fund.shortSells) ?? [], rows);
   const nameOf = useSchemes([...plans, ...rows].map((item) => item.schemeCode));
   const form = (name: 'sip' | 'entry') => ({
     onSaved: () => setAdding(closeOnly(name)),
@@ -53,6 +56,11 @@ export function Investments() {
       )}
       {loaded.value && (
         <>
+          {short && (
+            <p className="note" role="alert">
+              {short}
+            </p>
+          )}
           <Plans plans={plans} nameOf={nameOf} />
           <Entries rows={rows} nameOf={nameOf} />
         </>
@@ -120,8 +128,6 @@ function Plans({ plans, nameOf }: { plans: Sip[]; nameOf: NameOf }) {
   );
 }
 
-const STATUS = { PENDING: 'Waiting for a price', ALLOTTED: 'Counted', SKIPPED: 'Skipped' };
-
 function Entries({ rows, nameOf }: { rows: Transaction[]; nameOf: NameOf }) {
   const saving = useSaving();
   const [shown, setShown] = useState(PAGE);
@@ -158,7 +164,7 @@ function Entries({ rows, nameOf }: { rows: Transaction[]; nameOf: NameOf }) {
             </span>
             <span data-name="Amount">{formatMoney(row.amount)}</span>
             <span data-name="Units">{row.units === null ? '\u2014' : formatUnits(row.units)}</span>
-            <span data-name="Status">{STATUS[row.status]}</span>
+            <span data-name="Status">{paymentStatus(row)}</span>
           </button>
           {open === row.id && <EntryMore row={row} />}
         </div>
@@ -173,6 +179,9 @@ function Entries({ rows, nameOf }: { rows: Transaction[]; nameOf: NameOf }) {
 }
 
 function explain(row: Transaction): string {
+  if (row.payment === 'FAILED') {
+    return 'This payment failed, so it is not counted.';
+  }
   if (row.status === 'SKIPPED') {
     return 'Skipped: this did not happen, so it is not counted.';
   }
@@ -209,6 +218,13 @@ function EntryMore({ row }: { row: Transaction }) {
   return (
     <div className="more">
       <p>{explain(row)}</p>
+      {row.sipId && row.status !== 'SKIPPED' && (
+        <p>
+          {row.payment === 'CONFIRMED'
+            ? 'You confirmed that this payment went through.'
+            : 'Not confirmed yet. Check your bank statement: did this payment go through?'}
+        </p>
+      )}
       {row.dueDate && row.dueDate !== row.tradeDate && <p>It fell due on {formatDate(row.dueDate)}.</p>}
       {mode === 'view' && (
         <div className="actions">
@@ -226,14 +242,24 @@ function EntryMore({ row }: { row: Transaction }) {
               <button type="button" className="act" disabled={saving} onClick={() => change('edit')}>
                 Enter units or correct
               </button>
+              {row.sipId && row.payment !== 'CONFIRMED' && (
+                <button
+                  type="button"
+                  className="act"
+                  disabled={blocked}
+                  onClick={() => send(() => updateTransaction(row.id, { payment: 'CONFIRMED' }))}
+                >
+                  Payment went through
+                </button>
+              )}
               {row.sipId && (
                 <button
                   type="button"
                   className="act"
                   disabled={blocked}
-                  onClick={() => send(() => updateTransaction(row.id, { skipped: true }))}
+                  onClick={() => send(() => updateTransaction(row.id, { payment: 'FAILED' }))}
                 >
-                  Skip: this payment did not happen
+                  Payment failed: do not count it
                 </button>
               )}
             </>

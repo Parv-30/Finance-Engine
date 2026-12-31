@@ -12,6 +12,8 @@ import com.financeengine.portfolio.api.HistoryPoint;
 import com.financeengine.portfolio.api.InvalidPortfolioEntryException;
 import com.financeengine.portfolio.api.NewSip;
 import com.financeengine.portfolio.api.NewTransaction;
+import com.financeengine.portfolio.api.NoReturnReason;
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.Portfolio;
 import com.financeengine.portfolio.api.PortfolioConflictException;
 import com.financeengine.portfolio.api.PortfolioEntryNotFoundException;
@@ -94,11 +96,12 @@ class PortfolioApiTest {
         public PortfolioSummary summary() {
             fail();
             Figures priced = new Figures(new BigDecimal("2E+4"), new BigDecimal("0"), new BigDecimal("22464.00"),
-                    new BigDecimal("2464.00"), new BigDecimal("8.00"), false, BigDecimal.ZERO);
+                    new BigDecimal("2464.00"), new BigDecimal("8.00"), false, BigDecimal.ZERO, null);
             Figures unpriced = new Figures(BigDecimal.ONE, BigDecimal.ZERO, null, null, null, false,
-                    BigDecimal.TEN);
+                    BigDecimal.TEN, NoReturnReason.NO_PRICE);
             return new PortfolioSummary(
-                    List.of(new FundSummary(101, new BigDecimal("180.000"), null, unpriced)), priced);
+                    List.of(new FundSummary(101, new BigDecimal("180.000"), null, unpriced, List.of(ID))),
+                    priced);
         }
 
         @Override
@@ -126,7 +129,7 @@ class PortfolioApiTest {
     private static Transaction transaction() {
         return new Transaction(ID, null, null, 101, TransactionKind.BUY, LocalDate.parse("2023-01-02"),
                 new BigDecimal("1000.00"), TransactionStatus.ALLOTTED, new BigDecimal("8.000"), UnitsSource.NAV,
-                new BigDecimal("125.0000"), LocalDate.parse("2023-01-02"));
+                new BigDecimal("125.0000"), LocalDate.parse("2023-01-02"), PaymentStatus.CONFIRMED);
     }
 
     private static final String SIP_JSON = "{\"id\":\"" + ID + "\",\"schemeCode\":101,\"amount\":\"1000\","
@@ -135,7 +138,7 @@ class PortfolioApiTest {
     private static final String TRANSACTION_JSON = "{\"id\":\"" + ID + "\",\"sipId\":null,\"dueDate\":null,"
             + "\"schemeCode\":101,\"kind\":\"BUY\",\"tradeDate\":\"2023-01-02\",\"amount\":\"1000.00\","
             + "\"status\":\"ALLOTTED\",\"units\":\"8.000\",\"unitsSource\":\"NAV\",\"nav\":\"125.0000\","
-            + "\"navDate\":\"2023-01-02\"}";
+            + "\"navDate\":\"2023-01-02\",\"payment\":\"CONFIRMED\"}";
 
     @Test
     void entriesAndFiguresHaveDecimalsAsStringsWithoutExponents() throws Exception {
@@ -144,10 +147,11 @@ class PortfolioApiTest {
         assertThat(call(get("/api/v1/portfolio/summary")).getContentAsString()).isEqualTo(
                 "{\"funds\":[{\"schemeCode\":101,\"units\":\"180.000\",\"navDate\":null,\"figures\":"
                         + "{\"invested\":\"1\",\"withdrawn\":\"0\",\"value\":null,\"gain\":null,"
-                        + "\"xirrPercent\":null,\"shortPeriod\":false,\"pending\":\"10\"}}],\"total\":"
+                        + "\"xirrPercent\":null,\"shortPeriod\":false,\"pending\":\"10\",\"xirrReason\":\"NO_PRICE\"},"
+                        + "\"shortSells\":[\"" + ID + "\"]}],\"total\":"
                         + "{\"invested\":\"20000\",\"withdrawn\":\"0\",\"value\":\"22464.00\","
                         + "\"gain\":\"2464.00\",\"xirrPercent\":\"8.00\",\"shortPeriod\":false,"
-                        + "\"pending\":\"0\"}}");
+                        + "\"pending\":\"0\",\"xirrReason\":null}}");
         assertThat(call(get("/api/v1/portfolio/history")).getContentAsString())
                 .isEqualTo("[{\"date\":\"2023-01-01\",\"invested\":\"20000.00\",\"value\":\"22464.00\"}]");
     }
@@ -193,6 +197,14 @@ class PortfolioApiTest {
                 new TransactionChange(null, null, null, true), ID);
     }
 
+    @Test
+    void aSipPaymentIsMarkedFailedByName() throws Exception {
+        var changed = call(json(put(TRANSACTIONS + "/" + ID), "{\"payment\":\"FAILED\"}"));
+
+        assertThat(changed.getStatus()).isEqualTo(200);
+        assertThat(received).containsExactly(new TransactionChange(null, null, null, null, PaymentStatus.FAILED));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "", "null", "[]", "{", "7391", "{}",
@@ -229,7 +241,7 @@ class PortfolioApiTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "{'skipped':'7391'}", "{'amount':7391}", "{'tradeDate':'7391'}", "{'status':'SKIPPED'}"
+        "{'skipped':'7391'}", "{'amount':7391}", "{'tradeDate':'7391'}", "{'status':'SKIPPED'}", "{'payment':'7391'}", "{'payment':true}"
     })
     void aChangeThatCannotBeReadIsRefused(String body, CapturedOutput output) throws Exception {
         assertRefused(call(json(put(TRANSACTIONS + "/" + ID), body.replace('\'', '"'))), output);

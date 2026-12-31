@@ -9,7 +9,10 @@ import {
   formatUnits,
   inRange,
   latestFirst,
+  paymentStatus,
   priceDates,
+  priceWarnings,
+  shortSellNote,
   sipBody,
   sipChangeBody,
   sipStatus,
@@ -26,6 +29,7 @@ const figures = (changes: Partial<Figures> = {}): Figures => ({
   xirrPercent: '8.00',
   shortPeriod: false,
   pending: '0',
+  xirrReason: null,
   ...changes,
 });
 
@@ -57,12 +61,52 @@ test('a missing value is explained, and a present one is not', () => {
   assert.match(whyNoValue(figures({ value: null, gain: null }))!, /no price/i);
 });
 
-test('a missing yearly return says why it may be', () => {
+test('a missing yearly return says which reason it is', () => {
   assert.equal(whyNoReturn(figures()), null);
-  assert.match(whyNoReturn(figures({ value: null, gain: null, xirrPercent: null }))!, /no price/i);
-  const nothing = figures({ invested: '0.00', value: '0.00', gain: '0.00', xirrPercent: null });
-  assert.match(whyNoReturn(nothing)!, /nothing has been counted/i);
-  assert.match(whyNoReturn(figures({ xirrPercent: null }))!, /same day.*more than one/i);
+  const why = (xirrReason: Figures['xirrReason']) => whyNoReturn(figures({ xirrPercent: null, xirrReason }))!;
+  assert.match(why('NO_PRICE'), /no price/i);
+  assert.match(why('NOTHING_COUNTED'), /nothing has been counted/i);
+  assert.match(why('ONE_WAY'), /only one way/i);
+  assert.match(why('SAME_DAY'), /same day/i);
+  assert.match(why('TOO_HIGH'), /too large/i);
+  assert.match(why('TOO_LOW'), /loss/i);
+  assert.doesNotMatch(why('TOO_LOW'), /too large/i);
+  assert.match(why('NO_ANSWER'), /no single yearly return/i);
+  assert.doesNotMatch(why('NO_ANSWER'), /too large/i);
+  assert.match(why('SEVERAL_ANSWERS'), /more than one/i);
+  assert.doesNotMatch(why('SEVERAL_ANSWERS'), /same day/i);
+});
+
+test('old prices and prices from different days are warned about', () => {
+  const now = new Date(2026, 11, 31);
+  const fund = (navDate: string | null, units = '10.000') => ({ navDate, units });
+  assert.deepEqual(priceWarnings([fund('2026-12-30'), fund('2026-12-30')], now), []);
+  const mixed = priceWarnings([fund('2026-12-30'), fund('2026-12-29')], now);
+  assert.equal(mixed.length, 1);
+  assert.match(mixed[0], /different days.*29 Dec 2026.*30 Dec 2026/);
+  const old = priceWarnings([fund('2026-12-01')], now);
+  assert.equal(old.length, 1);
+  assert.match(old[0], /30 days old/);
+  assert.equal(priceWarnings([fund('2026-12-01'), fund('2026-12-30')], now).length, 2);
+  // a fund with nothing left in it adds nothing to the value
+  assert.deepEqual(priceWarnings([fund('2026-12-30'), fund('2020-01-01', '0.000'), fund(null)], now), []);
+});
+
+test('a sell with too few units behind it is named by its date', () => {
+  const rows = [{ id: 'a', tradeDate: '2026-11-24' } as Transaction];
+  assert.equal(shortSellNote([], rows), null);
+  assert.match(shortSellNote(['a'], rows)!, /24 Nov 2026.*more units/);
+});
+
+test('a SIP payment says whether it was confirmed or failed', () => {
+  const row = (status: Transaction['status'], payment: Transaction['payment'] = null) =>
+    ({ sipId: 's', status, payment }) as Transaction;
+  assert.equal(paymentStatus(row('ALLOTTED')), 'Counted, not confirmed');
+  assert.equal(paymentStatus(row('ALLOTTED', 'CONFIRMED')), 'Counted');
+  assert.equal(paymentStatus(row('PENDING')), 'Waiting for a price');
+  assert.equal(paymentStatus(row('SKIPPED', 'FAILED')), 'Payment failed');
+  assert.equal(paymentStatus(row('SKIPPED')), 'Skipped');
+  assert.equal(paymentStatus({ sipId: null, status: 'ALLOTTED', payment: null } as Transaction), 'Counted');
 });
 
 test('the price dates are said as one date or a span', () => {
@@ -150,6 +194,7 @@ const row: Transaction = {
   tradeDate: '2021-01-05',
   amount: '10000.00',
   status: 'ALLOTTED',
+  payment: null,
   units: '100.000',
   unitsSource: 'NAV',
   nav: '100.0000',

@@ -1,5 +1,6 @@
 package com.financeengine.portfolio.internal.calc;
 
+import com.financeengine.portfolio.api.NoReturnReason;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -50,6 +51,34 @@ public record Xirr(BigDecimal percent, boolean shortPeriod) {
                 .movePointRight(2)
                 .setScale(2, RoundingMode.HALF_UP);
         return new Xirr(percent, ChronoUnit.DAYS.between(first, last) < DAYS_A_YEAR);
+    }
+
+    /** Why {@link #of} gives no rate for these flows; only for flows it gives none for. */
+    static NoReturnReason whyNone(List<CashFlow> allFlows) {
+        List<CashFlow> flows = allFlows.stream().filter(flow -> flow.amount().signum() != 0).toList();
+        if (flows.isEmpty()) {
+            return NoReturnReason.NOTHING_COUNTED;
+        }
+        if (!changesSign(flows)) {
+            return NoReturnReason.ONE_WAY;
+        }
+        LocalDate first = flows.stream().map(CashFlow::date).min(LocalDate::compareTo).orElseThrow();
+        LocalDate last = flows.stream().map(CashFlow::date).max(LocalDate::compareTo).orElseThrow();
+        if (first.equals(last)) {
+            return NoReturnReason.SAME_DAY;
+        }
+        List<Term> terms = terms(flows, last);
+        // nothing left on any date: every rate fits, and a search for them would not end
+        if (terms.isEmpty() || rates(terms) > 0) {
+            return NoReturnReason.SEVERAL_ANSWERS;
+        }
+        // an odd number of sign changes means a rate exists, so it is outside the range
+        if (signChanges(terms) % 2 == 0) {
+            return NoReturnReason.NO_ANSWER;
+        }
+        // far above every rate the sum has the sign of the earliest flow, the last term
+        return point(terms, HIGHEST_FACTOR).sign() == terms.getLast().coefficient().signum()
+                ? NoReturnReason.TOO_LOW : NoReturnReason.TOO_HIGH;
     }
 
     private static boolean changesSign(List<CashFlow> flows) {
@@ -103,13 +132,15 @@ public record Xirr(BigDecimal percent, boolean shortPeriod) {
      * its value needs no search.
      */
     private static boolean hasSeveralRates(List<Term> terms) {
-        if (signChanges(terms) <= 1) {
-            return false;
-        }
+        return signChanges(terms) > 1 && rates(terms) > 1;
+    }
+
+    /** The rates in the searched range, counted no further than two. */
+    private static int rates(List<Term> terms) {
         Point low = point(terms, LOWEST_FACTOR);
         RootCount count = new RootCount(low.sign());
         scan(terms, low, point(terms, HIGHEST_FACTOR), count);
-        return count.roots > 1;
+        return count.roots;
     }
 
     private static int signChanges(List<Term> terms) {

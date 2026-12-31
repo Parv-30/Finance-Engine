@@ -1,12 +1,17 @@
 package com.financeengine.portfolio.internal.calc;
 
+import com.financeengine.portfolio.api.NoReturnReason;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The figures for one fund or for several together; {@code xirr} is null when there is none. */
+/**
+ * The figures for one fund or for several together; {@code xirr} is null when there is none, and
+ * {@code noReturn} then says why.
+ */
 public record Performance(
-        BigDecimal invested, BigDecimal withdrawn, BigDecimal value, BigDecimal gain, Xirr xirr) {
+        BigDecimal invested, BigDecimal withdrawn, BigDecimal value, BigDecimal gain, Xirr xirr,
+        NoReturnReason noReturn) {
 
     public static Performance of(List<FundHoldings> funds) {
         BigDecimal invested = total(funds, Trade.Kind.BUY);
@@ -14,7 +19,9 @@ public record Performance(
         BigDecimal value = Money.rounded(
                 funds.stream().map(FundHoldings::value).reduce(BigDecimal.ZERO, BigDecimal::add));
         BigDecimal gain = value.add(withdrawn).subtract(invested);
-        return new Performance(invested, withdrawn, value, gain, Xirr.of(cashFlows(funds)));
+        List<CashFlow> flows = cashFlows(funds);
+        Xirr xirr = Xirr.of(flows);
+        return new Performance(invested, withdrawn, value, gain, xirr, xirr == null ? Xirr.whyNone(flows) : null);
     }
 
     private static BigDecimal total(List<FundHoldings> funds, Trade.Kind kind) {

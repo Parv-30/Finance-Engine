@@ -5,6 +5,7 @@ import com.financeengine.marketdata.api.NavPoint;
 import com.financeengine.portfolio.api.Figures;
 import com.financeengine.portfolio.api.FundSummary;
 import com.financeengine.portfolio.api.HistoryPoint;
+import com.financeengine.portfolio.api.NoReturnReason;
 import com.financeengine.portfolio.api.PortfolioSummary;
 import com.financeengine.portfolio.api.Sip;
 import com.financeengine.portfolio.api.Transaction;
@@ -26,6 +27,7 @@ import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -45,7 +47,8 @@ class Valuation {
         this.maxDays = properties.allotmentMaxDays();
     }
 
-    private record Fund(int schemeCode, List<Trade> trades, BigDecimal pending, Optional<NavPoint> latest) {
+    private record Fund(int schemeCode, List<Trade> trades, BigDecimal pending, Optional<NavPoint> latest,
+            List<UUID> shortSells) {
 
         /** Units held with no price cannot be valued; none held are worth nothing without one. */
         boolean valued() {
@@ -129,7 +132,8 @@ class Valuation {
                 .filter(row -> row.status() == TransactionStatus.PENDING)
                 .map(Transaction::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new Fund(schemeCode, trades(rows), pending, navs.latest(schemeCode));
+        return new Fund(schemeCode, trades(rows), pending, navs.latest(schemeCode),
+                SellCheck.shortSells(rows));
     }
 
     private static List<Trade> trades(List<Transaction> rows) {
@@ -159,7 +163,7 @@ class Valuation {
 
     private static FundSummary summaryOf(Fund fund) {
         return new FundSummary(fund.schemeCode(), unitsHeld(fund.trades()),
-                fund.latest().map(NavPoint::date).orElse(null), figures(List.of(fund)));
+                fund.latest().map(NavPoint::date).orElse(null), figures(List.of(fund)), fund.shortSells());
     }
 
     private static Figures figures(Collection<Fund> funds) {
@@ -170,12 +174,13 @@ class Valuation {
                 .toList());
         BigDecimal pending = funds.stream().map(Fund::pending).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (!valued) {
-            return new Figures(performance.invested(), performance.withdrawn(), null, null, null, false, pending);
+            return new Figures(performance.invested(), performance.withdrawn(), null, null, null, false, pending,
+                    NoReturnReason.NO_PRICE);
         }
         var xirr = performance.xirr();
         return new Figures(performance.invested(), performance.withdrawn(), performance.value(),
                 performance.gain(), xirr == null ? null : xirr.percent(),
-                xirr != null && xirr.shortPeriod(), pending);
+                xirr != null && xirr.shortPeriod(), pending, performance.noReturn());
     }
 
     // Without a price the fund counts only towards the amounts paid and received, which need none.

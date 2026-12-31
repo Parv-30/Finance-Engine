@@ -33,6 +33,8 @@ export interface Figures {
   xirrPercent: string | null;
   shortPeriod: boolean;
   pending: string;
+  /** Why there is no yearly return; null when there is one. */
+  xirrReason: 'NO_PRICE' | 'NOTHING_COUNTED' | 'ONE_WAY' | 'SAME_DAY' | 'TOO_HIGH' | 'TOO_LOW' | 'NO_ANSWER' | 'SEVERAL_ANSWERS' | null;
 }
 
 export interface FundSummary {
@@ -40,6 +42,8 @@ export interface FundSummary {
   units: string;
   navDate: string | null;
   figures: Figures;
+  /** Sells of more units than the fund held on their date. */
+  shortSells: string[];
 }
 
 export interface Summary {
@@ -75,6 +79,7 @@ export interface Transaction {
   unitsSource: 'ENTERED' | 'NAV' | null;
   nav: string | null;
   navDate: string | null;
+  payment: 'CONFIRMED' | 'FAILED' | null;
 }
 
 export type FundGroup = 'EQUITY' | 'HYBRID' | 'DEBT' | 'INDEX_AND_OTHER';

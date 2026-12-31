@@ -402,7 +402,7 @@ for a sell, `amount` is the money received. `POST` answers 201 with the row:
 {"id": "...", "sipId": null, "dueDate": null, "schemeCode": 100000,
  "kind": "BUY", "tradeDate": "2024-02-01", "amount": "5000",
  "status": "ALLOTTED", "units": "40.000", "unitsSource": "ENTERED",
- "nav": null, "navDate": null}
+ "nav": null, "navDate": null, "payment": null}
 ```
 
 `status` is `PENDING` (no certain price yet), `ALLOTTED` or `SKIPPED`.
@@ -416,6 +416,12 @@ field left out or null is unchanged. Answer: 200 with the row. Entered units are
 never recalculated. Units worked out from a NAV are worked out again when the date
 or amount changes.
 
+`payment` (`CONFIRMED` or `FAILED`) records what became of a SIP payment. `FAILED`
+makes the row `SKIPPED`, so it never counts; `CONFIRMED` counts it again. A row
+without a SIP, or `payment` together with `skipped`, gets 400. `skipped` false
+clears `FAILED`, and `skipped` true clears `CONFIRMED`. Until it is said, `payment`
+is null and the row counts as before.
+
 ### `DELETE /api/v1/portfolio/transactions/{id}`
 
 Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
@@ -424,7 +430,7 @@ Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
 |---|---|
 | 400 | Invalid field or value, unknown fund, unreadable body, or an ID that is not a UUID |
 | 404 | No such SIP or transaction |
-| 409 | A sell would exceed the units held on its date; or deleting a SIP's row |
+| 409 | A sell would exceed the units held on its date (skipping or failing a payment a sell needs says to correct the sell first); or deleting a SIP's row |
 
 ### `GET /api/v1/portfolio/summary`
 
@@ -433,10 +439,11 @@ Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
             "figures": {"invested": "20000.00", "withdrawn": "0.00",
                         "value": "22464.00", "gain": "2464.00",
                         "xirrPercent": "8.00", "shortPeriod": false,
-                        "pending": "0"}}],
+                        "pending": "0", "xirrReason": null},
+            "shortSells": []}],
  "total": {"invested": "20000.00", "withdrawn": "0.00", "value": "22464.00",
            "gain": "2464.00", "xirrPercent": "8.00", "shortPeriod": false,
-           "pending": "0"}}
+           "pending": "0", "xirrReason": null}}
 ```
 
 The figures are the made-up hand-worked example; the number of decimals shown may
@@ -447,8 +454,13 @@ differ.
 - `gain` is value plus withdrawn minus invested
 - `value`, `gain` and `xirrPercent` are null when units are held in a fund with no
   stored price
-- `xirrPercent` is also null when there is no single rate to give (for example all
-  flows on one day, or more than one rate fits)
+- `xirrPercent` is also null when there is no single rate to give. `xirrReason`
+  says why, and is null otherwise: `NO_PRICE`, `NOTHING_COUNTED`, `ONE_WAY` (money
+  only paid in or only received), `SAME_DAY`, `TOO_HIGH` or `TOO_LOW` (above or below
+  the searched range), `NO_ANSWER` (no rate fits) or `SEVERAL_ANSWERS` (more than one rate fits; none is picked)
+- `shortSells` holds the IDs of sells of more units than the fund held on their
+  date, as a corrected price can leave them. It is worked out at each request. The
+  figures still count those rows, so they need checking against the statement
 - `shortPeriod` is true when the flows span less than 365 days
 
 ### `GET /api/v1/portfolio/history`

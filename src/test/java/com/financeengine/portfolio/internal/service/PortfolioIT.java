@@ -12,6 +12,7 @@ import com.financeengine.portfolio.api.HistoryPoint;
 import com.financeengine.portfolio.api.InvalidPortfolioEntryException;
 import com.financeengine.portfolio.api.NewSip;
 import com.financeengine.portfolio.api.NewTransaction;
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.Portfolio;
 import com.financeengine.portfolio.api.PortfolioConflictException;
 import com.financeengine.portfolio.api.PortfolioEntryNotFoundException;
@@ -496,6 +497,52 @@ class PortfolioIT {
 
         assertThat(before).hasSize(3);
         assertThat(portfolio.transactions()).isEqualTo(before);
+    }
+
+    @Test
+    void aCorrectedPriceFlagsTheSellItLeavesShort() {
+        Transaction sold = shortSell();
+
+        assertThat(portfolio.summary().funds().getFirst().shortSells()).containsExactly(sold.id());
+    }
+
+    @Test
+    void aFailedPaymentStaysOutThroughLaterRefreshesAndAConfirmedOneCounts() {
+        examplePrices();
+        price(FUND, "2022-01-05", "125.0000");
+        clock.set("2022-01-10T06:00:00Z");
+        portfolio.addSip(sip("1000", 5, "2022-01-01", null));
+        UUID row = only().id();
+
+        portfolio.updateTransaction(row, new TransactionChange(null, null, null, null, PaymentStatus.FAILED));
+        deliverAll();
+
+        assertThat(only().payment()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(portfolio.summary().total().invested()).isEqualByComparingTo("0");
+
+        portfolio.updateTransaction(row, new TransactionChange(null, null, null, null, PaymentStatus.CONFIRMED));
+
+        assertThat(only().status()).isEqualTo(TransactionStatus.ALLOTTED);
+        assertThat(only().payment()).isEqualTo(PaymentStatus.CONFIRMED);
+        assertThat(portfolio.summary().total().invested()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void refusingAFailedPaymentThatASellNeedsSaysWhatToDoFirst() {
+        examplePrices();
+        price(FUND, "2022-01-05", "125.0000");
+        clock.set("2022-01-10T06:00:00Z");
+        portfolio.addSip(sip("1000", 5, "2022-01-01", null));
+        UUID row = only().id();
+        sell("2022-01-07", "1000", "8");
+
+        for (TransactionChange change : new TransactionChange[] {
+            new TransactionChange(null, null, null, null, PaymentStatus.FAILED), skip(true)}) {
+            assertThatThrownBy(() -> portfolio.updateTransaction(row, change))
+                    .isInstanceOf(PortfolioConflictException.class)
+                    .hasMessageContaining("Correct or delete that sell first");
+        }
+        assertThat(portfolio.transactions().getFirst().status()).isEqualTo(TransactionStatus.ALLOTTED);
     }
 
     /** A sell of all 100 units, left 20 short when the price is then corrected. */

@@ -18,6 +18,8 @@ import {
   latestFirst,
   localDate,
   priceDates,
+  priceWarnings,
+  shortSellNote,
   sipStatus,
   tone,
   whyNoReturn,
@@ -63,7 +65,7 @@ export function Overview({ waiting, theme, onOpenFund }: Props) {
       )}
       {loaded.value && loaded.value[0].funds.length > 0 && (
         <>
-          <Totals figures={loaded.value[0].total} />
+          <Totals figures={loaded.value[0].total} funds={loaded.value[0].funds} rows={loaded.value[3]} />
           {loaded.value[1].length > 0 ? (
             <ValueChart history={loaded.value[1]} theme={theme} />
           ) : (
@@ -73,6 +75,7 @@ export function Overview({ waiting, theme, onOpenFund }: Props) {
           )}
           <Funds
             funds={loaded.value[0].funds}
+            rows={loaded.value[3]}
             plans={loaded.value[2]}
             nameOf={nameOf}
             onOpenFund={onOpenFund}
@@ -84,15 +87,33 @@ export function Overview({ waiting, theme, onOpenFund }: Props) {
   );
 }
 
-function Totals({ figures }: { figures: Figures }) {
+interface TotalsProps {
+  figures: Figures;
+  funds: FundSummary[];
+  rows: Transaction[];
+}
+
+function Totals({ figures, funds, rows }: TotalsProps) {
   const [help, setHelp] = useState(false);
   const noValue = whyNoValue(figures);
   const noReturn = whyNoReturn(figures);
+  const warnings = figures.value === null ? [] : priceWarnings(funds, new Date());
+  const short = shortSellNote(funds.flatMap((fund) => fund.shortSells), rows);
 
   return (
     <>
       <div className="lab gap">Current value</div>
       <div className="big huge">{figures.value === null ? 'Not available' : formatMoney(figures.value)}</div>
+      {warnings.map((warning) => (
+        <p key={warning} className="note">
+          <span className="stale">{warning}</span>
+        </p>
+      ))}
+      {short && (
+        <p className="note" role="alert">
+          {short}
+        </p>
+      )}
       <dl className="stats">
         <Stat name="Invested">{formatMoney(figures.invested)}</Stat>
         {tone(figures.withdrawn) && <Stat name="Taken out">{formatMoney(figures.withdrawn)}</Stat>}
@@ -142,17 +163,15 @@ function Stat({ name, children }: { name: React.ReactNode; children: React.React
 
 interface FundsProps {
   funds: FundSummary[];
+  rows: Transaction[];
   plans: Sip[];
   nameOf: (code: number) => Scheme | undefined;
   onOpenFund: (fund: Scheme) => void;
 }
 
-function Funds({ funds, plans, nameOf, onOpenFund }: FundsProps) {
+function Funds({ funds, rows, plans, nameOf, onOpenFund }: FundsProps) {
   const [open, setOpen] = useState<number | null>(null);
-  const navDates = funds.map((fund) => fund.navDate);
-  const dates = priceDates(navDates);
-  const oldest = navDates.filter((date) => date !== null).sort()[0];
-  const stale = oldest && staleNote(oldest, new Date());
+  const dates = priceDates(funds.map((fund) => fund.navDate));
 
   return (
     <>
@@ -175,7 +194,11 @@ function Funds({ funds, plans, nameOf, onOpenFund }: FundsProps) {
               onClick={() => setOpen(shown ? null : fund.schemeCode)}
             >
               <span>{fundName(nameOf(fund.schemeCode), fund.schemeCode)}</span>
-              <span data-name="Value">{value === null ? 'Not available' : formatMoney(value)}</span>
+              <span data-name="Value">
+                {value === null ? 'Not available' : formatMoney(value)}
+                {priceWarnings([fund], new Date()).length > 0 && <span className="stale block">Old price</span>}
+                {fund.shortSells.length > 0 && <span className="stale block">Check entries</span>}
+              </span>
               <span data-name="Gain" className={tone(gain)}>
                 {gain === null ? 'Not available' : formatMoney(gain, true)}
               </span>
@@ -184,36 +207,34 @@ function Funds({ funds, plans, nameOf, onOpenFund }: FundsProps) {
               </span>
               <span aria-hidden="true">{shown ? '\u2039' : '\u203A'}</span>
             </button>
-            {shown && <FundMore fund={fund} plans={plans} scheme={nameOf(fund.schemeCode)} onOpenFund={onOpenFund} />}
+            {shown && <FundMore fund={fund} rows={rows} plans={plans} scheme={nameOf(fund.schemeCode)} onOpenFund={onOpenFund} />}
           </div>
         );
       })}
       {funds.some((fund) => fund.figures.shortPeriod) && <p className="lab">* {SHORT_PERIOD}</p>}
-      {dates && (
-        <p className="lab">
-          {dates}
-          {stale && <span className="stale">{stale}</span>}
-        </p>
-      )}
+      {dates && <p className="lab">{dates}</p>}
     </>
   );
 }
 
 interface MoreProps {
   fund: FundSummary;
+  rows: Transaction[];
   plans: Sip[];
   scheme: Scheme | undefined;
   onOpenFund: (fund: Scheme) => void;
 }
 
-function FundMore({ fund, plans, scheme, onOpenFund }: MoreProps) {
+function FundMore({ fund, rows, plans, scheme, onOpenFund }: MoreProps) {
   const today = localDate(new Date());
   const stale = fund.navDate && staleNote(fund.navDate, new Date());
   const noValue = whyNoValue(fund.figures);
   const noReturn = whyNoReturn(fund.figures);
+  const short = shortSellNote(fund.shortSells, rows);
 
   return (
     <div className="more">
+      {short && <p>{short}</p>}
       <p>
         Invested {formatMoney(fund.figures.invested)} &middot; {formatUnits(fund.units)} units &middot;{' '}
         {fund.navDate ? `Price of ${formatDate(fund.navDate)}` : 'No price stored'}

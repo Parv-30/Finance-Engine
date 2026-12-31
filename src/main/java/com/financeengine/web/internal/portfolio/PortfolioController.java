@@ -1,5 +1,6 @@
 package com.financeengine.web.internal.portfolio;
 
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.NewSip;
 import com.financeengine.portfolio.api.NewTransaction;
 import com.financeengine.portfolio.api.Portfolio;
@@ -76,9 +77,10 @@ class PortfolioController {
 
     @PutMapping("/transactions/{id}")
     TransactionResponse updateTransaction(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        var fields = RequestFields.of(body, "tradeDate", "amount", "units", "skipped");
+        var fields = RequestFields.of(body, "tradeDate", "amount", "units", "skipped", "payment");
         TransactionChange change = new TransactionChange(fields.date("tradeDate"), fields.decimal("amount"),
-                fields.decimal("units"), fields.flag("skipped"));
+                fields.decimal("units"), fields.flag("skipped"),
+                fields.choice("payment", PaymentStatus.class));
         return TransactionResponse.of(portfolio.updateTransaction(id, change));
     }
 
