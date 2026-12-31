@@ -101,9 +101,20 @@ All must pass, or nothing is proposed:
 | Size | at least the loader's minimum rows |
 | Held rows | no more than `max-held-percent` |
 | Identity | of rows for stored schemes, at least 99% have the stored ISINs |
+| Names | of rows for stored schemes, at least 95% have the stored name, plan and option, all three, without regard to case and spacing; fails swapped columns and allows a few renamed funds. Stored values are never sent to the model |
 | Prices | where a price is stored for the same scheme and date, at least 99% are equal |
 | Without same-date prices | at least 95% of stored schemes are within 20% of their last price |
 | Dates | none in the future; a history file's dates lie in the range asked for |
+| New dates | in a latest file, at least 99% of stored schemes are dated on or after their stored last date |
+| Price column | no other numeric column (a number above zero in more than half the rows) would also pass the two price checks; if one would, which column is the price is ambiguous. For rules and model proposals |
+
+A day-first date format in numbers (`dd-MM`, `dd/MM`, `dd.MM`) is refused if any date of the column can
+only be read month first.
+
+**Memory** (`marketdata.repair_header`, `V9`): for each layout and header line, the model calls made, the
+columns of a usable reply and whether the owner turned a fix down. A header costs at most 2 calls in total,
+failed calls included and calls held back by a limit not. A usable reply is used again without a call. A
+header whose fix was rejected is not proposed again, by rules or model. Examine writes only this.
 
 With no stored data to compare with, nothing is proposed. The thresholds are constants,
 not settings, and no patch can change them. The owner sees the old and new header, which
