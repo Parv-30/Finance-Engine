@@ -11,7 +11,8 @@ workflow engine built from scratch on PostgreSQL.**
 
 No workflow library and no message broker: the step queue, leases, retries, recovery
 and event delivery are written here, in a modular Spring Boot application with a
-React front end. Single user, one machine, and a backend portfolio project.
+React front end. Single user, one machine, and a backend portfolio project. The site
+itself is titled **Parv Finance Gallery**.
 
 > **This is not investment advice.** It is a personal research tool.
 
@@ -32,6 +33,7 @@ React front end. Single user, one machine, and a backend portfolio project.
 | **Funds and SIPs** | Daily NAV download with checks, SIP and transaction tracking, value, gain and XIRR |
 | **Top funds** | Direct Growth funds ranked within their category on five years of prices |
 | **Companies** | Figures from XBRL, typed sheets or saved PDF reports, with review, scores and shortlists |
+| **For you** | Companies and funds that match topics you choose and what you open, save and dismiss, each with its reason |
 | **Ask** | Plain questions answered from stored data with numbered sources, by code, with no AI |
 | **Alerts** | What needs attention and which holdings have fallen, worked out on request |
 | **Self-repair** | When the price file changes layout, a fix is worked out, tested against stored prices and held for approval |
@@ -86,6 +88,13 @@ flowchart TB
   web --> filings["filings<br/>companies, documents, statements"]
   web --> marketdata["marketdata<br/>NAVs, share prices, held rows"]
   web --> engine["engine<br/>runs, step queue, outbox, repair"]
+  web --> interests["interests<br/>topics, activity, suggestions"]
+
+  interests --> research
+  interests --> filings
+  interests --> marketdata
+  interests --> ai
+  interests -.->|"optional copy"| neo[("Neo4j")]
 
   portfolio --> marketdata
   research --> marketdata
@@ -100,6 +109,7 @@ flowchart TB
   marketdata --- s4[("schema marketdata")]
   engine --- s5[("schema engine")]
   ai --- s6[("schema ai")]
+  interests --- s7[("schema interests")]
 ```
 
 The business modules also depend on `engine.api`, to register their workflows and
@@ -205,6 +215,40 @@ flowchart LR
 
 Every financial number and ranking is calculated by code. AI never supplies a figure.
 
+## Suggestions and the graph projection
+
+PostgreSQL is the source of truth. Neo4j is **optional**: it holds a copy of topics,
+companies, funds and their links, which a sync loop rewrites whole whenever it differs.
+Neo4j finds the paths and Java ranks them; with Neo4j off, the same paths are found in
+Java.
+
+```mermaid
+flowchart LR
+  act["Hint, open, save, dismiss"] -->|"one transaction with its event"| pg[("PostgreSQL<br/>interests schema")]
+  short["Shortlist saved"] -->|"event"| pg
+  pg -->|"relay consumers"| learn["Strengths recomputed,<br/>revision raised"]
+  learn --> pg
+  pg --> sync["Sync loop, every 5 s"]
+  sync -->|"rewrite in one transaction"| neo[("Neo4j")]
+  neo -->|"paths, if in sync"| rank["Java ranker"]
+  pg -.->|"Neo4j off, behind or failing"| java["Same paths in Java"] -.-> rank
+  pg -->|"strengths"| rank
+```
+
+No machine learning is involved: "learns" means a weighted sum that halves every 45 days.
+A company is linked to a topic only by a tag you or the seed file give it, a fund only by
+its name or category.
+
+Measured with made-up data ([evaluation](docs/research/interest-evaluation.md)):
+
+| Measure | Result |
+|---|---|
+| Learning, **simulated** owners: liked items among ten places after 50 actions | 0.37 learned, 0.15 hint only, 0.13 random (held-out seeds: 0.36, 0.16, 0.14) |
+| The same after 10 actions | Barely ahead of the hint alone: 0.35 against 0.30 (held-out: 0.35 against 0.31) |
+| Neo4j paths against Java paths, 500 generated graphs | 0 graphs differ |
+| Neo4j killed and its graph deleted, 5 times | No activity rows lost; graph used again after 15 to 40 s |
+| Company suggestions at 5,000 items, median | Java 101 ms, Neo4j 371 ms: **Neo4j is slower** |
+
 ## Engineering highlights
 
 | Concern | How it is handled |
@@ -219,23 +263,26 @@ Every financial number and ranking is calculated by code. AI never supplies a fi
 | **Traceability** | Figures keep their source document and page, or XBRL tag; trace IDs follow requests, runs and events |
 | **Security** | Listens on `127.0.0.1` only, single-user login, CSRF protection, `default-src 'self'`, secrets in `.env` |
 | **AI containment** | One interface, off by default, portfolio data never sent, replies checked by code |
+| **Graph projection** | Rebuilt from PostgreSQL, drift checked by hash every 10 minutes, Java fallback, optional server |
 
-**Tests** (as of 2026-12-31):
+**Tests** (as of 2027-01-01):
 
 | Suite | Tests | Run with |
 |---|---|---|
-| Unit and module boundary | 2,199 | `.\mvnw.cmd test` |
-| Database, against real PostgreSQL | 749 | `.\mvnw.cmd verify` |
-| Website | 196 | `npm --prefix web-ui test` |
+| Unit and module boundary | 2,397 | `.\mvnw.cmd test` |
+| Database, against real PostgreSQL | 765 | `.\mvnw.cmd verify` |
+| Website | 223 | `npm --prefix web-ui test` |
 
 The kill tests start the application in a child process, destroy it part way through a
 run, restart it and check the result. The database tests refuse to run against any
-database but `finance_engine_test`.
+database but `finance_engine_test`. No Neo4j server is needed for these suites; the graph
+tests run only when `NEO4J_TEST_URI` is set, which CI does in a separate job.
 
 ## Quick start
 
 You need JDK 21, PostgreSQL 17 on `localhost:5432`, and Node.js 24 or later. Docker is
-not needed.
+not needed. Neo4j 5.26 Community is optional and only for the
+[graph](docs/user-guide.md#neo4j-optional); everything works without it.
 
 **1. Create the databases.** Run `psql -U postgres -h localhost`, then:
 
@@ -287,6 +334,9 @@ backups and every page, see the [user guide](docs/user-guide.md).
 | **Bank annual reports unread** | None was read at the last check. Scanned and protected PDFs are not read either |
 | **SIP units unconfirmed** | Not compared with a real account statement. Check before relying on them |
 | **Publisher permission** | Automated NAV downloads have no clear permission; the owner accepts that risk for their own use |
+| **Suggestions measured only by simulation** | Simulated users whose taste is made of the same topics the ranker uses. Nothing shows a real person would like the list |
+| **Company topics start empty** | The seed file has no rows, so a company is suggested only after you tag it |
+| **Neo4j earns little here** | Slower than Java at 5,000 items; it is an optional projection, not a need |
 
 The full list of what has and has not been checked is in the
 [user guide](docs/user-guide.md#status).
@@ -300,4 +350,5 @@ The full list of what has and has not been checked is in the
 | [API reference](docs/api.md) | REST requests and errors |
 | [Design](docs/design.md) and [plan](docs/plan.md) | Goal of the project, phases and acceptance criteria |
 | [RFCs](docs/rfcs/) and [decision records](docs/adr/) | Why it is built this way |
+| [Suggestion evaluation](docs/research/interest-evaluation.md) and [Neo4j check](docs/research/neo4j-check.md) | What was measured, and how |
 | [Changelog](CHANGELOG.md) | What changed |

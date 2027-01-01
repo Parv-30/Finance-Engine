@@ -85,6 +85,13 @@ server listens on `127.0.0.1` only and has no TLS.
 | `POST /api/v1/repairs/{id}/approve`, `.../reject` | Decide a proposed repair |
 | `POST /api/v1/ask` | Ask a question of the stored data |
 | `GET /api/v1/alerts` | What needs attention |
+| `GET`, `DELETE /api/v1/interests` | What was learned; erase it |
+| `POST /api/v1/interests/hint/match` | Find topics in typed text |
+| `PUT /api/v1/interests/hint` | Set the hint |
+| `POST /api/v1/interests/activity` | Record an open, save or dismissal |
+| `GET /api/v1/suggestions` | Companies or funds that match |
+| `GET`, `PUT /api/v1/companies/{id}/topics` | A company's topics |
+| `POST /api/v1/interests/graph/rebuild` | Rewrite the graph |
 
 The website's files are served at `/` by the same application and also need the
 login. Responses carry `Content-Security-Policy: default-src 'self'`.
@@ -221,6 +228,8 @@ Deliveries that failed 5 times (the default), latest failure first. `limit` is 1
 | `portfolio.allot-after-job` | `marketdata.nav-job-finished` |
 | `marketdata.nav-job` | `marketdata.nav-job-advanced` |
 | `engine.repair-starter` | `engine.step-dead` |
+| `interests.learn` | `interests.changed` |
+| `interests.shortlisted` | `research.shortlist-saved` |
 
 ### `POST /api/v1/events/dead/{eventId}/{consumer}/retry`
 
@@ -940,6 +949,87 @@ A fall is not reported for a share whose prices are flagged as doubtful, or that
 dropped more than 12 percent in one day after its high (it may be an unrecorded split
 or bonus); a `NOT_CHECKED` alert says so instead. Settings are listed in
 [architecture](architecture.md#settings).
+
+## Interests and suggestions
+
+All need the login; `POST`, `PUT` and `DELETE` need the CSRF token. Bodies are strict: an
+unknown field, a missing one or a wrong JSON type gets 400, and no refusal repeats what was
+sent. Decimals are strings. Topics are named by slug (`clean-energy`). An item is
+`type` (`COMPANY` or `FUND`) with `id` (a company's UUID, or a Direct Growth fund's scheme
+code as a string). Suggestions match your interests and are not advice.
+
+### `GET /api/v1/interests`
+
+```json
+{"topics": [{"slug": "clean-energy", "name": "Clean energy"}],
+ "learned": [{"topic": "clean-energy", "strength": "6.000000000000",
+              "share": "1.000000000000", "counts": {"HINT": 1}}],
+ "saved": [{"type": "COMPANY", "id": "...", "name": "Example Limited"}],
+ "dismissed": [],
+ "graph": {"state": "OFF", "lastSynced": null}}
+```
+
+Values are made up and `topics`, which lists all of them, is cut short. `counts` may hold
+`HINT`, `SAVE`, `SHORTLIST`, `DISMISS` and `OPEN`. `state` is `OFF`, `UNAVAILABLE`,
+`BEHIND` or `IN_SYNC`.
+
+`DELETE /api/v1/interests` answers 204 and erases activity and strengths. Company topics
+stay.
+
+### `POST /api/v1/interests/hint/match`
+
+```json
+{"text": "I like clean energy", "useModel": false}
+```
+
+Both fields are required; `text` has 1 to 200 characters. Answer: 200
+`{"topics": ["clean-energy"], "matchedBy": "WORDS"}`, at most 5 topics, possibly none.
+Nothing is stored. With `useModel` true, and `finance.ai.enabled` and
+`finance.interests.model-hint-enabled` on, the text and the topic names are sent to the
+model and `matchedBy` is `MODEL`; if that gives nothing, words are used.
+
+### `PUT /api/v1/interests/hint`
+
+`{"topics": ["clean-energy"]}`, 1 to 5 known topics, replacing the earlier hint. 204; 400.
+
+### `POST /api/v1/interests/activity`
+
+```json
+{"kind": "SAVED", "type": "COMPANY", "id": "..."}
+```
+
+`kind` is `OPENED`, `SAVED`, `UNSAVED`, `DISMISSED` or `UNDISMISSED`. 202, also when
+nothing changes (saving twice, or a second open on the same day); 400; 404 if there is no
+such company or fund.
+
+### `GET /api/v1/suggestions?type=&limit=`
+
+`type` is required; `limit` is 1 to 20, default 20 (400 otherwise).
+
+```json
+{"method": "SIMPLE", "untaggedCompanies": 3, "fundsLoaded": true,
+ "items": [{"type": "COMPANY", "id": "...", "name": "Example Limited", "match": "0.375",
+            "reason": "Matches your interest in Clean energy (from your hint). Power and energy is related to it. This company is tagged by you.",
+            "path": [{"kind": "INTEREST", "label": "Clean energy"},
+                     {"kind": "RELATED", "label": "Power and energy"},
+                     {"kind": "ITEM", "label": "Example Limited"}]}]}
+```
+
+The values are made up. `method` is `GRAPH` (paths from Neo4j) or `SIMPLE` (from Java).
+`fundsLoaded` is false while the fund history is not loaded; the fund list is then empty.
+Saved and dismissed items are not listed. A change shows a few seconds later, when the
+event has been handled.
+
+### Company topics
+
+`GET /api/v1/companies/{id}/topics` returns
+`[{"topic": "power-and-energy", "source": "OWNER", "detail": ""}]`; `source` is `OWNER` or
+`SEED_FILE`, with its basis in `detail`. `PUT` with `{"topics": [...]}` replaces them all
+and answers 204. 400 for an unknown topic, 404 for an unknown company.
+
+### `POST /api/v1/interests/graph/rebuild`
+
+No body. 202: the sync loop rewrites the graph at its next turn. 409 if the graph is off.
 
 ## Actuator
 

@@ -5,6 +5,8 @@ How to set up, run and use Finance Engine. For an overview see the
 
 **This is not investment advice.** It is a personal research tool.
 
+The website is titled **Parv Finance Gallery**; the project is Finance Engine.
+
 > **Starting the application downloads from the publisher.** The automatic daily
 > NAV download is on by default. Read [Daily NAV download](#daily-nav-download)
 > before the first run.
@@ -20,6 +22,7 @@ How to set up, run and use Finance Engine. For an overview see the
 - [Top funds](#top-funds)
 - [Companies and stock research](#companies-and-stock-research)
 - [Repair, Ask and alerts](#repair-ask-and-alerts)
+- [For you](#for-you)
 - [Past prices: backfill and reload](#past-prices-backfill-and-reload)
 - [Backup](#backup)
 - [Daily NAV download](#daily-nav-download)
@@ -33,7 +36,8 @@ can be loaded and reviewed, and scores and shortlists are worked out from them a
 the imported prices; see [Companies and stock research](#companies-and-stock-research).
 Saved PDF reports can be read for figures by the application's own code, without AI.
 Also built: repair of a changed NAV file, questions and answers from stored data, and
-alerts; see [Repair, Ask and alerts](#repair-ask-and-alerts). AI is **off by default**.
+alerts; see [Repair, Ask and alerts](#repair-ask-and-alerts); and suggestions that match
+your interests, see [For you](#for-you). AI is **off by default**.
 The AI risk notes are **not working** with the real model service at present.
 
 What exists today:
@@ -47,8 +51,9 @@ What exists today:
 - SIPs and transactions, with units, invested amount, value, gain and XIRR
 - A job that loads five years of prices for every Direct Growth fund, and a ranking
   of them in four groups ([Top funds](#top-funds))
-- A website: overview with alerts, Ask, fund price graph, top funds, investments,
-  companies, a page for each company, shortlist, review and engine
+- A website: overview with alerts, For you, Ask, fund price graph, top funds,
+  investments, companies, a page for each company, shortlist, review and engine
+- Suggestions of companies and funds that match your interests, with Neo4j optional
 - Repair of the daily NAV download when the publisher changes the file's layout, with
   the owner's approval
 - Questions answered from stored data with sources, and alerts worked out when asked
@@ -63,7 +68,11 @@ What exists today:
 - A single-user login (HTTP Basic), CSRF protection, and a server that listens on
   `127.0.0.1` only
 
-What has been checked, and what has not (as of 2026-12-31):
+What has been checked, and what has not (as of 2027-01-01):
+
+- **Suggestions have been measured only with simulated users** and made-up data
+  ([evaluation](research/interest-evaluation.md)). No owner acceptance of For you is
+  recorded.
 
 - **The repair score with the real model has not been run.** What the tests show uses
   a scripted stand-in for the model; see [Repair](#repair-of-a-changed-nav-file).
@@ -105,6 +114,7 @@ What has been checked, and what has not (as of 2026-12-31):
 | 3 | Stock data, scoring and shortlists ([RFC 0005](rfcs/0005-stocks-and-shortlists.md)) | Built, with pages; not accepted with real data |
 | 4 | Reading company filings, with AI for notes and explanations ([RFC 0006](rfcs/0006-ai-filing-reader.md)) | Built and reviewed; accuracy not measured; AI off by default, risk notes not working; scanned reports set aside |
 | 5 | AI-assisted repair of failed steps, questions and answers, alerts ([RFC 0007](rfcs/0007-repair-ask-and-alerts.md)) | Built and reviewed; real-model repair score not run; repair approval not tried in a browser |
+| 6 | Suggestions that match your interests ([RFC 0008](rfcs/0008-recommendations.md)) | Built; measured by simulation only; owner acceptance not recorded |
 
 ## Prerequisites
 
@@ -114,6 +124,7 @@ What has been checked, and what has not (as of 2026-12-31):
 - Internet access for the first build (Maven, npm and the dependencies) and for the
   NAV downloads
 - Windows PowerShell 5.1, only for the scripts in `scripts/`
+- Optionally, [Neo4j 5.26 Community](#neo4j-optional)
 
 Docker is not needed
 ([ADR 0009](adr/0009-installed-postgres-no-docker.md)). Maven does not need to
@@ -159,6 +170,7 @@ Copy `.env.example` to `.env` in the project root and fill it in. Git ignores `.
 | `DB_PASSWORD` | Password of the `finance` role. Required |
 | `APP_PASSWORD` | Login password for the application. Required |
 | `NVIDIA_API_KEY` | Only for the optional [AI analysis](#ai-analysis-off-by-default) and the AI part of [repair](#repair-of-a-changed-nav-file). AI is off by default. Leave it empty otherwise |
+| `NEO4J_PASSWORD` | Password of a local [Neo4j](#neo4j-optional). Blank leaves the graph off |
 
 `.env` is read as a Java properties file:
 
@@ -201,6 +213,26 @@ it is not found. When it is there, the graph is switched on for that start, unle
 `.env` is blank. Use `-SkipNeo4j` or `-SkipWebBuild` to leave a step out. Stopping the
 application leaves Neo4j running: close its window to stop it.
 
+### Neo4j (optional)
+
+Only the [For you](#for-you) page can use it, and it works without it. To set it up:
+
+1. Unzip Neo4j 5.26 Community outside the repository, for example under
+   `D:\tools\neo4j\`.
+2. In `conf/neo4j.conf` set `server.memory.heap.initial_size=256m`,
+   `server.memory.heap.max_size=512m`, `server.memory.pagecache.size=128m` and
+   `dbms.usage_report.enabled=false`.
+3. Before the first start, run `bin\neo4j-admin dbms set-initial-password` (8 characters
+   or more; the user is `neo4j`).
+4. Put the password in `.env` as `NEO4J_PASSWORD`.
+5. Start it with `.\scripts\start.ps1`, or run `bin\neo4j console` yourself and set
+   `finance.interests.graph.enabled=true`.
+
+The application rewrites the whole graph, **deleting everything else in that database**,
+so give it a Neo4j of its own. Measured on the owner's machine, Neo4j took about 0.7 GB
+of memory idle and about 1 GB while rebuilding a large graph, below the 2 GB minimum that
+Neo4j documents ([check](research/neo4j-check.md)).
+
 | Command | What it does | Needs PostgreSQL |
 |---|---|---|
 | `.\mvnw.cmd test` | Unit and module boundary tests | No |
@@ -217,10 +249,13 @@ one fails with a message saying so.
 ### Continuous integration
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull
-request, on Ubuntu, in two jobs:
+request, on Ubuntu, in three jobs:
 
 - **backend**: Java 21 and a throwaway PostgreSQL 17 service container, the `finance`
   role and test database as in the setup above, then `./mvnw -B verify`
+- **graph**: a throwaway Neo4j 5.26 service container and the graph tests alone. Locally
+  those tests run only with `NEO4J_TEST_URI`, `NEO4J_PASSWORD` and
+  `-Dneo4j.test.wipe=true`, and they wipe the graph
 - **web-ui**: Node.js 24, `npm ci`, `npm test` and `npm run build`
 
 The PowerShell script tests are skipped there.
@@ -245,13 +280,14 @@ light and dark modes.
 | Page | What it does |
 |---|---|
 | Overview | [Alerts](#alerts), current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price. It warns when the prices behind a total are old or from different days |
+| For you | Topics you choose, and companies and funds that match them; see [For you](#for-you) |
 | Ask | A question box; answers from stored data with numbered sources; see [Ask](#ask) |
 | Engine | Repairs waiting for you, failed jobs with a retry button, "Run now" for the daily download, recent jobs and past repairs |
-| Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date |
+| Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date. A fund can be saved |
 | Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
 | Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
 | Companies | Add a company, bring in files, and see each company's score; see [Companies and stock research](#companies-and-stock-research) |
-| Company page | Score and warnings, each measure, figures with their sources, share price, documents and collection, share changes, company details |
+| Company page | Score and warnings, each measure, figures with their sources, share price, documents and collection, share changes, company details, topics you can edit, and Save |
 | Shortlist | Set rules, see which companies pass, and save the rules or the result |
 | Review | Held company results, share prices and fund prices: accept or reject each one. Lists results accepted by the checks |
 | Saved reports (from a company) | Read figures from a saved PDF and see each line on a picture of its page |
@@ -342,7 +378,8 @@ score runs from 0 to 100. Each group lists its 20 highest scores; ties go to the
 higher 5-year return. A higher place therefore means "stronger among its own kind",
 not a higher return than the fund below.
 
-A fund is left out, and counted by reason on the page, if it:
+A fund is left out of the ranking if it (the page does not list or count the funds left
+out; the API's answer counts them by reason):
 
 - is an ETF, has no plan or option in the price file, or holds unclaimed money
 - has less than five years of history, or no price in the last 7 days
@@ -551,6 +588,52 @@ when the page asks and are never stored, so there is no history, and nothing is 
 by email or phone. The limits are
 [settings](architecture.md#settings). A fall is a reason to look, not a signal to
 sell.
+
+## For you
+
+Suggestions that **match your interests. They are not advice.**
+
+1. Type what you are curious about and press **Find**. Word matching proposes up to five
+   topics; edit the chips (or pick from the full list with **+ Add**) and press
+   **Save interests**. The typed text is not stored.
+2. **Companies** and **Funds** are listed separately, three at first, with **Show more**
+   (at most 20, and at most 3 for one topic). **Why?** shows the path from your interest
+   and the reason.
+3. **Save** sets an item apart under Saved. **Not for me** hides it and lowers its topics;
+   both can be undone.
+4. **What I have learned** shows each topic's share and what it came from, the graph
+   status, **Rebuild** (only with Neo4j on) and **Erase everything learned**.
+
+A change reaches the list a few seconds later.
+
+**What counts.** A hint (weight 6 for each topic), a save (5), a saved shortlist (3,
+shared by the companies that passed), opening a company or fund (1, once a day) and "Not
+for me" (3, against). The weight halves every 45 days. Dismissals scale a topic down but
+cannot remove it. Portfolio data is not used. This is arithmetic, not machine learning.
+
+**Which items have topics.**
+
+- A **company** has only the topics you give it on its page (or rows of the seed file,
+  which is empty at present). **Until you tag companies, none is suggested**; the page
+  says how many have no topic.
+- A **fund** (open-ended Direct Growth only) is linked by words in its name or by its
+  category. There is no holdings data. Funds appear only once the
+  [fund history](#loading-the-history) is loaded, and equal matches are ordered by the
+  fund ranking.
+
+**Limits.** The list has been measured only with simulated users
+([evaluation](research/interest-evaluation.md)). It is often shorter than you expect,
+because of the limit of 3 per topic. A newly added company or fund can take up to 10
+minutes to show while Neo4j is in use. The company page's Save button cannot unsave; use
+For you.
+
+A typed hint can be sent to the language model only through the
+[API](api.md#interests-and-suggestions), with `finance.ai.enabled` and
+`finance.interests.model-hint-enabled` both on. The page does not offer it.
+
+**Privacy.** Activity stays on your computer and in your [backups](#backup). Erasing
+removes your hint, saves, hidden items and what was learned; company topics stay. With
+Neo4j off, old interest links stay in its files until it next runs.
 
 ## Past prices: backfill and reload
 

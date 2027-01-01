@@ -2,6 +2,37 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Suggestions that match your interests (RFC 0008)
+
+Measured only on made-up data with simulated users
+([evaluation](docs/research/interest-evaluation.md)). Neo4j is slower than the Java paths
+at 5,000 items.
+
+#### Added
+
+- Module `interests` with its schema (migration `interests/V1`): topics, company topics,
+  activity, learned strengths and suggestions
+- For you page, Save on the company page and fund card, and editable company topics
+- Requests under `/api/v1/interests`, `GET /api/v1/suggestions` and company topics
+- Optional Neo4j 5.26 projection, rewritten from PostgreSQL, with a Java fallback; the
+  settings `finance.interests.*` and `NEO4J_PASSWORD`
+- Events `interests.changed` and `research.shortlist-saved`
+- `scripts/start.ps1`, which starts Neo4j and the application, and
+  `scripts/evaluate-interests.ps1`
+- A CI job that tests the graph code against Neo4j
+
+#### Changed
+
+- The website is titled Parv Finance Gallery, with more room in the header, pages and
+  tables
+- Top funds no longer shows explanatory text blocks, the funds left out or the limits
+- A dismissal scales a topic's strength down instead of being subtracted from it
+- A model request can ask for its reply not to be kept
+
+#### Fixed
+
+- The CSRF token is no longer replaced on every request, which could get a change refused
+
 ### Repair, Ask and alerts (RFC 0007)
 
 The repair score with the real model has not been run, and approving a repair has not

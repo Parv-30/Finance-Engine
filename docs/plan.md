@@ -11,6 +11,7 @@ and the owner's approval.
 | 3 | Stock data, scoring, shortlists | About 50 companies loaded; scores match hand-worked examples; shortlist saved | Built; 15 of about 50 companies loaded |
 | 4 | Filing reader and AI analysis | Accuracy measured against XBRL; every figure links to its page | Built and reviewed; accuracy not measured (4.10 not done) |
 | 5 | AI repair, Ask, alerts | Injected failures scored (fixed out of total); answers cite sources | Built and reviewed; real-model score not run |
+| 6 | Suggestions that match your interests | A hint, then actions, change the list; each suggestion shows its path; works with Neo4j stopped | Built; measured by simulation; owner acceptance (6.13) waiting |
 
 Phase 2 also includes loading past NAVs of held funds from the first SIP date (then
 reloading the stored files, so that zero NAVs are judged again) and accepting held
@@ -570,12 +571,12 @@ criteria.
 Suggestions that match your interests, on Neo4j. Tasks, owned files and acceptance criteria:
 [RFC 0008](rfcs/0008-recommendations.md#rollout) (approved 2027-01-01).
 
-### 6.1 Neo4j check and install. Status: Checking facts; download waits for the owner
+### 6.1 Neo4j check and install. Status: Done; installed and memory measured
 ### 6.2 Contracts and shared files. Status: Done
 ### 6.3 Page design with owner. Status: Done
 ### 6.6 Shortlist event. Status: Done
-### 6.4, 6.5, 6.7 to 6.11. Status: Done; not yet tried in the running app
-### 6.12 Evaluation. Status: In progress
+### 6.4, 6.5, 6.7 to 6.11. Status: Done; company tag seed file still empty
+### 6.12 Evaluation. Status: Done; learning measured with simulated owners only
 ### 6.13 Owner acceptance. Status: Waiting for the owner
 
 ## Backlog: financial correctness

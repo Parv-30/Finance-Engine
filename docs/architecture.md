@@ -1,6 +1,7 @@
 # Architecture
 
-This describes the code on `main` at the end of phase 5.
+This describes the code on `main` at the end of phase 6. The website is titled
+Parv Finance Gallery.
 
 ## Overview
 
@@ -21,6 +22,13 @@ flowchart LR
     fl["filings: companies, documents, statements, PDF reader, risk notes"]
     rs["research: fund rankings, company scores, shortlists, explanations"]
     ai["ai: language model client, off by default"]
+    it["interests: topics, activity, suggestions"]
+    web --> it
+    engine -->|"events"| it
+    it -->|"companies"| fl
+    it -->|"fund catalogue"| md
+    it -->|"shortlists, fund rankings"| rs
+    it --> ai
     fl --> ai
     rs --> ai
     md --> ai
@@ -48,6 +56,8 @@ flowchart LR
   fl --> docs[("data/filings and its inbox")]
   ai --> db
   ai -.->|"HTTPS, off by default"| nvidia["NVIDIA API"]
+  it --> db
+  it -.->|"Bolt, off by default"| neo[("Neo4j, optional")]
 ```
 
 ## Modules
@@ -60,6 +70,7 @@ flowchart LR
 | filings | Companies, site register, downloader, documents, statements, XBRL reader, PDF reader, accuracy, risk notes | `filings` |
 | research | Fund rankings, company scores, rule sets, saved shortlists, explanations | `research` |
 | ai | Language model client, limits, call log | `ai` |
+| interests | Topics, company tags, activity, learned strengths, suggestions, graph sync | `interests` |
 | web | REST controllers; the application serves the built site | none |
 
 Each module has an `api` package, the only part other modules may use, and an
@@ -90,7 +101,17 @@ flowchart LR
   research --> marketdata
   research --> filings
   portfolio --> marketdata
+  web --> interests
+  interests --> engine
+  interests --> marketdata
+  interests --> filings
+  interests --> research
+  interests --> ai
 ```
+
+Only `web` uses `interests`, and `interests` cannot use `portfolio`, so the build shows
+that portfolio data is not an input to suggestions
+([ADR 0034](adr/0034-interests-module-with-neo4j-projection.md)).
 
 `engine` depends on no module. `portfolio` and `ai` do not depend on each other, and
 `web` does not use `ai` ([ADR 0029](adr/0029-research-may-use-ai.md),
@@ -119,6 +140,7 @@ The checks run with `mvn test` and need no database.
   5. Every class is in `platform`, a module's `api` or `internal`, or is the
      application class
   6. `web` does not use `java.sql`, `javax.sql` or Spring JDBC
+  7. `org.neo4j` is used only in `interests.internal.graph`
 - A source scan of SQL in strings and migration files fails when a module names
   another module's schema (after keywords such as `from`, `join`, `into` and
   `references`, in comma joins, in sequence functions and in `::regclass` casts)
@@ -249,9 +271,12 @@ sequenceDiagram
 | `marketdata.nav-job-finished` | The last run of a job | `portfolio.allot-after-job` |
 | `engine.step-dead` | The transaction that makes a step `DEAD`; holds the run ID and step name, no error text | `engine.repair-starter` |
 
+| `research.shortlist-saved` | Saving a shortlist; holds its ID | `interests.shortlisted` |
+| `interests.changed` | A hint, an action, a company tag change, or shortlisted companies; holds `{}` | `interests.learn` |
+
 The portfolio consumers ignore the payload. Each one creates the SIP purchases that
 have fallen due and allots from what is stored, so a repeated or missed event is made
-up by the next. `filings`, `research` and `ai` publish no events.
+up by the next. `filings` and `ai` publish no events.
 
 ## NAV collection
 
@@ -697,11 +722,129 @@ year withheld and counts wrong figures accepted, coverage and reading results. I
 computed on request and writes nothing. **No measurement has been made**, so the
 accuracy of the reader is unknown.
 
+## Interests and suggestions
+
+Design: [RFC 0008](rfcs/0008-recommendations.md). No machine learning and no AI is used in
+ranking.
+
+```mermaid
+flowchart LR
+  ui["Hint, open, save, dismiss"] -->|"one transaction"| log[("interests.activity")]
+  ui --> ob[("engine.outbox")]
+  rs["research: shortlist saved"] --> ob
+  ob -->|relay| cons["consumers"]
+  cons --> log
+  cons --> w[("interests.interest, state.revision")]
+  w --> sync["graph sync loop"]
+  tags["tags, fund list, topic file"] --> sync
+  sync -->|Bolt| neo[("Neo4j")]
+  neo --> rank["ranker"]
+  w --> rank
+  w -.->|"no graph"| java["same paths, in Java"] -.-> rank
+```
+
+### Links between topics and items
+
+The topics (22) are a resource file, `interests/topics-1.properties`, checked at startup:
+names, hint words, related pairs, fund name words and category lines. Links come only from
+([ADR 0036](adr/0036-topic-links-from-people-names-categories.md)):
+
+- for a company, `interests/company-topics.csv` (`isin,topic,basis`; **it has no rows**)
+  as changed by the owner (`interests.company_topic`)
+- for an open-ended Direct Growth fund, whole words in its name, or its category line
+
+### Consumers
+
+Both write to PostgreSQL only, so a stopped Neo4j cannot make a delivery fail.
+
+| Consumer | Does | Why a repeat is harmless |
+|---|---|---|
+| `interests.learn` | Recomputes every strength from the whole activity log and raises the revision | Full recompute, in any order |
+| `interests.shortlisted` | Reads the shortlist through `research.api`, adds a row for each company that passed, publishes `interests.changed` | Unique key on event ID and company; an event from before the last reset is ignored |
+
+Writers take a lock on the `interests.state` row.
+
+### Strength and ranking
+
+Weights: hint 6 per topic (a new hint replaces the old), save 5, shortlist 3 shared by its
+companies, open 1 (once per item per day), dismissal 3 against. An item's weight is split
+between its topics, and halves every `half-life-days` (45).
+
+- `strength = for x for / (for + against)`, 0 if nothing is for the topic
+- `share = strength / sum of strengths`
+- `match = sum over the item's topics of the best of (share, 0.5 x a related topic's
+  share) / sqrt(number of the item's topics)`
+
+Saved and dismissed items are left out. Equal funds are ordered by the fund ranking score,
+then name; equal companies by name. At most 3 items per topic and 20 per list. The reason
+is a fixed template; its counts are not decayed. No fund is suggested until every fund
+group's ranking is ready. All arithmetic is `BigDecimal`. A `PathSource` says which paths
+exist, in Cypher or in Java, and one ranker weighs them
+([ADR 0035](adr/0035-neo4j-finds-paths-java-ranks.md)).
+
+### Graph model and sync
+
+```
+(:Profile {id:'owner'})-[:INTERESTED_IN {weight}]->(:Topic {slug, name})
+(:Topic)-[:RELATED_TO]->(:Topic)          searched in both directions
+(:Company {id, name})-[:ABOUT {source, basis}]->(:Topic)
+(:Fund {code, name})-[:ABOUT {source, basis}]->(:Topic)
+(:SyncState {contentHash, syncedAt})
+```
+
+The graph is on only when `finance.interests.graph.enabled` is true and `NEO4J_PASSWORD`
+is not blank. Companies without a tag are nodes with no link; funds without a topic are
+left out. Activity is not copied. Sync is a rewrite: delete everything and create it again
+in one transaction.
+
+```mermaid
+flowchart TD
+  tick["Every 5 s, on its own thread"] --> due{"Revision changed, rebuild asked,<br/>graph suspect, or 10 minutes passed?"}
+  due -->|No| stop["Nothing"]
+  due -->|Yes| want["Build the wanted content and its SHA-256"]
+  want --> same{"Graph holds it?<br/>(read back when due or suspect,<br/>else its stored hash)"}
+  same -->|Yes| done["Record revision and hash"]
+  same -->|No| rewrite["Rewrite in one transaction"] --> done
+```
+
+The first turn, at startup, reads the graph back. A newly added company or fund raises no
+revision, so it reaches the graph at the next 10 minute check.
+
+### Fallback
+
+Paths come from Neo4j only if the last sync was for the current revision and the graph
+still holds that hash, checked in the same read transaction. Otherwise they come from
+Java, and the answer says `SIMPLE`.
+
+| Situation | Result |
+|---|---|
+| Off, or no password | Java; state `OFF` |
+| Connection or query fails or is too slow (2 s to connect, 5 s a query, 30 s a rewrite) | Java for 30 s before trying again; state `UNAVAILABLE` |
+| Not yet synced, or changed by someone else | Java; state `BEHIND`; rewritten by the loop |
+| Killed during a rewrite | The transaction rolls back and is redone |
+
+Neo4j is not part of readiness, and its failures make nothing `DEAD` and raise no alert.
+Only the failure's class name is logged.
+
+### Measured
+
+On made-up data ([evaluation](research/interest-evaluation.md)): Neo4j and Java paths agree
+on 500 generated graphs; Neo4j killed and wiped 5 times lost no activity and was used again
+after 15 to 40 s; with 5,000 items a company list takes a median 371 ms from Neo4j and
+101 ms from Java, and a rebuild about 2.3 s. Learning was measured only with simulated
+owners.
+
 ## AI analysis
 
 Off by default (`finance.ai.enabled=false`). Tests use a local imitation. **Risk notes
 are not working with the real service at present**, and no successful real use of
 explanations or repair is recorded. Repair also uses the model; see [Repair](#repair).
+
+The API can also send a typed interest hint (purpose `interest-hint`): the instructions,
+the topic names and the text, only if the request asks, and both `finance.ai.enabled` and
+`finance.interests.model-hint-enabled` are on. Lines of the reply that are not topics are
+dropped, the reply is not kept, and any model failure falls back to word matching. The
+website does not ask for it.
 
 ```mermaid
 sequenceDiagram
@@ -745,12 +888,13 @@ into `src/main/resources/static/`. No Node.js process runs with the application.
 | Page | Shows |
 |---|---|
 | Overview | Alerts, portfolio summary and history |
+| For you | Hint, suggestions with their reasons, saved and hidden items, what was learned |
 | Ask | A question and its answer with sources |
 | Engine | Repairs to decide, failed runs and deliveries with retry, recent runs, past repairs |
-| Funds | Fund search and NAV graph |
-| Top funds | Fund rankings |
+| Funds | Fund search, NAV graph, Save |
+| Top funds | Fund rankings; the funds left out are not listed |
 | Investments | SIPs and transactions, with forms |
-| Companies, and one company | The list with scores; file imports; score, measures, statements with sources, share price, documents and site collection, corporate actions, details |
+| Companies, and one company | The list with scores; file imports; score, measures, statements with sources, share price, documents and site collection, corporate actions, details, topics, Save |
 | Shortlist | Screening rules, result, save, saved shortlists |
 | Review | Held NAVs, held statements and held share prices; statements accepted by checks |
 | Saved reports, under a company | PDF reads, each figure on a picture of its page |
@@ -822,6 +966,10 @@ erDiagram
 | `research.rule_set` | Saved screening rules |
 | `research.shortlist`, `research.shortlist_entry` | Saved shortlists |
 | `ai.model_call` | Model calls and replies |
+| `interests.activity` | Hints, opens, saves, dismissals, shortlisted companies |
+| `interests.interest` | Strength of each topic |
+| `interests.company_topic` | The owner's changes to company tags |
+| `interests.state` | Revision and time of the last reset |
 
 NAVs, prices, amounts, units and statement figures are `numeric` in the database and
 `BigDecimal` in Java. `research.shortlist_entry` refers to a company by ID without a
@@ -829,9 +977,10 @@ foreign key, because the schemas are kept apart.
 
 ## Database
 
-At startup Flyway runs once for each of the six schemas, with scripts from
+At startup Flyway runs once for each of the seven schemas, with scripts from
 `db/migration/<module>/` and a separate history table. `engine` has three scripts,
-`marketdata` nine, `filings` seven, `portfolio` two, `research` two and `ai` three. Data
+`marketdata` nine, `filings` seven, `portfolio` two, `research` two, `ai` three and
+`interests` one. Data
 access uses Spring JDBC, not JPA
 ([ADR 0006](adr/0006-jdbc-and-flyway-per-module.md)).
 
@@ -851,7 +1000,7 @@ flowchart TD
   start["Application started from the test classpath"] --> force["Set the datasource to the test database"]
   force --> check{"current_database() is finance_engine_test?"}
   check -->|No| fail["Fail before changing anything"]
-  check -->|Yes| lock["Once per test JVM: take an advisory lock, drop the six schemas"]
+  check -->|Yes| lock["Once per test JVM: take an advisory lock, drop the seven schemas"]
   lock --> migrate["Flyway migrates"]
   migrate --> truncate["Before each @DatabaseTest method: check again, truncate module tables"]
 ```
@@ -874,7 +1023,11 @@ and replies are checked in code. Nothing is sent to a language model unless AI i
 switched on. Risk notes and explanations are sent only after the owner confirms the
 text; repair sends lines of the public NAV file without a preview. Portfolio data is
 never sent. Approving and rejecting a repair and asking a question need the login and
-a CSRF token.
+a CSRF token. The CSRF token is not replaced on each request.
+
+Activity is treated like portfolio data: it is not put in events, URLs or logs, and not
+sent to a model. Neo4j is reached on localhost with a password, and values go as query
+parameters.
 
 ## Settings
 
@@ -939,6 +1092,11 @@ startup.
 | `finance.alerts.fall-days` | `90` (at least 1) |
 | `finance.alerts.nav-stale-days` | `4` |
 | `finance.alerts.stuck-days` | `10` |
+| `finance.interests.half-life-days` | `45` |
+| `finance.interests.model-hint-enabled` | `false` |
+| `finance.interests.graph.enabled` | `false` (`start.ps1` sets it when it finds Neo4j) |
+| `finance.interests.graph.uri` | `bolt://127.0.0.1:7687` |
+| `finance.interests.graph.password` | `NEO4J_PASSWORD`; blank leaves the graph off |
 
 ## Logging and shutdown
 
@@ -980,4 +1138,9 @@ startup.
   keep the default count of 2
 - A download killed part way can leave a `download-*.part` file in the cache folder
 - Backups are manual and not encrypted
-- There are no circuit breakers or metrics beyond Actuator's defaults
+- There are no circuit breakers or metrics beyond Actuator's defaults (the graph's 30 s
+  wait after a failure is the nearest thing)
+- Suggestions are measured only with simulated users; the company seed file is empty
+- Neo4j is slower than the Java paths at 5,000 items
+- The AI hint is available only through the API
+- A saved company or fund can be unsaved only on For you
