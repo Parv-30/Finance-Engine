@@ -565,6 +565,16 @@ criteria.
 ### 5.11 Alerts on Overview. Status: Done
 ### 5.12 Engine page, real score (owner). Status: Page built; approving a repair not tried in a browser, score not run, Ask sources not checked by the owner
 
+## Phase 6 tasks
+
+Suggestions that match your interests, on Neo4j. Tasks, owned files and acceptance criteria:
+[RFC 0008](rfcs/0008-recommendations.md#rollout) (approved 2027-01-01).
+
+### 6.1 Neo4j check and install. Status: Checking facts; download waits for the owner
+### 6.2 Contracts and shared files. Status: In progress
+### 6.3 Page design with owner. Status: Not started
+### 6.4 to 6.13. Status: Not started
+
 ## Backlog: financial correctness
 
 Recorded 2026-12-24. Starts only after phase 4. Each item is checked against the code before work begins.
