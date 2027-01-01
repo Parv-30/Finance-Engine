@@ -8,12 +8,16 @@ let server: ViteDevServer;
 let save: Record<string, any>;
 let companyPage: Record<string, any>;
 let fundCard: Record<string, any>;
+let itemName: Record<string, any>;
+let Failed: new (status: number) => Error;
 
 before(async () => {
   server = await pageServer();
   save = await server.ssrLoadModule('/src/SaveButton.tsx');
   companyPage = await server.ssrLoadModule('/src/CompanyPage.tsx');
   fundCard = await server.ssrLoadModule('/src/FundCard.tsx');
+  itemName = await server.ssrLoadModule('/src/forYou/ItemName.tsx');
+  ({ Failed } = (await server.ssrLoadModule('/src/api.ts')) as any);
 });
 
 after(() => server.close());
@@ -58,10 +62,67 @@ test('the company page and the fund card have Save', () => {
   assert.match(page, /<h1>Example Grid Ltd<\/h1><span[^>]*><button[^>]*>Save</);
 
   const card = html(fundCard.FundCard, {
-    fund: { schemeCode: 101, name: 'Example Energy Fund', plan: null, option: null, isinGrowth: null },
+    fund: directGrowth,
     theme: 'light',
   });
   assert.match(card, /<h2>Example Energy Fund<\/h2><span[^>]*><button[^>]*>Save</);
+});
+
+const directGrowth = { schemeCode: 101, name: 'Example Energy Fund', plan: 'Direct Plan', option: 'Growth Option', isinGrowth: null };
+
+test('only a Direct Growth fund has Save and is recorded when opened', () => {
+  assert.deepEqual(fundCard.savable(directGrowth), { type: 'FUND', id: '101' });
+  assert.ok(fundCard.savable({ ...directGrowth, plan: 'DIRECT', option: 'Cumulative' }));
+
+  for (const [plan, option] of [
+    ['Regular Plan', 'Growth'],
+    ['Direct', 'IDCW'],
+    ['Direct', 'Dividend Growth'],
+    ['Direct', 'Unclaimed Growth'],
+    [null, 'Growth'],
+    ['Direct', null],
+  ]) {
+    const fund = { ...directGrowth, plan, option };
+    assert.equal(fundCard.savable(fund), null, `${plan} ${option}`);
+    assert.doesNotMatch(html(fundCard.FundCard, { fund, theme: 'light' }), />Save</);
+  }
+});
+
+test('a fund the server does not know cannot be saved, and no retry is offered', async () => {
+  const states: string[] = [];
+  const gone = async () => {
+    throw new Failed(404);
+  };
+  await save.saveItem({ type: 'FUND', id: '101' }, (state: string) => states.push(state), { record: gone });
+
+  assert.deepEqual(states, ['sending', 'unsavable']);
+  const view = html(save.SaveView, { state: 'unsavable' });
+  assert.match(view, /This fund cannot be saved/);
+  assert.doesNotMatch(view, /<button|Try again/);
+});
+
+test('a company that is not found keeps the retry', async () => {
+  const states: string[] = [];
+  await save.saveItem(company, (state: string) => states.push(state), {
+    record: async () => {
+      throw new Failed(404);
+    },
+  });
+
+  assert.deepEqual(states, ['sending', 'failed']);
+});
+
+test('a fund opened from For you is shown as Direct Growth, with Save', () => {
+  let opened: any;
+  const link = itemName.ItemName({
+    item: { type: 'FUND', id: '101', name: 'Example Energy Fund' },
+    onOpenFund: (fund: unknown) => (opened = fund),
+  });
+  link.props.onClick();
+
+  const card = html(fundCard.FundCard, { fund: opened, theme: 'light' });
+  assert.match(card, />Save</);
+  assert.match(card, /Direct \u00b7 Growth \u00b7 Code 101/);
 });
 
 const all = [

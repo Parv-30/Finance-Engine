@@ -1,19 +1,28 @@
 import { useState } from 'react';
 import { navSeries, type NavPoint, type Scheme } from './api.ts';
+import type { ItemRef } from './interestsApi.ts';
 import { describeFund, formatDate, formatNav, staleNote } from './format.ts';
 import { PriceChart } from './PriceChart.tsx';
 import { SaveButton, useRecordOpen } from './SaveButton.tsx';
 import { useLoad } from './useLoad.ts';
 
+/** The server takes only Direct Growth funds; this reads the plan and option as it does. */
+export function savable({ schemeCode, plan, option }: Scheme): ItemRef | null {
+  const words = option?.toLowerCase() ?? '';
+  const growth = /growth|cumulative/.test(words) && !/idcw|dividend|unclaimed/.test(words);
+  return growth && plan?.toLowerCase().includes('direct') ? { type: 'FUND', id: String(schemeCode) } : null;
+}
+
 export function FundCard({ fund, theme }: { fund: Scheme; theme: string }) {
   const series = useLoad(fund.schemeCode, (signal) => navSeries(fund.schemeCode, signal));
-  useRecordOpen('FUND', String(fund.schemeCode));
+  const item = savable(fund);
+  useRecordOpen('FUND', String(fund.schemeCode), item !== null);
 
   return (
     <section className="card" aria-label={fund.name}>
       <div className="heading">
         <h2>{fund.name}</h2>
-        <SaveButton type="FUND" id={String(fund.schemeCode)} />
+        {item && <SaveButton {...item} />}
       </div>
       <p className="lab">{describeFund(fund)}</p>
       {series.state === 'loading' && (
