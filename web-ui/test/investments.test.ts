@@ -40,9 +40,10 @@ test('a refusal is told in plain words', () => {
   assert.match(pages.loadRefusal('Backfill is switched off' as never) as never, /switched off/);
 });
 
-test('the menu gap leaves the theme button on the same row of the 1040px page', () => {
+test('the menu gap leaves the theme button on the same row of the 1200px page', () => {
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
-  assert.match(styles, /\nnav \{[^}]*gap: 16px;/);
-  assert.match(styles, /\n\.bar \{[^}]*gap: 12px 20px;/);
+  assert.match(styles, /\n\.wrap \{[^}]*max-width: 1200px;/);
+  assert.match(styles, /\nnav \{[^}]*gap: 4px 28px;/);
+  assert.match(styles, /\n\.bar \{[^}]*gap: 12px 32px;/);
 });

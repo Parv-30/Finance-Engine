@@ -58,7 +58,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  font: 15px/1.65 "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -74,7 +74,8 @@ select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--gold);
-  outline-offset: 2px;
+  outline-offset: 4px;
+  border-radius: 3px;
 }
 
 button {
@@ -89,17 +90,18 @@ header {
 }
 
 .wrap {
-  max-width: 1040px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding-inline: 40px;
 }
 
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  min-height: 64px;
+  gap: 12px 32px;
+  min-height: 88px;
+  padding-block: 18px;
 }
 
 .brand {
@@ -110,11 +112,11 @@ header {
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 4px 28px;
 }
 
 nav a {
-  padding: 6px 0;
+  padding: 4px 0;
   border-bottom: 2px solid transparent;
   color: var(--onheader-muted);
   text-decoration: none;
@@ -129,20 +131,25 @@ nav a[aria-current] {
   border-color: var(--gold);
 }
 
+/* Menu words are short, so the focus box needs more room around them. */
+nav a:focus-visible {
+  outline-offset: 6px;
+}
+
 .theme {
-  padding: 5px 12px;
+  padding: 8px 16px;
   border: 1px solid var(--header-border);
   background: none;
   font-size: 13px;
 }
 
 main.wrap {
-  padding-top: 36px;
-  padding-bottom: 64px;
+  padding-top: 56px;
+  padding-bottom: 96px;
 }
 
 h1 {
-  margin: 0 0 4px;
+  margin: 0 0 12px;
   font: 400 32px var(--serif);
 }
 
@@ -189,7 +196,7 @@ input::placeholder {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 12px 8px;
+  padding: 18px 12px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -201,8 +208,8 @@ input::placeholder {
 }
 
 .card {
-  margin-top: 24px;
-  padding: 20px 24px;
+  margin-top: 40px;
+  padding: 32px;
   border: 1px solid var(--line);
 }
 
@@ -354,8 +361,8 @@ input::placeholder {
 }
 
 .alerts {
-  margin-bottom: 24px;
-  padding: 12px 16px;
+  margin-bottom: 40px;
+  padding: 20px 24px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   font-size: 13px;
@@ -385,7 +392,7 @@ input::placeholder {
   display: flex;
   justify-content: space-between;
   gap: 4px 16px;
-  padding: 8px 0;
+  padding: 14px 0;
 }
 
 .alerts li + li {
@@ -420,7 +427,7 @@ input::placeholder {
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
-  padding: 10px 0;
+  padding: 18px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -432,8 +439,8 @@ input::placeholder {
 .stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 48px;
-  margin: 16px 0 0;
+  gap: 20px 64px;
+  margin: 28px 0 0;
 }
 
 .stats dt {
@@ -492,7 +499,7 @@ input::placeholder {
   gap: 12px;
   align-items: center;
   width: 100%;
-  padding: 14px 0;
+  padding: 20px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -523,8 +530,8 @@ button.row:enabled:hover {
 }
 
 .row.head {
-  margin-top: 28px;
-  padding: 8px 0;
+  margin-top: 48px;
+  padding: 10px 0;
   color: var(--muted);
   font-size: 12px;
 }
@@ -554,7 +561,7 @@ button.row:enabled:hover {
 }
 
 .list {
-  margin-top: 40px;
+  margin-top: 56px;
 }
 
 .list > .row.head {
@@ -571,7 +578,7 @@ button.row:enabled:hover {
 }
 
 .plain li {
-  padding: 6px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -659,7 +666,7 @@ a.row:hover {
 }
 
 h3 {
-  margin: 24px 0 8px;
+  margin: 36px 0 12px;
   font: 400 18px var(--serif);
 }
 
@@ -730,13 +737,13 @@ details.entry {
 }
 
 details.section > summary {
-  padding: 16px 0;
+  padding: 24px 0;
   font: 400 20px var(--serif);
   cursor: pointer;
 }
 
 details.entry > summary {
-  padding: 12px 0;
+  padding: 18px 0;
   cursor: pointer;
 }
 
@@ -750,7 +757,7 @@ summary > .lab.block {
 }
 
 details.section > div {
-  padding-bottom: 22px;
+  padding-bottom: 32px;
 }
 
 .graphs {
@@ -802,7 +809,7 @@ table {
 
 th,
 td {
-  padding: 7px 10px 7px 0;
+  padding: 12px 16px 12px 0;
   border-bottom: 1px solid var(--line);
   text-align: right;
 }
@@ -859,7 +866,24 @@ th {
 /* The columns do not fit on a narrow screen, so each figure is named beside itself. */
 @media (max-width: 720px) {
   .wrap {
-    padding: 0 16px;
+    padding-inline: 20px;
+  }
+
+  nav {
+    column-gap: 20px;
+  }
+
+  main.wrap {
+    padding-top: 32px;
+    padding-bottom: 64px;
+  }
+
+  .stats {
+    column-gap: 40px;
+  }
+
+  .card {
+    padding: 24px 20px;
   }
 
   .row.head {
@@ -877,7 +901,7 @@ th {
   .row.companies,
   .row.sample-prices {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+    gap: 4px;
   }
 
   .row > span {
