@@ -43,6 +43,12 @@ itself is titled **Parv Finance Gallery**.
 
 All names and figures in these pictures are **made up**.
 
+**For you**: companies and funds that match your interests, each with the path that explains why.
+
+<p align="center">
+  <img src="docs/images/for-you.png" alt="For you page with topic chips, matching companies and the path from an interest to a company" width="760">
+</p>
+
 **Overview**: alerts, value against money invested, and a row per fund.
 
 <p align="center">
@@ -271,7 +277,7 @@ Measured with made-up data ([evaluation](docs/research/interest-evaluation.md)):
 |---|---|---|
 | Unit and module boundary | 2,397 | `.\mvnw.cmd test` |
 | Database, against real PostgreSQL | 765 | `.\mvnw.cmd verify` |
-| Website | 223 | `npm --prefix web-ui test` |
+| Website | 227 | `npm --prefix web-ui test` |
 
 The kill tests start the application in a child process, destroy it part way through a
 run, restart it and check the result. The database tests refuse to run against any
