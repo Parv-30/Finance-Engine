@@ -272,13 +272,13 @@ Measured with made-up data ([evaluation](docs/research/interest-evaluation.md)):
 | **AI containment** | One interface, off by default, portfolio data never sent, replies checked by code |
 | **Graph projection** | Rebuilt from PostgreSQL, drift checked by hash every 10 minutes, Java fallback, optional server |
 
-**Tests** (as of 2027-01-01):
+**Tests** (as of 2027-01-02):
 
 | Suite | Tests | Run with |
 |---|---|---|
-| Unit and module boundary | 2,397 | `.\mvnw.cmd test` |
-| Database, against real PostgreSQL | 765 | `.\mvnw.cmd verify` |
-| Website | 227 | `npm --prefix web-ui test` |
+| Unit and module boundary | 2,472 | `.\mvnw.cmd test` |
+| Database, against real PostgreSQL | 792 | `.\mvnw.cmd verify` |
+| Website | 238 | `npm --prefix web-ui test` |
 
 The kill tests start the application in a child process, destroy it part way through a
 run, restart it and check the result. The database tests refuse to run against any
