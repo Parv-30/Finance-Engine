@@ -571,7 +571,7 @@ Suggestions that match your interests, on Neo4j. Tasks, owned files and acceptan
 [RFC 0008](rfcs/0008-recommendations.md#rollout) (approved 2027-01-01).
 
 ### 6.1 Neo4j check and install. Status: Checking facts; download waits for the owner
-### 6.2 Contracts and shared files. Status: In progress
+### 6.2 Contracts and shared files. Status: Done
 ### 6.3 Page design with owner. Status: Done
 ### 6.4 to 6.13. Status: Not started
 
