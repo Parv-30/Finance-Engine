@@ -26,7 +26,9 @@ public interface Shortlists {
     ScreenResult screen(ScreenRules rules, LocalDate asOf);
 
     /**
-     * Screens and stores the result.
+     * Screens and stores the result. The same transaction writes the event
+     * {@code research.shortlist-saved} version 1, whose aggregate is the shortlist ID and whose
+     * payload is {@code {"shortlistId":"..."}}; {@link #shortlist} reads what was saved.
      *
      * @throws ScreeningUnavailableException while figures and prices are not stored
      */

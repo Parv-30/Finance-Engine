@@ -40,6 +40,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @DatabaseTest
 @Import(ShortlistsIT.StandInFacts.class)
@@ -72,6 +73,9 @@ class ShortlistsIT {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     private UUID passing;
 
@@ -144,6 +148,31 @@ class ShortlistsIT {
         assertThat(shortlists.shortlist(old)).contains(new SavedShortlist(old, "June",
                 now.createdAt(), new ScreenResult(AS_OF, "1", RULES, result.passed(),
                         result.failed(), result.notJudged())));
+    }
+
+    @Test
+    void savingWritesTheShortlistSavedEvent() {
+        SavedShortlist saved = shortlists.save("June", RULES, AS_OF);
+
+        assertThat(jdbc.sql("""
+                select event_version || ' ' || aggregate_id || ' ' || payload from engine.outbox
+                where event_type = 'research.shortlist-saved'
+                """).query(String.class).list())
+                .containsExactly("1 " + saved.id() + " " + """
+                         {"shortlistId":"%s"}""".formatted(saved.id()));
+    }
+
+    @Test
+    void theEventAndTheShortlistAreUndoneTogether() {
+        transaction.executeWithoutResult(status -> {
+            shortlists.save("June", RULES, AS_OF);
+            status.setRollbackOnly();
+        });
+
+        assertThat(shortlists.shortlists(10)).isEmpty();
+        assertThat(jdbc.sql("""
+                select count(*) from engine.outbox where event_type = 'research.shortlist-saved'
+                """).query(Integer.class).single()).isZero();
     }
 
     @Test

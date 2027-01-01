@@ -1,5 +1,6 @@
 package com.financeengine.research.internal.screen;
 
+import com.financeengine.engine.api.EventPublisher;
 import com.financeengine.filings.api.Companies;
 import com.financeengine.filings.api.Financials;
 import com.financeengine.filings.api.StatementReview;
@@ -30,11 +31,13 @@ class ShortlistConfiguration {
     @Bean
     ShortlistService shortlistService(Companies companies, CompanyFacts facts,
             ResearchProperties properties, JdbcClient jdbc, JsonMapper json,
-            PlatformTransactionManager transactions, Clock clock) {
+            PlatformTransactionManager transactions, EventPublisher events,
+            Clock clock) {
         StaleLimits limits =
                 new StaleLimits(properties.staleMonths(), properties.stalePriceDays());
         Scorecard card = Scorecard.current();
         return new ShortlistService(companies, Optional.of(new Screener(card, limits, facts)),
-                new ShortlistStore(jdbc, json), new TransactionTemplate(transactions), clock);
+                new ShortlistStore(jdbc, json), new TransactionTemplate(transactions), events,
+                clock);
     }
 }

@@ -1,5 +1,7 @@
 package com.financeengine.research.internal.screen;
 
+import com.financeengine.engine.api.EventPublisher;
+import com.financeengine.engine.api.NewEvent;
 import com.financeengine.filings.api.Companies;
 import com.financeengine.research.api.CompanyScore;
 import com.financeengine.research.api.CompanyScores;
@@ -28,15 +30,17 @@ class ShortlistService implements Shortlists, CompanyScores {
     private final Optional<Screener> screener;
     private final ShortlistStore store;
     private final TransactionOperations transaction;
+    private final EventPublisher events;
     private final Clock clock;
 
     /** Without a screener, only what needs no figures or prices works. */
     ShortlistService(Companies companies, Optional<Screener> screener, ShortlistStore store,
-            TransactionOperations transaction, Clock clock) {
+            TransactionOperations transaction, EventPublisher events, Clock clock) {
         this.companies = companies;
         this.screener = screener;
         this.store = store;
         this.transaction = transaction;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -65,7 +69,10 @@ class ShortlistService implements Shortlists, CompanyScores {
         String checkedName = checked(name);
         SavedShortlist saved = new SavedShortlist(UUID.randomUUID(), checkedName, now(),
                 screen(rules, asOf));
-        transaction.executeWithoutResult(status -> store.insert(saved));
+        transaction.executeWithoutResult(status -> {
+            store.insert(saved);
+            events.publish(savedEvent(saved.id()));
+        });
         return saved;
     }
 
@@ -86,6 +93,12 @@ class ShortlistService implements Shortlists, CompanyScores {
         CompanyScorer scorer = screener().scorer();
         return companies.company(companyId)
                 .map(company -> scorer.assess(company, asOf).shown());
+    }
+
+    /** The ID only: outbox rows are kept for good, so the companies are read through the api. */
+    private static NewEvent savedEvent(UUID shortlistId) {
+        return new NewEvent("research.shortlist-saved", 1, shortlistId.toString(),
+                "{\"shortlistId\":\"" + shortlistId + "\"}");
     }
 
     private Screener screener() {
