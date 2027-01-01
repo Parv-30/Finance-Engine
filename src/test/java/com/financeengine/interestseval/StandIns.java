@@ -72,6 +72,11 @@ class StandIns {
         }
 
         @Override
+        public long priceRevision() {
+            return 0;
+        }
+
+        @Override
         public List<LeftOut> leftOut(LocalDate pricedSince) {
             return List.of();
         }

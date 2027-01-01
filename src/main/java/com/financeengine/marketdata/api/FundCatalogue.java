@@ -21,6 +21,12 @@ public interface FundCatalogue {
     Optional<LoadedRange> loadedRange();
 
     /**
+     * Changes whenever a stored price or fund detail does, so that a result worked out from them
+     * is still good only while this is the same. Read it before the prices.
+     */
+    long priceRevision();
+
+    /**
      * The stored prices from {@code from} to {@code to}, both included, by date. A fund without a
      * price in them has no entry.
      */

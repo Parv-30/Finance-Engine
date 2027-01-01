@@ -41,7 +41,7 @@ class RankingService implements FundRankings {
     }
 
     /** What was worked out for a group; {@code etfs} are in no category. */
-    private record GroupResult(LoadedRange range, Map<String, CategoryRanking> categories,
+    private record GroupResult(LoadedRange range, long revision, Map<String, CategoryRanking> categories,
             Map<Integer, ListedFund> funds, Map<Integer, String> categoryOf,
             Map<String, Map<Exclusion, Integer>> leftOut, int etfs, int unclassified,
             Map<String, LocalDate> newestPrice) {
@@ -62,8 +62,13 @@ class RankingService implements FundRankings {
                     names, Map.of(), 0, List.of());
         }
         // One calculation at a time for a group; a second request waits for its result.
-        GroupResult result = kept.compute(group, (key, previous) ->
-                previous != null && previous.range().equals(range.get()) ? previous : calculate(key, range.get()));
+        // The revision is read before the prices, so that a change made meanwhile is seen next time.
+        GroupResult result = kept.compute(group, (key, previous) -> {
+            long revision = catalogue.priceRevision();
+            return previous != null && previous.range().equals(range.get()) && previous.revision() == revision
+                    ? previous
+                    : calculate(key, range.get(), revision);
+        });
         List<String> wanted = category.map(List::of).orElse(names);
         // The days covered can run past the last published price, so that price's own date is shown.
         LocalDate newest = wanted.stream()
@@ -83,7 +88,7 @@ class RankingService implements FundRankings {
         return asOf.minusYears(YEARS).minusDays(DAYS_A_PRICE_STANDS);
     }
 
-    private GroupResult calculate(FundGroup group, LoadedRange range) {
+    private GroupResult calculate(FundGroup group, LoadedRange range, long revision) {
         LocalDate asOf = range.through();
         Map<String, List<ListedFund>> listed = new HashMap<>();
         List<Integer> unlisted = new ArrayList<>();
@@ -121,7 +126,7 @@ class RankingService implements FundRankings {
         }
         // only those with a current price: an old heading of a fund long closed is nothing to report
         int unclassified = catalogue.series(unlisted, asOf.minusDays(DAYS_A_PRICE_STANDS), asOf).size();
-        return new GroupResult(range, rankings, funds, categoryOf, leftOut, etfs, unclassified, newestPrice);
+        return new GroupResult(range, revision, rankings, funds, categoryOf, leftOut, etfs, unclassified, newestPrice);
     }
 
     private static Optional<FundCategories.Category> category(String heading) {

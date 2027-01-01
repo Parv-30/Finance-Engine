@@ -194,6 +194,18 @@ class RankingServiceTest {
     }
 
     @Test
+    void aResultIsWorkedOutAgainWhenThePricesChangeWithinTheSameRange() {
+        catalogue.funds(LARGE, 1, 5);
+        service.top(FundGroup.EQUITY, Optional.empty(), 20);
+
+        catalogue.revision++;
+        service.top(FundGroup.EQUITY, Optional.empty(), 20);
+        service.top(FundGroup.EQUITY, Optional.empty(), 20);
+
+        assertThat(catalogue.listings).isEqualTo(2);
+    }
+
+    @Test
     void pricesAreAskedForFromAWeekBeforeTheFiveYearDate() {
         catalogue.funds(LARGE, 1, 5);
 
@@ -222,6 +234,7 @@ class RankingServiceTest {
         private LoadedRange range = new LoadedRange(FIVE_AGO.minusDays(14), AS_OF);
         private LocalDate pricedSince;
         private int listings;
+        private long revision;
 
         /** Five years of monthly prices, rising faster the higher the code. */
         void funds(String heading, int first, int last) {
@@ -259,6 +272,11 @@ class RankingServiceTest {
         @Override
         public Optional<LoadedRange> loadedRange() {
             return Optional.ofNullable(range);
+        }
+
+        @Override
+        public long priceRevision() {
+            return revision;
         }
 
         @Override

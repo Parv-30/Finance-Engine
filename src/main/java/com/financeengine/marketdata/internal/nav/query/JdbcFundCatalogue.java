@@ -91,6 +91,15 @@ class JdbcFundCatalogue implements FundCatalogue {
                 .optional();
     }
 
+    // No row until the first price is written.
+    @Override
+    public long priceRevision() {
+        return jdbc.sql("select revision from marketdata.price_revision where id = 1")
+                .query(Long.class)
+                .optional()
+                .orElse(0L);
+    }
+
     @Override
     public Map<Integer, List<NavPoint>> series(List<Integer> schemeCodes, LocalDate from, LocalDate to) {
         Map<Integer, List<NavPoint>> series = new HashMap<>();
