@@ -268,6 +268,9 @@ npm --prefix web-ui run build
 .\mvnw.cmd spring-boot:run
 ```
 
+After `npm ci`, `.\scripts\start.ps1` does the last two steps in one, and starts a local
+Neo4j first if you have one ([user guide](docs/user-guide.md#starting-with-one-command)).
+
 Open <http://127.0.0.1:8090/> and sign in as `owner` with your `APP_PASSWORD`.
 
 Test runs drop and recreate the schemas in `finance_engine_test`. For ports, scripts,

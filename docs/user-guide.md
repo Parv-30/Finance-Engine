@@ -190,6 +190,17 @@ run Node.js: it packages whatever is in that folder. Without a site build the AP
 works and `/` answers 404 to a signed-in user. Build again, and restart, after
 changing anything under `web-ui/`.
 
+### Starting with one command
+
+On Windows, after `npm --prefix web-ui ci`, `.\scripts\start.ps1` starts Neo4j in its
+own window, builds the website and runs the application. Neo4j is looked for in
+`-Neo4jHome`, else `NEO4J_HOME`, else the newest `D:\tools\neo4j\neo4j-community-*`. It
+is not started again if port 7687 is in use, and the application starts without it if
+it is not found. When it is there, the graph is switched on for that start, unless
+`FINANCE_INTERESTS_GRAPH_ENABLED` is already set; it stays off if `NEO4J_PASSWORD` in
+`.env` is blank. Use `-SkipNeo4j` or `-SkipWebBuild` to leave a step out. Stopping the
+application leaves Neo4j running: close its window to stop it.
+
 | Command | What it does | Needs PostgreSQL |
 |---|---|---|
 | `.\mvnw.cmd test` | Unit and module boundary tests | No |
