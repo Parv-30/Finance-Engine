@@ -1,8 +1,8 @@
 # Neo4j check (task 6.1)
 
 Checked on 2027-01-01 against section 10 and the alternatives of
-[RFC 0008](../rfcs/0008-recommendations.md). Neo4j was not started. **Memory use is not
-yet measured.**
+[RFC 0008](../rfcs/0008-recommendations.md). Neo4j was not started for these checks; memory
+was measured later, in task 6.8 (see [Memory use](#memory-use)).
 
 ## Result
 
@@ -17,6 +17,27 @@ attention:
    **6.3.0**, not a 5.x driver. Neo4j lists 6.x drivers as compatible with 5.26.
 3. **Download size.** The Windows zip is 140,213,903 bytes (about 140 MB), slightly under
    the RFC's "150 to 250 MB".
+
+## Memory use
+
+Measured on 2027-01-01 on the owner's machine: Neo4j 5.26.35 started with
+`bin\neo4j console`, Temurin 21, heap 256 MB to 512 MB, page cache 128 MB. Two Java
+processes run, the database and the launcher that started it.
+
+| Moment | Database: working set / private | Launcher: working set / private |
+|---|---|---|
+| Idle, about 30 s after it began listening | 488 / 548 MB | 189 / 389 MB |
+| Highest during the graph tests (about 40 items, many rebuilds) | 626 / 758 MB | not sampled |
+| Highest during five rebuilds of 5,000 items (about 15,000 nodes and links) | 806 / 934 MB | not sampled |
+| Just after those rebuilds | 729 / 861 MB | not sampled |
+
+So the whole of Neo4j takes about **0.7 GB idle** (working set, both processes) and about
+**1 GB while rebuilding a large graph**. This fits the RFC's 0.7 to 1 GB at today's size.
+It is a short run, sampled every 0.5 s: not a test of long use, and below the documented
+2 GB minimum.
+
+At 5,000 items a rebuild took 1.0 to 2.7 s, reading the graph back 0.1 to 0.4 s and the
+path query 0.1 to 0.5 s. One run, not a benchmark.
 
 ## Starred facts
 
@@ -73,8 +94,8 @@ Location: `D:\tools\neo4j\neo4j-community-5.26.35`, outside the repository.
 
 ## Still open
 
-- Measure memory while running: idle, and during a graph rebuild
 - Confirm that the server starts and accepts a connection from driver 6.3.0 on this Java
+  (the graph tests of task 6.8 did so)
 - Check whether a newer long-term release has appeared before any upgrade
 - Not checked here: whether `NEO4J_PASSWORD` is in `.env` (never opened)
 

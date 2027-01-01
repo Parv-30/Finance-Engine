@@ -18,3 +18,8 @@ finance:
       schedule-enabled: false
       latest-url: http://127.0.0.1:1/latest
       history-url: http://127.0.0.1:1/history
+  # No test may reach a real graph through the application, or use the password from .env.
+  interests:
+    graph:
+      enabled: false
+      password: ""
