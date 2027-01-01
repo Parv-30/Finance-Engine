@@ -46,9 +46,17 @@ export interface FundSummary {
   shortSells: string[];
 }
 
+/** SIP payments counted as invested that have no answer yet. */
+export interface Unconfirmed {
+  count: number;
+  amount: string;
+  ids: string[];
+}
+
 export interface Summary {
   funds: FundSummary[];
   total: Figures;
+  unconfirmed: Unconfirmed;
 }
 
 export interface HistoryPoint {
@@ -514,6 +522,10 @@ export function addTransaction(body: object): Promise<Transaction> {
 
 export function updateTransaction(id: string, body: object): Promise<Transaction> {
   return change('PUT', `${PORTFOLIO}/transactions/${encodeURIComponent(id)}`, body);
+}
+
+export function confirmPayments(ids: string[]): Promise<void> {
+  return post(`${PORTFOLIO}/transactions/confirm`, { ids });
 }
 
 export function deleteTransaction(id: string): Promise<void> {

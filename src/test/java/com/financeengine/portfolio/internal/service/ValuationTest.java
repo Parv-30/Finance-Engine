@@ -10,6 +10,7 @@ import com.financeengine.marketdata.api.NavHistory;
 import com.financeengine.marketdata.api.NavPoint;
 import com.financeengine.portfolio.api.HistoryPoint;
 import com.financeengine.portfolio.api.NoReturnReason;
+import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.Transaction;
 import com.financeengine.portfolio.api.TransactionKind;
 import com.financeengine.portfolio.api.TransactionStatus;
@@ -146,6 +147,45 @@ class ValuationTest {
         var total = new Valuation(store, navs, today, properties).summary().total();
 
         assertThat(total.xirrPercent()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void namesTheCountedSipPaymentsThatNobodyHasAnswered() {
+        when(properties.allotmentMaxDays()).thenReturn(10);
+        when(navs.latest(FUND)).thenReturn(Optional.empty());
+        Transaction first = sipRow(TransactionStatus.ALLOTTED, null);
+        Transaction second = sipRow(TransactionStatus.ALLOTTED, null);
+        when(store.transactions()).thenReturn(List.of(first, second,
+                sipRow(TransactionStatus.ALLOTTED, PaymentStatus.CONFIRMED),
+                sipRow(TransactionStatus.SKIPPED, PaymentStatus.FAILED),
+                sipRow(TransactionStatus.SKIPPED, null),
+                sipRow(TransactionStatus.PENDING, null),
+                entered(FUND, TransactionKind.BUY, "2022-01-01", "10000")));
+
+        var unconfirmed = new Valuation(store, navs, today, properties).summary().unconfirmed();
+
+        assertThat(unconfirmed.count()).isEqualTo(2);
+        assertThat(unconfirmed.amount()).isEqualByComparingTo("10000");
+        assertThat(unconfirmed.ids()).containsExactly(first.id(), second.id());
+    }
+
+    @Test
+    void writesTheUnconfirmedAmountToTwoPlacesLikeOtherMoney() {
+        when(properties.allotmentMaxDays()).thenReturn(10);
+        when(navs.latest(FUND)).thenReturn(Optional.empty());
+        when(store.transactions()).thenReturn(List.of(sipRow(TransactionStatus.ALLOTTED, null)),
+                List.of(sipRow(TransactionStatus.ALLOTTED, PaymentStatus.CONFIRMED)));
+        Valuation valuation = new Valuation(store, navs, today, properties);
+
+        assertThat(valuation.summary().unconfirmed().amount().toPlainString()).isEqualTo("5000.00");
+        assertThat(valuation.summary().unconfirmed().amount().toPlainString()).isEqualTo("0.00");
+    }
+
+    private static Transaction sipRow(TransactionStatus status, PaymentStatus payment) {
+        return new Transaction(UUID.randomUUID(), UUID.randomUUID(), date("2026-11-24"), FUND, TransactionKind.BUY,
+                date("2026-11-24"), new BigDecimal("5000"), status,
+                status == TransactionStatus.ALLOTTED ? new BigDecimal("50") : null,
+                status == TransactionStatus.ALLOTTED ? UnitsSource.ENTERED : null, null, null, payment);
     }
 
     /** {@value #FUND} and {@value #OTHER}, each 100 units bought for 10,000 on 2022-01-01. */

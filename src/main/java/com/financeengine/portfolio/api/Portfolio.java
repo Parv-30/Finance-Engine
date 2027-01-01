@@ -34,6 +34,12 @@ public interface Portfolio {
 
     Transaction updateTransaction(UUID id, TransactionChange change);
 
+    /**
+     * Confirms these SIP payments, all or none. One already confirmed stays as it is; a failed or
+     * skipped one is a conflict, and one that no SIP created is invalid.
+     */
+    void confirmPayments(List<UUID> ids);
+
     /** Only for a transaction that does not come from a SIP; a SIP's is skipped instead. */
     void deleteTransaction(UUID id);
 

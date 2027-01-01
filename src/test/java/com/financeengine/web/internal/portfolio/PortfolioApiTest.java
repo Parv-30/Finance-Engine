@@ -93,6 +93,11 @@ class PortfolioApiTest {
         }
 
         @Override
+        public void confirmPayments(List<UUID> ids) {
+            take(ids);
+        }
+
+        @Override
         public PortfolioSummary summary() {
             fail();
             Figures priced = new Figures(new BigDecimal("2E+4"), new BigDecimal("0"), new BigDecimal("22464.00"),
@@ -101,7 +106,7 @@ class PortfolioApiTest {
                     BigDecimal.TEN, NoReturnReason.NO_PRICE);
             return new PortfolioSummary(
                     List.of(new FundSummary(101, new BigDecimal("180.000"), null, unpriced, List.of(ID))),
-                    priced);
+                    priced, new PortfolioSummary.Unconfirmed(new BigDecimal("1E+4"), List.of(ID)));
         }
 
         @Override
@@ -151,7 +156,8 @@ class PortfolioApiTest {
                         + "\"shortSells\":[\"" + ID + "\"]}],\"total\":"
                         + "{\"invested\":\"20000\",\"withdrawn\":\"0\",\"value\":\"22464.00\","
                         + "\"gain\":\"2464.00\",\"xirrPercent\":\"8.00\",\"shortPeriod\":false,"
-                        + "\"pending\":\"0\",\"xirrReason\":null}}");
+                        + "\"pending\":\"0\",\"xirrReason\":null},\"unconfirmed\":"
+                        + "{\"count\":1,\"amount\":\"10000\",\"ids\":[\"" + ID + "\"]}}");
         assertThat(call(get("/api/v1/portfolio/history")).getContentAsString())
                 .isEqualTo("[{\"date\":\"2023-01-01\",\"invested\":\"20000.00\",\"value\":\"22464.00\"}]");
     }
@@ -203,6 +209,24 @@ class PortfolioApiTest {
 
         assertThat(changed.getStatus()).isEqualTo(200);
         assertThat(received).containsExactly(new TransactionChange(null, null, null, null, PaymentStatus.FAILED));
+    }
+
+    @Test
+    void theNamedPaymentsAreConfirmedTogether() throws Exception {
+        var response = call(json(post(TRANSACTIONS + "/confirm"), "{\"ids\":[\"" + ID + "\"]}"));
+
+        assertThat(response.getStatus()).isEqualTo(204);
+        assertThat(received).containsExactly(List.of(ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{}", "{'ids':null}", "{'ids':[]}", "{'ids':'7391'}", "{'ids':[7391]}", "{'ids':[null]}",
+        "{'ids':['made-up-7391']}", "{'ids':['1-1-1-1-7391']}",
+        "{'ids':['00000000-0000-0000-0000-000000000001'],'f7391':1}"
+    })
+    void aConfirmationThatCannotBeReadIsRefused(String body, CapturedOutput output) throws Exception {
+        assertRefused(call(json(post(TRANSACTIONS + "/confirm"), body.replace('\'', '"'))), output);
     }
 
     @ParameterizedTest

@@ -10,6 +10,7 @@ import {
   type Scheme,
   type Sip,
   type Transaction,
+  type Unconfirmed,
 } from './api.ts';
 import { formatDate, staleNote } from './format.ts';
 import {
@@ -26,6 +27,7 @@ import {
   whyNoReturn,
   whyNoValue,
 } from './portfolio.ts';
+import { UnconfirmedPayments } from './Unconfirmed.tsx';
 import { fundName, useReloadable, useSchemes } from './usePortfolio.ts';
 import { ValueChart } from './ValueChart.tsx';
 
@@ -59,7 +61,12 @@ export function Overview({ theme, onOpenFund }: Props) {
       )}
       {loaded.value && loaded.value[0].funds.length > 0 && (
         <>
-          <Totals figures={loaded.value[0].total} funds={loaded.value[0].funds} rows={loaded.value[3]} />
+          <Totals
+            figures={loaded.value[0].total}
+            unconfirmed={loaded.value[0].unconfirmed}
+            funds={loaded.value[0].funds}
+            rows={loaded.value[3]}
+          />
           {loaded.value[1].length > 0 ? (
             <ValueChart history={loaded.value[1]} theme={theme} />
           ) : (
@@ -83,11 +90,12 @@ export function Overview({ theme, onOpenFund }: Props) {
 
 interface TotalsProps {
   figures: Figures;
+  unconfirmed: Unconfirmed;
   funds: FundSummary[];
   rows: Transaction[];
 }
 
-function Totals({ figures, funds, rows }: TotalsProps) {
+function Totals({ figures, unconfirmed, funds, rows }: TotalsProps) {
   const [help, setHelp] = useState(false);
   const noValue = whyNoValue(figures);
   const noReturn = whyNoReturn(figures);
@@ -132,6 +140,7 @@ function Totals({ figures, funds, rows }: TotalsProps) {
         </Stat>
       </dl>
       {help && <p className="help">What your money earned per year, counting the date each instalment went in.</p>}
+      <UnconfirmedPayments unconfirmed={unconfirmed} />
       {noValue && <p className="note">{noValue}</p>}
       {noReturn && noReturn !== noValue && <p className="note">{noReturn}</p>}
       {figures.shortPeriod && <p className="note">{SHORT_PERIOD}</p>}

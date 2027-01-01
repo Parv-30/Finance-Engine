@@ -60,7 +60,7 @@ class PortfolioApiIT {
     @ParameterizedTest
     @CsvSource({
         "POST, /api/v1/portfolio/sips", "PUT, /api/v1/portfolio/sips/00000000-0000-0000-0000-000000000001",
-        "POST, /api/v1/portfolio/transactions",
+        "POST, /api/v1/portfolio/transactions", "POST, /api/v1/portfolio/transactions/confirm",
         "PUT, /api/v1/portfolio/transactions/00000000-0000-0000-0000-000000000001",
         "DELETE, /api/v1/portfolio/transactions/00000000-0000-0000-0000-000000000001"
     })
@@ -121,6 +121,26 @@ class PortfolioApiIT {
         assertThat(change("PUT", TRANSACTIONS + "/" + row, "{\"skipped\":true}").body())
                 .contains("\"status\":\"SKIPPED\"");
         assertThat(get(SIPS).body()).contains(sip);
+    }
+
+    @Test
+    void theUnconfirmedPaymentsInTheSummaryAreConfirmedInOneRequest() throws Exception {
+        assertThat(change("POST", SIPS, """
+                {"schemeCode":101,"amount":"1000","dayOfMonth":1,"startDate":"2021-01-01",
+                 "endDate":"2021-01-31"}""").statusCode()).isEqualTo(201);
+        String row = id(get(TRANSACTIONS).body());
+        assertThat(get("/api/v1/portfolio/summary").body())
+                .contains("\"unconfirmed\":{\"count\":1,\"amount\":\"1000.00\",\"ids\":[\"" + row + "\"]}");
+
+        String both = "{\"ids\":[\"" + row + "\",\"" + UUID.randomUUID() + "\"]}";
+        assertThat(change("POST", TRANSACTIONS + "/confirm", both).statusCode()).isEqualTo(404);
+        assertThat(get(TRANSACTIONS).body()).contains("\"payment\":null");
+
+        String one = "{\"ids\":[\"" + row + "\"]}";
+        assertThat(change("POST", TRANSACTIONS + "/confirm", one).statusCode()).isEqualTo(204);
+        assertThat(change("POST", TRANSACTIONS + "/confirm", one).statusCode()).isEqualTo(204);
+        assertThat(get(TRANSACTIONS).body()).contains("\"payment\":\"CONFIRMED\"");
+        assertThat(get("/api/v1/portfolio/summary").body()).contains("\"count\":0");
     }
 
     @Test

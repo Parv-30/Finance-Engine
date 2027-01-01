@@ -62,7 +62,20 @@ class Valuation {
         List<Fund> funds = rows.entrySet().stream()
                 .map(entry -> fund(entry.getKey(), entry.getValue()))
                 .toList();
-        return new PortfolioSummary(funds.stream().map(this::summaryOf).toList(), figures(funds));
+        return new PortfolioSummary(funds.stream().map(this::summaryOf).toList(), figures(funds),
+                unconfirmed(rows.values().stream().flatMap(List::stream).toList()));
+    }
+
+    private static PortfolioSummary.Unconfirmed unconfirmed(List<Transaction> rows) {
+        List<Transaction> unanswered = rows.stream()
+                .filter(row -> row.sipId() != null && row.status() == TransactionStatus.ALLOTTED
+                        && row.payment() == null)
+                .toList();
+        BigDecimal amount = unanswered.stream()
+                .map(Transaction::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        return new PortfolioSummary.Unconfirmed(amount, unanswered.stream().map(Transaction::id).toList());
     }
 
     List<HistoryPoint> history() {

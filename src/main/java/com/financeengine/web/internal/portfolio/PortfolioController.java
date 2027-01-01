@@ -84,6 +84,13 @@ class PortfolioController {
         return TransactionResponse.of(portfolio.updateTransaction(id, change));
     }
 
+    @PostMapping("/transactions/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void confirmPayments(@RequestBody Map<String, Object> body) {
+        var fields = RequestFields.of(body, "ids");
+        portfolio.confirmPayments(fields.required("ids", fields.ids("ids")));
+    }
+
     @DeleteMapping("/transactions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteTransaction(@PathVariable UUID id) {

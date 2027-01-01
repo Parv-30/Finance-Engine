@@ -10,7 +10,14 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-record SummaryResponse(List<Fund> funds, Totals total) {
+record SummaryResponse(List<Fund> funds, Totals total, Unconfirmed unconfirmed) {
+
+    record Unconfirmed(int count, String amount, List<UUID> ids) {
+
+        static Unconfirmed of(PortfolioSummary.Unconfirmed unconfirmed) {
+            return new Unconfirmed(unconfirmed.count(), text(unconfirmed.amount()), unconfirmed.ids());
+        }
+    }
 
     record Fund(int schemeCode, String units, LocalDate navDate, Totals figures, List<UUID> shortSells) {
 
@@ -31,6 +38,7 @@ record SummaryResponse(List<Fund> funds, Totals total) {
     }
 
     static SummaryResponse of(PortfolioSummary summary) {
-        return new SummaryResponse(summary.funds().stream().map(Fund::of).toList(), Totals.of(summary.total()));
+        return new SummaryResponse(summary.funds().stream().map(Fund::of).toList(), Totals.of(summary.total()),
+                Unconfirmed.of(summary.unconfirmed()));
     }
 }

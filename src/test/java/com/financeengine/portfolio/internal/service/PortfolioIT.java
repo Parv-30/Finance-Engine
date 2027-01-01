@@ -545,6 +545,28 @@ class PortfolioIT {
         assertThat(portfolio.transactions().getFirst().status()).isEqualTo(TransactionStatus.ALLOTTED);
     }
 
+    @Test
+    void confirmingTheUnconfirmedPaymentsIsAllOrNothing() {
+        examplePrices();
+        price(FUND, "2022-01-05", "125.0000");
+        price(FUND, "2022-02-05", "125.0000");
+        clock.set("2022-02-10T06:00:00Z");
+        portfolio.addSip(sip("1000", 5, "2022-01-01", null));
+        List<UUID> rows = portfolio.summary().unconfirmed().ids();
+        assertThat(rows).hasSize(2);
+        portfolio.updateTransaction(rows.getLast(),
+                new TransactionChange(null, null, null, null, PaymentStatus.FAILED));
+
+        refusedAsConflict(() -> portfolio.confirmPayments(rows));
+        assertThat(portfolio.transactions().getFirst().payment()).isNull();
+
+        portfolio.confirmPayments(List.of(rows.getFirst()));
+
+        assertThat(portfolio.transactions().getFirst().payment()).isEqualTo(PaymentStatus.CONFIRMED);
+        assertThat(portfolio.summary().unconfirmed().count()).isZero();
+        assertThat(portfolio.summary().total().invested()).isEqualByComparingTo("1000");
+    }
+
     /** A sell of all 100 units, left 20 short when the price is then corrected. */
     private Transaction shortSell() {
         examplePrices();

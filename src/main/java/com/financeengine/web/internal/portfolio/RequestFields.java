@@ -3,8 +3,10 @@ package com.financeengine.web.internal.portfolio;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +21,12 @@ final class RequestFields {
     private static final Pattern DECIMAL = Pattern.compile("[0-9]{1,12}(\\.[0-9]{1,8})?");
 
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+
+    private static final Pattern ID =
+            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    /** Far more than the payments of many years of SIPs. */
+    private static final int MOST_IDS = 10_000;
 
     private final Map<String, Object> body;
 
@@ -76,6 +84,19 @@ final class RequestFields {
         } catch (DateTimeException e) {
             throw invalid(name + " must be " + expected);
         }
+    }
+
+    /** Null if left out; an empty list is refused. */
+    List<UUID> ids(String name) {
+        Object value = body.get(name);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof List<?> list && !list.isEmpty() && list.size() <= MOST_IDS
+                && list.stream().allMatch(id -> id instanceof String text && ID.matcher(text).matches())) {
+            return list.stream().map(id -> UUID.fromString((String) id)).toList();
+        }
+        throw invalid(name + " must be a list of entry IDs");
     }
 
     <E extends Enum<E>> E choice(String name, Class<E> type) {

@@ -160,6 +160,32 @@ class JdbcPortfolio implements Portfolio {
     }
 
     @Override
+    public void confirmPayments(List<UUID> ids) {
+        transaction.executeWithoutResult(status -> {
+            store.lockForWriting();
+            // every row is checked before the first is written
+            List<Transaction> unanswered = ids.stream()
+                    .distinct()
+                    .map(this::confirmable)
+                    .filter(row -> row.payment() != PaymentStatus.CONFIRMED)
+                    .toList();
+            TransactionChange confirm = new TransactionChange(null, null, null, null, PaymentStatus.CONFIRMED);
+            unanswered.forEach(row -> store.save(changed(row, confirm)));
+        });
+    }
+
+    private Transaction confirmable(UUID id) {
+        Transaction row = stored(id);
+        require(row.sipId() != null, "Only a SIP payment can be confirmed");
+        if (row.status() == TransactionStatus.SKIPPED) {
+            throw new PortfolioConflictException(
+                    "A payment here has since failed or was skipped, so none was confirmed. "
+                            + "See your payments under Entries on the Investments page.");
+        }
+        return row;
+    }
+
+    @Override
     public void deleteTransaction(UUID id) {
         transaction.executeWithoutResult(status -> {
             store.lockForWriting();
