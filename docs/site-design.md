@@ -195,3 +195,154 @@ On a narrow screen all three stack in one column, each sample price named beside
    extra click, because an approved fix cannot be undone from the page.
 3. **Engine in the menu:** always there (recommended), or reached only from an alert. Always
    there lets you check that the daily download works even when nothing is wrong.
+
+## For you (approved by the owner 2027-01-01)
+
+For [RFC 0008](rfcs/0008-recommendations.md), section 9. The same look as the rest, with more
+space: one column, few words, and reasons and details behind a click. Names and figures below
+are made up.
+
+"For you" goes in the menu after Overview.
+
+### The page
+
+```
+ For you
+ Matches your interests. Not advice.
+
+
+ [ What are you curious about?                          ]   [ Find ]
+
+
+ ( Clean energy x )   ( Banking x )   + Add
+
+
+
+ Companies
+
+ ------------------------------------------------------------------------
+
+   Example Solar Ltd
+   Clean energy
+                                          Why?     Save     Not for me
+
+ ------------------------------------------------------------------------
+
+   Example Grid Ltd
+   Clean energy -> Power and energy
+                                          Why?     Save     Not for me
+
+ ------------------------------------------------------------------------
+
+   Show more
+
+
+
+ Funds
+
+ ------------------------------------------------------------------------
+
+   Example Energy Fund
+   Clean energy -> name mentions "energy"
+                                          Why?     Save     Not for me
+
+ ------------------------------------------------------------------------
+
+   Show more
+
+
+
+ > Saved (2)
+
+ > What I have learned
+```
+
+- A card has a name, one short line and three actions. The name opens the company or fund.
+- Three cards show in each list; "Show more" opens the rest.
+- **Find** only proposes topics. They appear as chips to edit, with [ Save interests ]. Up to
+  five. "+ Add" opens the full list of topics.
+- **Ask the AI** sits beside Find only when switched on, with one line under the box: "Sends
+  what you typed to NVIDIA."
+- **Save** moves the item to "Saved", where "Unsave" brings it back.
+- **Not for me** replaces the card with "Hidden. Undo".
+
+### Why? (opens inside the card)
+
+```
+   Example Grid Ltd
+   Clean energy -> Power and energy
+                                        Close     Save     Not for me
+
+       (Clean energy) ---- (Power and energy) ---- (Example Grid Ltd)
+        your interest          related                 company
+
+       Tagged: annual report, page 12
+       From your hint, 3 opens, 1 save
+```
+
+- The picture is the path, left to right; on a narrow screen, top to bottom.
+- The second line says where the link comes from: "Tagged: ...", "Tagged by you", "Its name
+  mentions ..." or "Its category is ...".
+
+### What I have learned (closed until clicked)
+
+```
+ v What I have learned
+
+   Clean energy     ####################          75%     >
+   Banking          #######                       25%     >
+
+
+ > Hidden (1)
+
+
+   Suggestions up to date, 10:42                          Rebuild
+
+
+                                            Erase everything learned
+```
+
+- A click on a topic shows its counts: "Hint, 3 opens, 1 save, 1 shortlist".
+- "Hidden" lists what you dismissed, each with "Undo".
+- The status line is one of: "Up to date, <time>", "Catching up", "Using the simple method
+  (Neo4j is off)" or "Using the simple method (Neo4j cannot be reached)". "Rebuild" is absent
+  when Neo4j is off.
+- **Erase** asks once: "Erase your hint, saves, hidden items and what was learned? Company
+  topics stay. This cannot be undone." [ Yes, erase ] [ Cancel ]
+
+### Empty and error states
+
+One line each, only when true.
+
+| When | The page says |
+|---|---|
+| No interests yet | "Tell me what you are curious about." (no lists) |
+| No company matches | "No loaded company matches yet." |
+| Some companies have no topic | "4 companies have no topic yet." (under Companies) |
+| No fund matches | "No fund matches yet." |
+| Fund list not loaded | "Funds appear after fund history is loaded." |
+| Funds shown | "Equal matches are ordered by past returns." (small, under Funds) |
+| Loading fails | "Suggestions could not load. Try again." |
+
+### On existing pages
+
+```
+ Example Grid Ltd                                                  Save
+
+ Power and energy                                           Edit topics
+```
+
+- **Company page:** one quiet line of topics under the name. "Edit topics" opens the list with
+  ticks, [ Done ] [ Cancel ]; each topic's source shows there. No topic: "No topic yet".
+- **Fund card:** "Save" only, which reads "Saved" once pressed.
+- If saving or recording an open fails, the page stays as it is; only a failed Save says
+  "Not saved. Try again."
+
+### Choices for you (For you)
+
+1. **Path picture:** behind "Why?" (recommended), or always on each card. Behind a click is
+   much calmer. The RFC puts it on the card, so this is a small change to it.
+2. **What I have learned:** closed at the bottom of the page (recommended), or its own tab.
+3. **Menu place:** after Overview (recommended), or beside Companies.
+4. **Score or fund rank on a card:** leave it out (recommended), or show it. It does not
+   change the match.

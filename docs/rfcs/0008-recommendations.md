@@ -244,7 +244,7 @@ Settings: `finance.interests.graph.enabled` `false`, `graph.uri` `bolt://127.0.0
 ### 9. Screens
 
 - **For you** (new): hint box with topic chips; "Companies" and "Funds" that match your
-  interests, each card with its reason, a small path picture, Save and "Not for me"
+  interests, each card with its reason, Save and "Not for me"; a small path picture behind "Why?"
 - **What I have learned** (same page): topics with strength bars and the counts behind
   them, dismissed items with undo, "Erase everything learned", graph status and Rebuild
 - **Company page:** topic tags, editable; Save. **Fund card:** Save
