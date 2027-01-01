@@ -8,6 +8,9 @@ import com.financeengine.portfolio.api.NoReturnReason;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 class PerformanceTest {
@@ -53,6 +56,22 @@ class PerformanceTest {
 
         assertThat(result.gain()).isEqualTo(number("-1000.00"));
         assertThat(result.xirr()).isEqualTo(new Xirr(number("-10.00"), false));
+    }
+
+    @Test
+    void goesBackToAnEarlierDateWhenOneFundHasAGapInItsPrices() {
+        // on 2023-01-02, the stale fund's last date, the other fund's price is 13 days old
+        FundHoldings gap = priced(Map.of("2022-12-20", "105", "2023-01-08", "130"),
+                trade(BUY, "2022-01-01", "10000", "100"));
+        FundHoldings stale = priced(Map.of("2022-12-29", "110", "2023-01-02", "111"),
+                trade(BUY, "2022-01-01", "10000", "100"));
+
+        // 2022-12-30 is the latest date with a price for each at most 10 days old: 105 and 110
+        Performance result = Performance.combined(List.of(gap, stale), 10);
+
+        // 21,500 for 20,000 over 363 days: 1.075^(365/363) - 1
+        assertThat(result.xirr()).isEqualTo(new Xirr(number("7.54"), true));
+        assertThat(result.value()).isEqualTo(number("24100.00"));
     }
 
     @Test
@@ -199,6 +218,12 @@ class PerformanceTest {
 
     private static FundHoldings fund(String navDate, String nav, Trade... trades) {
         return new FundHoldings(List.of(trades), number(nav), LocalDate.parse(navDate));
+    }
+
+    private static FundHoldings priced(Map<String, String> prices, Trade... trades) {
+        NavigableMap<LocalDate, BigDecimal> byDate = new TreeMap<>();
+        prices.forEach((date, nav) -> byDate.put(LocalDate.parse(date), number(nav)));
+        return new FundHoldings(List.of(trades), byDate.lastEntry().getValue(), byDate.lastKey(), byDate);
     }
 
     private static Trade trade(Trade.Kind kind, String date, String amount, String units) {

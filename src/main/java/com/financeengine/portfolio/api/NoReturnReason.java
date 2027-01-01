@@ -8,6 +8,10 @@ public enum NoReturnReason {
     /** Money has only been paid in, or only received. */
     ONE_WAY,
     SAME_DAY,
+    /** No recent date has a price for every held fund, so they cannot be valued together. */
+    NO_COMMON_DATE,
+    /** Money moved after the latest date on which every held fund has a price. */
+    TRADE_AFTER_COMMON_DATE,
     /** A rate above the searched range. */
     TOO_HIGH,
     /** A rate below the searched range: close to losing everything when spread over a year. */

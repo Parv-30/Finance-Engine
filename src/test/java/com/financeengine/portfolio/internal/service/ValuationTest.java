@@ -1,6 +1,8 @@
 package com.financeengine.portfolio.internal.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Test;
 class ValuationTest {
 
     private static final int FUND = 101;
+    private static final int OTHER = 102;
 
     private final PortfolioStore store = mock(PortfolioStore.class);
     private final NavHistory navs = mock(NavHistory.class);
@@ -73,6 +76,102 @@ class ValuationTest {
 
         assertThat(summary.total().xirrReason()).isEqualTo(NoReturnReason.NO_PRICE);
         assertThat(summary.funds().getFirst().shortSells()).isEmpty();
+    }
+
+    @Test
+    void valuesEveryHeldFundOnOneDateForTheCombinedReturn() {
+        // on 2023-01-01, 365 days after both buys: 22,000 for 20,000 is 10%
+        NavPoint common = point("2023-01-01", "110");
+        twoFunds(List.of(common, point("2023-01-08", "130")), List.of(common));
+        Valuation valuation = new Valuation(store, navs, today, properties);
+
+        var summary = valuation.summary();
+
+        assertThat(summary.total().xirrPercent()).isEqualByComparingTo("10.00");
+        assertThat(summary.total().value()).isEqualByComparingTo("24000.00");
+        assertThat(summary.total().gain()).isEqualByComparingTo("4000.00");
+        assertThat(summary.funds().getLast().figures().xirrPercent()).isEqualByComparingTo("10.00");
+        assertThat(summary.funds().getFirst().figures().value()).isEqualByComparingTo("13000.00");
+    }
+
+    @Test
+    void showsNoCombinedReturnWhenOneFundsPriceIsTooFarBehind() {
+        twoFunds(List.of(point("2023-01-12", "130")), List.of(point("2023-01-01", "110")));
+
+        var summary = new Valuation(store, navs, today, properties).summary();
+
+        assertThat(summary.total().xirrPercent()).isNull();
+        assertThat(summary.total().xirrReason()).isEqualTo(NoReturnReason.NO_COMMON_DATE);
+        assertThat(summary.total().value()).isEqualByComparingTo("24000.00");
+        assertThat(summary.funds()).allSatisfy(fund -> assertThat(fund.figures().xirrPercent()).isNotNull());
+    }
+
+    @Test
+    void acceptsADateExactlyTheLimitBehindTheNewestPrice() {
+        twoFunds(List.of(point("2023-01-01", "110"), point("2023-01-11", "130")),
+                List.of(point("2023-01-01", "110")));
+
+        var total = new Valuation(store, navs, today, properties).summary().total();
+
+        assertThat(total.xirrPercent()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void showsNoCombinedReturnWhenMoneyMovedAfterTheSharedDate() {
+        NavPoint common = point("2023-01-01", "110");
+        twoFunds(List.of(common, point("2023-01-08", "130")), List.of(common));
+        when(store.transactions()).thenReturn(List.of(
+                entered(FUND, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(OTHER, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(FUND, TransactionKind.BUY, "2023-01-05", "12000")));
+
+        var total = new Valuation(store, navs, today, properties).summary().total();
+
+        assertThat(total.xirrPercent()).isNull();
+        assertThat(total.xirrReason()).isEqualTo(NoReturnReason.TRADE_AFTER_COMMON_DATE);
+    }
+
+    @Test
+    void aSoldOutFundDoesNotHoldTheSharedDateBack() {
+        int sold = 103;
+        NavPoint common = point("2023-01-01", "110");
+        twoFunds(List.of(common, point("2023-01-08", "130")), List.of(common));
+        priced(sold, List.of(point("2022-06-01", "120")));
+        when(store.transactions()).thenReturn(List.of(
+                entered(FUND, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(OTHER, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(sold, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(sold, TransactionKind.SELL, "2023-01-01", "11000")));
+
+        var total = new Valuation(store, navs, today, properties).summary().total();
+
+        assertThat(total.xirrPercent()).isEqualByComparingTo("10.00");
+    }
+
+    /** {@value #FUND} and {@value #OTHER}, each 100 units bought for 10,000 on 2022-01-01. */
+    private void twoFunds(List<NavPoint> prices, List<NavPoint> otherPrices) {
+        when(properties.allotmentMaxDays()).thenReturn(10);
+        when(store.transactions()).thenReturn(List.of(
+                entered(FUND, TransactionKind.BUY, "2022-01-01", "10000"),
+                entered(OTHER, TransactionKind.BUY, "2022-01-01", "10000")));
+        priced(FUND, prices);
+        priced(OTHER, otherPrices);
+    }
+
+    private void priced(int fund, List<NavPoint> prices) {
+        when(navs.latest(fund)).thenReturn(Optional.of(prices.getLast()));
+        when(navs.series(eq(fund), any(), any())).thenAnswer(call -> {
+            LocalDate from = call.getArgument(1);
+            LocalDate to = call.getArgument(2);
+            return prices.stream()
+                    .filter(price -> !price.date().isBefore(from) && !price.date().isAfter(to))
+                    .toList();
+        });
+    }
+
+    private static Transaction entered(int fund, TransactionKind kind, String date, String amount) {
+        return new Transaction(UUID.randomUUID(), null, null, fund, kind, date(date), new BigDecimal(amount),
+                TransactionStatus.ALLOTTED, new BigDecimal("100"), UnitsSource.ENTERED, null, null, null);
     }
 
     private static Transaction bought(String due, String navDate) {

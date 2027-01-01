@@ -62,7 +62,7 @@ class Valuation {
         List<Fund> funds = rows.entrySet().stream()
                 .map(entry -> fund(entry.getKey(), entry.getValue()))
                 .toList();
-        return new PortfolioSummary(funds.stream().map(Valuation::summaryOf).toList(), figures(funds));
+        return new PortfolioSummary(funds.stream().map(this::summaryOf).toList(), figures(funds));
     }
 
     List<HistoryPoint> history() {
@@ -161,17 +161,14 @@ class Valuation {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private static FundSummary summaryOf(Fund fund) {
+    private FundSummary summaryOf(Fund fund) {
         return new FundSummary(fund.schemeCode(), unitsHeld(fund.trades()),
                 fund.latest().map(NavPoint::date).orElse(null), figures(List.of(fund)), fund.shortSells());
     }
 
-    private static Figures figures(Collection<Fund> funds) {
+    private Figures figures(Collection<Fund> funds) {
         boolean valued = funds.stream().allMatch(Fund::valued);
-        Performance performance = Performance.of(funds.stream()
-                .filter(fund -> !fund.trades().isEmpty())
-                .map(Valuation::holdings)
-                .toList());
+        Performance performance = Performance.combined(holdings(funds), maxDays);
         BigDecimal pending = funds.stream().map(Fund::pending).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (!valued) {
             return new Figures(performance.invested(), performance.withdrawn(), null, null, null, false, pending,
@@ -181,6 +178,36 @@ class Valuation {
         return new Figures(performance.invested(), performance.withdrawn(), performance.value(),
                 performance.gain(), xirr == null ? null : xirr.percent(),
                 xirr != null && xirr.shortPeriod(), pending, performance.noReturn());
+    }
+
+    // Several funds need earlier prices too, to find a date they share.
+    private List<FundHoldings> holdings(Collection<Fund> funds) {
+        List<Fund> traded = funds.stream().filter(fund -> !fund.trades().isEmpty()).toList();
+        LocalDate newest = traded.stream()
+                .filter(Valuation::held)
+                .flatMap(fund -> fund.latest().stream())
+                .map(NavPoint::date)
+                .max(LocalDate::compareTo)
+                .orElse(null);
+        boolean several = traded.stream().filter(Valuation::held).count() > 1;
+        return traded.stream()
+                .map(fund -> several && newest != null && held(fund) && fund.latest().isPresent()
+                        ? withEarlierPrices(fund, newest) : holdings(fund))
+                .toList();
+    }
+
+    private static boolean held(Fund fund) {
+        return unitsHeld(fund.trades()).signum() != 0;
+    }
+
+    // A shared date is at most maxDays behind the newest price, and its price at most maxDays older.
+    private FundHoldings withEarlierPrices(Fund fund, LocalDate newest) {
+        NavPoint latest = fund.latest().orElseThrow();
+        NavigableMap<LocalDate, BigDecimal> prices = new TreeMap<>();
+        prices.put(latest.date(), latest.nav());
+        navs.series(fund.schemeCode(), newest.minusDays(2L * maxDays), latest.date())
+                .forEach(point -> prices.put(point.date(), point.nav()));
+        return new FundHoldings(fund.trades(), latest.nav(), latest.date(), prices);
     }
 
     // Without a price the fund counts only towards the amounts paid and received, which need none.

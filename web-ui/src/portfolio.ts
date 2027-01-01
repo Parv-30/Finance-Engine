@@ -46,6 +46,12 @@ const NO_RETURN = {
   NOTHING_COUNTED: 'Nothing has been counted yet, so there is no yearly return.',
   ONE_WAY: 'Money has moved only one way (only paid in, or only received), so there is no yearly return.',
   SAME_DAY: 'Everything falls on the same day, so there is no yearly return yet.',
+  NO_COMMON_DATE:
+    'Your funds have no recent day on which all of them have a price, so one yearly return for all of them ' +
+    'is not shown. Each fund still shows its own.',
+  TRADE_AFTER_COMMON_DATE:
+    'Money went in or out after the last day on which all your funds have a price, so one yearly return ' +
+    'for all of them is not shown yet. It can return once newer prices are stored.',
   TOO_HIGH: 'The yearly return would be too large to mean anything, so it is not shown.',
   TOO_LOW:
     'Spread over a whole year, the loss would be close to everything, which says little about so steep a fall. ' +

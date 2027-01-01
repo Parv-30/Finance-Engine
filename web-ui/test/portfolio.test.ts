@@ -69,6 +69,8 @@ test('a missing yearly return says which reason it is', () => {
   assert.match(why('ONE_WAY'), /only one way/i);
   assert.match(why('SAME_DAY'), /same day/i);
   assert.match(why('TOO_HIGH'), /too large/i);
+  assert.match(why('NO_COMMON_DATE'), /all of them have a price/i);
+  assert.match(why('TRADE_AFTER_COMMON_DATE'), /went in or out after/i);
   assert.match(why('TOO_LOW'), /loss/i);
   assert.doesNotMatch(why('TOO_LOW'), /too large/i);
   assert.match(why('NO_ANSWER'), /no single yearly return/i);

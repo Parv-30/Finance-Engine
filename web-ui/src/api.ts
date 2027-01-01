@@ -34,7 +34,7 @@ export interface Figures {
   shortPeriod: boolean;
   pending: string;
   /** Why there is no yearly return; null when there is one. */
-  xirrReason: 'NO_PRICE' | 'NOTHING_COUNTED' | 'ONE_WAY' | 'SAME_DAY' | 'TOO_HIGH' | 'TOO_LOW' | 'NO_ANSWER' | 'SEVERAL_ANSWERS' | null;
+  xirrReason: 'NO_PRICE' | 'NOTHING_COUNTED' | 'ONE_WAY' | 'SAME_DAY' | 'NO_COMMON_DATE' | 'TRADE_AFTER_COMMON_DATE' | 'TOO_HIGH' | 'TOO_LOW' | 'NO_ANSWER' | 'SEVERAL_ANSWERS' | null;
 }
 
 export interface FundSummary {
