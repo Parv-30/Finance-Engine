@@ -100,6 +100,17 @@ finance:
     auto-accept-reader-version: ""
     # Filled in by the build.
     agent-version: "@project.version@"
+  interests:
+    # An interest counts half as much after this many days (RFC 0008).
+    half-life-days: 45
+    # A typed hint is sent to the language model only if this and finance.ai.enabled are on.
+    model-hint-enabled: false
+    graph:
+      # Off until Neo4j is installed. Suggestions work without it.
+      enabled: false
+      uri: bolt://127.0.0.1:7687
+      # From .env. Blank leaves the graph off.
+      password: ${NEO4J_PASSWORD:}
   marketdata:
     nav:
       latest-url: https://www.amfiindia.com/spages/NAVAll.txt

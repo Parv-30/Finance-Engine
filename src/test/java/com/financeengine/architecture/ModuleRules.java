@@ -12,11 +12,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-/** The module boundaries of RFC 0001 and RFC 0007, for any base package so that fixtures can be checked too. */
+/** The module boundaries of RFC 0001, RFC 0007 and RFC 0008, for any base package so that fixtures can be checked too. */
 final class ModuleRules {
 
     static final List<String> MODULES =
-            List.of("engine", "marketdata", "filings", "research", "portfolio", "ai", "web");
+            List.of("engine", "marketdata", "filings", "research", "portfolio", "ai", "interests", "web");
 
     // Changing this table needs an RFC.
     private static final Map<String, Set<String>> ALLOWED = Map.of(
@@ -26,7 +26,9 @@ final class ModuleRules {
             "filings", Set.of("engine", "ai"),
             "research", Set.of("engine", "marketdata", "filings", "ai"),
             "portfolio", Set.of("engine", "marketdata"),
-            "web", Set.of("engine", "marketdata", "filings", "research", "portfolio"));
+            // Never portfolio: what the owner holds is not an input to suggestions.
+            "interests", Set.of("engine", "marketdata", "filings", "research", "ai"),
+            "web", Set.of("engine", "marketdata", "filings", "research", "portfolio", "interests"));
 
     private ModuleRules() {
     }
@@ -83,6 +85,14 @@ final class ModuleRules {
                 .that().resideInAPackage(tree(base, "web"))
                 .should().dependOnClassesThat()
                 .resideInAnyPackage("java.sql..", "javax.sql..", "org.springframework.jdbc..")
+                .allowEmptyShould(true);
+    }
+
+    static ArchRule neo4jOnlyInGraph(String base) {
+        return noClasses()
+                .that().resideInAPackage(base + "..")
+                .and().resideOutsideOfPackage(tree(base, "interests.internal.graph"))
+                .should().dependOnClassesThat().resideInAPackage("org.neo4j..")
                 .allowEmptyShould(true);
     }
 

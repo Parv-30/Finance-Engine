@@ -57,6 +57,11 @@ class ModuleBoundaryTest {
         check(ModuleRules.webWithoutDatabaseAccess(BASE));
     }
 
+    @Test
+    void neo4jIsUsedOnlyInTheGraphPackage() {
+        check(ModuleRules.neo4jOnlyInGraph(BASE));
+    }
+
     private static void check(ArchRule rule) {
         rule.check(mainClasses);
     }

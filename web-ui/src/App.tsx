@@ -4,6 +4,7 @@ import { Ask } from './Ask.tsx';
 import { HELD_LIMIT, HELD_PRICE_LIMIT, heldPrices, heldStatements, STATEMENT_LIMIT, type Scheme } from './api.ts';
 import { Companies } from './Companies.tsx';
 import { Engine } from './Engine.tsx';
+import { ForYou } from './ForYou.tsx';
 import { Funds } from './Funds.tsx';
 import { Investments } from './Investments.tsx';
 import { Overview } from './Overview.tsx';
@@ -41,6 +42,8 @@ export function App() {
   const [, company = null, below] = /^#\/companies\/([^/]+)(?:\/(explanation|notes|reports(?:\/.*)?))?$/.exec(hash) ?? [];
   const at = company !== null ? '#/companies' : hash === '#/review/accuracy' ? '#/review' : hash;
   const place = PLACES.find((candidate) => candidate.hash === at) ?? PLACES[0];
+  // Not in the menu until the page is built.
+  const forYou = hash === '#/for-you';
   const held = useHeld(place.name === 'Review');
   // Asked for again on each move, for the count in the menu.
   const statements = useReloadable(heldStatements, place.name);
@@ -60,7 +63,7 @@ export function App() {
           <span className="brand">Parv Finance Gallery</span>
           <nav aria-label="Main">
             {PLACES.map((item) => (
-              <a key={item.hash} href={item.hash} aria-current={item === place ? 'page' : undefined}>
+              <a key={item.hash} href={item.hash} aria-current={item === place && !forYou ? 'page' : undefined}>
                 {item.name}
                 {item.name === 'Review' && waiting && ` (${waiting})`}
               </a>
@@ -72,7 +75,9 @@ export function App() {
         </div>
       </header>
       <main className="wrap">
-        {place.name === 'Funds' ? (
+        {forYou ? (
+          <ForYou />
+        ) : place.name === 'Funds' ? (
           <Funds fund={fund} onSelect={setFund} theme={theme} />
         ) : place.name === 'Top funds' ? (
           <TopFunds />

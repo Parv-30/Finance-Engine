@@ -14,16 +14,16 @@ class TestDatabaseResetTest {
     private final TestDatabaseReset reset = new TestDatabaseReset();
 
     @Test
-    void dropsTheSixSchemasOnlyOnceAndKeepsTheConnectionOpen() throws SQLException {
+    void dropsTheSevenSchemasOnlyOnceAndKeepsTheConnectionOpen() throws SQLException {
         var database = new FakeDatabase("finance_engine_test");
 
         reset.resetOnce(database::dataSource);
         reset.resetOnce(database::dataSource);
 
-        for (String schema : new String[] {"engine", "marketdata", "filings", "research", "portfolio", "ai"}) {
+        for (String schema : new String[] {"engine", "marketdata", "filings", "research", "portfolio", "ai", "interests"}) {
             verify(database.statement()).execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         }
-        verify(database.statement(), times(6)).execute(anyString());
+        verify(database.statement(), times(7)).execute(anyString());
         verify(database.connection(), never()).close();
     }
 

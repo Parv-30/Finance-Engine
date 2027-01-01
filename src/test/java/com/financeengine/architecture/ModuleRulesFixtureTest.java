@@ -46,6 +46,24 @@ class ModuleRulesFixtureTest {
     }
 
     @Test
+    void interestsUsingPortfolioFails() {
+        assertThat(failure("interestsportfolio", ModuleRules::allowedModuleDependencies))
+                .contains("InterestsUsesPortfolio");
+    }
+
+    @Test
+    void anotherModuleUsingInterestsFails() {
+        assertThat(failure("researchinterests", ModuleRules::allowedModuleDependencies))
+                .contains("ResearchUsesInterests");
+    }
+
+    @Test
+    void neo4jOutsideTheGraphPackageFails() {
+        assertThat(failure("neo4joutside", ModuleRules::neo4jOnlyInGraph))
+                .contains("TopicsUsesNeo4j", "WebUsesNeo4j");
+    }
+
+    @Test
     void useOfForeignInternalFails() {
         assertThat(failure("foreigninternal", ModuleRules::noForeignInternals))
                 .contains("UsesQuoteStore");
@@ -89,7 +107,8 @@ class ModuleRulesFixtureTest {
                 ModuleRules.apiIndependentOfInternals(base),
                 ModuleRules.platformIndependentOfModules(base),
                 ModuleRules.classesInKnownPackages(base),
-                ModuleRules.webWithoutDatabaseAccess(base));
+                ModuleRules.webWithoutDatabaseAccess(base),
+                ModuleRules.neo4jOnlyInGraph(base));
 
         assertThat(classes).isNotEmpty();
         rules.forEach(rule -> rule.check(classes));

@@ -32,14 +32,14 @@ class ModuleMigrationIT {
     @Test
     void eachModuleSchemaHasItsOwnHistoryTable() {
         assertThat(schemasWithAHistoryTable()).containsExactlyInAnyOrder(
-                "engine", "marketdata", "filings", "research", "portfolio", "ai");
+                "engine", "marketdata", "filings", "research", "portfolio", "ai", "interests");
     }
 
     @Test
     void migratingAgainSucceeds() {
         assertThatCode(() -> strategy.migrate(flyway)).doesNotThrowAnyException();
 
-        assertThat(schemasWithAHistoryTable()).hasSize(6);
+        assertThat(schemasWithAHistoryTable()).hasSize(7);
     }
 
     private List<String> schemasWithAHistoryTable() {
