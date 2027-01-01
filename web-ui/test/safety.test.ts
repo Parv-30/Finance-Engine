@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const sources = [
   'index.html',
   ...['src', 'public'].flatMap((dir) =>
-    readdirSync(new URL(`${dir}/`, root)).map((name) => `${dir}/${name}`),
+    readdirSync(new URL(`${dir}/`, root), { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => relative(fileURLToPath(root), join(entry.parentPath, entry.name))),
   ),
-].map((path) => ({ path, text: readFileSync(new URL(path, root), 'utf8') }));
+]
+  .map((found) => found.replaceAll('\\', '/'))
+  .map((path) => ({ path, text: readFileSync(new URL(path, root), 'utf8') }));
+
+test('the files of subfolders are checked too', () => {
+  assert.ok(sources.some(({ path }) => path === 'src/forYou/store.ts'));
+});
 
 test('nothing turns text into HTML', () => {
   for (const { path, text } of sources) {

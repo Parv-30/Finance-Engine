@@ -932,3 +932,224 @@ a.act {
   color: inherit;
   text-decoration: none;
 }
+
+/* For you: one narrow column with much space. */
+.fy {
+  max-width: 760px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.fy .ask {
+  margin-top: 40px;
+}
+
+.fy .ask input {
+  max-width: none;
+}
+
+.fy-chips,
+.fy-topics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.fy-topics {
+  padding: 20px;
+  background: var(--soft);
+}
+
+.fy-chip {
+  padding: 5px 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg);
+  font-size: 13px;
+}
+
+.fy-section {
+  margin-top: 72px;
+}
+
+.fy-empty {
+  margin: 32px 0 8px;
+  color: var(--text2);
+}
+
+.fy-cards,
+.fy-list {
+  margin: 20px 0 16px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.fy-cards > li {
+  padding: 28px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fy-cards p {
+  margin: 0;
+}
+
+.fy-card,
+.fy-list li,
+.fy-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+}
+
+.fy-card h3 {
+  margin: 0 0 4px;
+}
+
+.fy-card h3 a {
+  color: inherit;
+}
+
+.fy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-left: auto;
+}
+
+.fy-why {
+  margin-top: 24px;
+}
+
+.fy-why > p {
+  margin-top: 20px;
+}
+
+/* The path of a suggestion: boxes joined by rules, left to right. */
+.fy-path {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fy-path li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+}
+
+.fy-path li + li {
+  position: relative;
+  margin-left: 32px;
+}
+
+.fy-path li + li::before {
+  content: "";
+  position: absolute;
+  top: 22px;
+  right: 100%;
+  width: 32px;
+  border-top: 1px solid var(--gold);
+}
+
+.fy-path span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.fy-path small {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.fy-below {
+  margin-top: 72px;
+  border-top: 1px solid var(--line);
+}
+
+.fy-list {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.fy-list li {
+  padding: 14px 0;
+}
+
+.fy-topic > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.fy-topic > summary > :last-child {
+  text-align: right;
+}
+
+.fy-topic > p {
+  margin: 0 0 12px;
+}
+
+.fy-hidden {
+  margin-top: 24px;
+}
+
+.fy-hidden > summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.fy-status {
+  margin-top: 40px;
+}
+
+.fy-erase {
+  margin-top: 32px;
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .fy-actions {
+    margin-left: 0;
+  }
+
+  .fy-path {
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* The word under a box sits above the rule to the next one. */
+  .fy-path li + li {
+    margin-left: 0;
+  }
+
+  .fy-path li + li::before {
+    top: -24px;
+    right: 50%;
+    width: 0;
+    height: 24px;
+    border-top: 0;
+    border-left: 1px solid var(--gold);
+  }
+
+  .fy-topic > summary {
+    grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 40px;
+    gap: 10px;
+  }
+}
