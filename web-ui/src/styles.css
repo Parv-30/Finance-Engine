@@ -101,18 +101,18 @@ header {
   align-items: center;
   gap: 12px 32px;
   min-height: 88px;
-  padding-block: 18px;
+  padding: 18px 24px;
 }
 
 .brand {
-  margin-right: auto;
+  margin-right: 24px;
   font: 400 22px var(--serif);
 }
 
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 28px;
+  gap: 4px 34px;
 }
 
 nav a {
@@ -137,6 +137,7 @@ nav a:focus-visible {
 }
 
 .theme {
+  margin-left: auto;
   padding: 8px 16px;
   border: 1px solid var(--header-border);
   background: none;

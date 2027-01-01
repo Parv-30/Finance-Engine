@@ -56,8 +56,8 @@ export function App() {
   return (
     <>
       <header>
-        <div className="wrap bar">
-          <span className="brand">Finance Engine</span>
+        <div className="bar">
+          <span className="brand">Parv Finance Gallery</span>
           <nav aria-label="Main">
             {PLACES.map((item) => (
               <a key={item.hash} href={item.hash} aria-current={item === place ? 'page' : undefined}>
