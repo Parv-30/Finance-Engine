@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { fundRankings, type FundGroup, type RankedFund, type Ranking } from './api.ts';
 import { formatDate } from './format.ts';
 import { formatPercent, tone } from './portfolio.ts';
-import { GROUPS, leftOut, LIMITS, MEASURES, riskFacts } from './ranking.ts';
+import { GROUPS, MEASURES, riskFacts } from './ranking.ts';
 import { useLoad } from './useLoad.ts';
 
 export function TopFunds() {
@@ -20,10 +20,6 @@ export function TopFunds() {
   return (
     <>
       <h1>Top funds</h1>
-      <p className="note">
-        Up to 20 funds in each group, ordered by how they did in the past. This is not a forecast and not investment
-        advice: past returns do not tell you what a fund will earn.
-      </p>
       <div className="tabs" role="group" aria-label="Fund group">
         {GROUPS.map((item) => (
           <button
@@ -59,14 +55,6 @@ export function TopFunds() {
       )}
       {loaded.state === 'failed' && <p role="alert">The ranking could not be loaded. Reload the page and try again.</p>}
       {ranking && <RankingView ranking={ranking} />}
-      <section className="card" aria-label="What this list cannot tell you">
-        <h2>What this list cannot tell you</h2>
-        <ul className="plain">
-          {LIMITS.map((limit) => (
-            <li key={limit}>{limit}</li>
-          ))}
-        </ul>
-      </section>
     </>
   );
 }
@@ -82,7 +70,6 @@ export function RankingView({ ranking }: { ranking: Ranking }) {
       </div>
     );
   }
-  const missing = leftOut(ranking.excluded, ranking.unclassified);
 
   return (
     <>
@@ -105,20 +92,6 @@ export function RankingView({ ranking }: { ranking: Ranking }) {
             <Row key={fund.schemeCode} fund={fund} />
           ))}
         </>
-      )}
-      {missing.length > 0 && (
-        <section className="list" aria-label="Funds left out">
-          <h2>Left out of the ranking</h2>
-          <p className="lab">Number of funds, by reason.</p>
-          <ul className="plain counts">
-            {missing.map((row) => (
-              <li key={row.reason}>
-                <span>{row.reason}</span>
-                <span>{row.count}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
     </>
   );

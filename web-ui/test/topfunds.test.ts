@@ -50,25 +50,23 @@ const ready = {
 
 const view = (ranking: object) => renderToStaticMarkup(createElement(page.RankingView, { ranking }));
 
-test('the page starts with four group tabs, a warning and what the list cannot tell', () => {
+test('the page starts with four group tabs and a category choice', () => {
   const html = renderToStaticMarkup(createElement(page.TopFunds));
 
   for (const tab of ['Equity', 'Hybrid', 'Debt', 'Index and other']) {
     assert.match(html, new RegExp(`aria-pressed="(true|false)"[^>]*>${tab}<`));
   }
-  assert.match(html, /not a forecast and not investment advice/);
-  assert.match(html, /What this list cannot tell you/);
+  assert.doesNotMatch(html, /Up to 20 funds|will earn|What this list cannot tell you/);
   assert.match(html, /<select/);
 });
 
-test('a ranking shows its date, every figure as it was sent and the funds left out', () => {
+test('a ranking shows its date, every figure as it was sent', () => {
   const html = view(ready);
 
   assert.match(html, /23 Dec 2026/);
   for (const figure of ['87.50', '+ 12.30%', '\u2212 1.05%', '23.00%', '99.60%', '2 of 9']) {
     assert.ok(html.includes(figure), figure);
   }
-  assert.match(html, /41<\/span>/);
   assert.match(html, /What is Completeness/);
 });
 
@@ -93,12 +91,15 @@ test('without the history there is no ranking and no date, only why', () => {
   const html = view({ ...ready, state: 'HISTORY_NOT_LOADED', asOf: null, funds: [] });
 
   assert.match(html, /not loaded/);
-  assert.doesNotMatch(html, /Score|Left out/);
+  assert.doesNotMatch(html, /Score/);
 });
 
-test('a ready ranking with no fund says so and still counts those left out', () => {
-  const html = view({ ...ready, funds: [] });
+test('a ready ranking with no fund says so', () => {
+  assert.match(view({ ...ready, funds: [] }), /No fund could be ranked/);
+});
 
-  assert.match(html, /No fund could be ranked/);
-  assert.match(html, /Left out/);
+test('the funds left out are not listed', () => {
+  for (const html of [view(ready), view({ ...ready, funds: [] })]) {
+    assert.doesNotMatch(html, /Left out|by reason|41/);
+  }
 });
