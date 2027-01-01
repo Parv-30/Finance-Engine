@@ -24,6 +24,7 @@ declare global {
 
 const PLACES = [
   { hash: '#/', name: 'Overview' },
+  { hash: '#/for-you', name: 'For you' },
   { hash: '#/ask', name: 'Ask' },
   { hash: '#/funds', name: 'Funds' },
   { hash: '#/top-funds', name: 'Top funds' },
@@ -42,8 +43,6 @@ export function App() {
   const [, company = null, below] = /^#\/companies\/([^/]+)(?:\/(explanation|notes|reports(?:\/.*)?))?$/.exec(hash) ?? [];
   const at = company !== null ? '#/companies' : hash === '#/review/accuracy' ? '#/review' : hash;
   const place = PLACES.find((candidate) => candidate.hash === at) ?? PLACES[0];
-  // Not in the menu until the page is built.
-  const forYou = hash === '#/for-you';
   const held = useHeld(place.name === 'Review');
   // Asked for again on each move, for the count in the menu.
   const statements = useReloadable(heldStatements, place.name);
@@ -63,7 +62,7 @@ export function App() {
           <span className="brand">Parv Finance Gallery</span>
           <nav aria-label="Main">
             {PLACES.map((item) => (
-              <a key={item.hash} href={item.hash} aria-current={item === place && !forYou ? 'page' : undefined}>
+              <a key={item.hash} href={item.hash} aria-current={item === place ? 'page' : undefined}>
                 {item.name}
                 {item.name === 'Review' && waiting && ` (${waiting})`}
               </a>
@@ -75,8 +74,8 @@ export function App() {
         </div>
       </header>
       <main className="wrap">
-        {forYou ? (
-          <ForYou />
+        {place.name === 'For you' ? (
+          <ForYou onOpenFund={setFund} />
         ) : place.name === 'Funds' ? (
           <Funds fund={fund} onSelect={setFund} theme={theme} />
         ) : place.name === 'Top funds' ? (

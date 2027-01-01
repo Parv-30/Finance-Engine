@@ -1,4 +1,4 @@
-import { Failed, fundRankings, get, post } from './api.ts';
+import { Failed, get, post } from './api.ts';
 
 /** The requests of RFC 0008 section 8. Every decimal is a string, as the server sends it. */
 export type ItemType = 'COMPANY' | 'FUND';
@@ -38,7 +38,15 @@ export interface Suggestion extends InterestItem {
 export interface SuggestionList {
   method: 'GRAPH' | 'SIMPLE';
   untaggedCompanies: number;
+  /** False while fund history is not loaded, so that no fund is suggested. */
+  fundsLoaded: boolean;
   items: Suggestion[];
+}
+
+export interface TopicTag {
+  topic: string;
+  source: 'SEED_FILE' | 'OWNER';
+  detail: string;
 }
 
 export interface HintMatch {
@@ -48,12 +56,13 @@ export interface HintMatch {
 
 const INTERESTS = '/api/v1/interests';
 const LIMIT = 20;
+const topicsOf = (id: string) => `/api/v1/companies/${encodeURIComponent(id)}/topics`;
 
 export const interestsClient = {
   profile: () => get<Profile>(INTERESTS),
   suggestions: (type: ItemType) => get<SuggestionList>(`/api/v1/suggestions?type=${type}&limit=${LIMIT}`),
-  /** The contract of the suggestions does not say this, so the fund ranking is asked. */
-  fundsNotLoaded: async () => (await fundRankings('EQUITY', '')).state === 'HISTORY_NOT_LOADED',
+  companyTopics: (id: string) => get<TopicTag[]>(topicsOf(id)),
+  setCompanyTopics: (id: string, topics: string[]) => change('PUT', topicsOf(id), { topics }),
   match: (text: string) => post<HintMatch>(`${INTERESTS}/hint/match`, { text, useModel: false }),
   setHint: (topics: string[]) => change('PUT', `${INTERESTS}/hint`, { topics }),
   record: (kind: ActivityKind, { type, id }: ItemRef) => post<void>(`${INTERESTS}/activity`, { kind, type, id }),

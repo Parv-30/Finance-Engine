@@ -2,14 +2,19 @@ import { useState } from 'react';
 import { navSeries, type NavPoint, type Scheme } from './api.ts';
 import { describeFund, formatDate, formatNav, staleNote } from './format.ts';
 import { PriceChart } from './PriceChart.tsx';
+import { SaveButton, useRecordOpen } from './SaveButton.tsx';
 import { useLoad } from './useLoad.ts';
 
 export function FundCard({ fund, theme }: { fund: Scheme; theme: string }) {
   const series = useLoad(fund.schemeCode, (signal) => navSeries(fund.schemeCode, signal));
+  useRecordOpen('FUND', String(fund.schemeCode));
 
   return (
     <section className="card" aria-label={fund.name}>
-      <h2>{fund.name}</h2>
+      <div className="heading">
+        <h2>{fund.name}</h2>
+        <SaveButton type="FUND" id={String(fund.schemeCode)} />
+      </div>
       <p className="lab">{describeFund(fund)}</p>
       {series.state === 'loading' && (
         <p className="lab" role="status">

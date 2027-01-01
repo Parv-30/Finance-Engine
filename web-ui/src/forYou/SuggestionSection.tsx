@@ -26,7 +26,7 @@ export function SuggestionSection({ type, list, state, actions, onOpenFund }: Pr
       <h2>{funds ? 'Funds' : 'Companies'}</h2>
       {items.length === 0 ? (
         <p className="fy-empty">
-          {!funds ? 'No loaded company matches yet.' : state.fundsNotLoaded ? 'Funds appear after fund history is loaded.' : 'No fund matches yet.'}
+          {!funds ? 'No loaded company matches yet.' : !list.fundsLoaded ? 'Funds appear after fund history is loaded.' : 'No fund matches yet.'}
         </p>
       ) : (
         <ul className="fy-cards">

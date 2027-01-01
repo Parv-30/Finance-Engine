@@ -8,7 +8,6 @@ export interface ForYouState {
   profile: Profile | null;
   companies: SuggestionList | null;
   funds: SuggestionList | null;
-  fundsNotLoaded: boolean;
   loadFailed: boolean;
   text: string;
   /** Topics as edited and not yet saved; null when nothing was edited. */
@@ -51,7 +50,6 @@ export function createForYou(api: InterestsClient, later = (run: () => void) => 
     profile: null,
     companies: null,
     funds: null,
-    fundsNotLoaded: false,
     loadFailed: false,
     text: '',
     chips: null,
@@ -74,13 +72,11 @@ export function createForYou(api: InterestsClient, later = (run: () => void) => 
     const mine = ++latest;
     try {
       const [profile, companies, funds] = await Promise.all([api.profile(), api.suggestions('COMPANY'), api.suggestions('FUND')]);
-      const fundsNotLoaded = funds.items.length === 0 && (await api.fundsNotLoaded().catch(() => false));
       if (mine === latest) {
         set({
           profile,
           companies: keepHidden(state.companies, companies, state.hidden),
           funds: keepHidden(state.funds, funds, state.hidden),
-          fundsNotLoaded,
           loadFailed: false,
         });
       }

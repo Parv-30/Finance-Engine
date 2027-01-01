@@ -1,8 +1,6 @@
-export function ForYou() {
-  return (
-    <>
-      <h1>For you</h1>
-      <p className="lab">Suggestions that match your interests are not built yet.</p>
-    </>
-  );
+import type { Scheme } from './api.ts';
+import { ForYouScreen } from './forYou/ForYouScreen.tsx';
+
+export function ForYou({ onOpenFund }: { onOpenFund: (fund: Scheme) => void }) {
+  return <ForYouScreen onOpenFund={onOpenFund} />;
 }

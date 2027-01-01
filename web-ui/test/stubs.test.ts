@@ -24,12 +24,12 @@ function at(hash: string): string {
   }
 }
 
-test('the menu has Ask second and always has Engine', () => {
+test('the menu has For you after Overview and always has Engine', () => {
   const menu = at('#/').split('</nav>')[0];
 
   assert.deepEqual(
     [...menu.matchAll(/<a href="#\/[^"]*"[^>]*>([^<]+)/g)].map((match) => match[1]),
-    ['Overview', 'Ask', 'Funds', 'Top funds', 'Investments', 'Companies', 'Shortlist', 'Review', 'Engine'],
+    ['Overview', 'For you', 'Ask', 'Funds', 'Top funds', 'Investments', 'Companies', 'Shortlist', 'Review', 'Engine'],
   );
 });
 
@@ -45,6 +45,14 @@ for (const [hash, name] of [
     assert.doesNotMatch(page, /not built/);
   });
 }
+
+test('For you has its page, which is no longer a stub', () => {
+  const page = at('#/for-you');
+
+  assert.match(page, /<a href="#\/for-you" aria-current="page">For you<\/a>/);
+  assert.match(page, /<h1>For you<\/h1>.*Matches your interests\. Not advice\./s);
+  assert.doesNotMatch(page, /not built/);
+});
 
 test('the Overview starts with the check for alerts and has no other strip', () => {
   const page = at('#/');

@@ -20,3 +20,8 @@ test('the page links follow the name, and only the theme button is at the far ri
   assert.match(rule('nav'), /gap: 4px 34px/);
   assert.match(rule('\\.theme'), /margin-left: auto/);
 });
+
+test('the links close up on a laptop screen, so that the header stays one row', () => {
+  const styles = read('src/styles.css').replace(/\r/g, '');
+  assert.match(styles, /@media \(max-width: 1440px\) \{\n  \.bar \{\n    column-gap: 24px;\n  \}\n\n  nav \{\n    column-gap: 22px;/);
+});

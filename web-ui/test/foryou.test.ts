@@ -41,14 +41,15 @@ const profile = (parts: Partial<Profile> = {}): Profile => ({
   graph: { state: 'OFF', lastSynced: null },
   ...parts,
 });
-const list = (items: Suggestion[], untaggedCompanies = 0): SuggestionList => ({ method: 'SIMPLE', untaggedCompanies, items });
+const list = (items: Suggestion[], untaggedCompanies = 0, fundsLoaded = true): SuggestionList => ({ method: 'SIMPLE', untaggedCompanies, fundsLoaded, items });
 
 function client(over: Partial<InterestsClient> = {}) {
   const calls: unknown[][] = [];
   const api: InterestsClient = {
     profile: async () => profile(),
     suggestions: async (type) => list(type === 'COMPANY' ? [grid] : [fund]),
-    fundsNotLoaded: async () => false,
+    companyTopics: async () => [],
+    setCompanyTopics: async () => {},
     match: async (text) => (calls.push(['match', text]), { topics: ['banking'], matchedBy: 'WORDS' }),
     setHint: async (topics) => void calls.push(['setHint', topics]),
     record: async (kind, item) => void calls.push(['record', kind, item.type, item.id]),
@@ -108,7 +109,7 @@ test('empty states are one line each', async () => {
   assert.match(page, /No fund matches yet\./);
   assert.doesNotMatch(page, /past returns/);
 
-  const unloaded = await loaded({ suggestions: async () => list([]), fundsNotLoaded: async () => true });
+  const unloaded = await loaded({ suggestions: async () => list([], 0, false) });
   assert.match(view(unloaded.store.get()), /Funds appear after fund history is loaded\./);
 });
 

@@ -864,6 +864,17 @@ th {
   gap: 16px;
 }
 
+/* Ten links, a count and the theme button must share one row on a laptop. */
+@media (max-width: 1440px) {
+  .bar {
+    column-gap: 24px;
+  }
+
+  nav {
+    column-gap: 22px;
+  }
+}
+
 /* The columns do not fit on a narrow screen, so each figure is named beside itself. */
 @media (max-width: 720px) {
   .wrap {
@@ -1152,4 +1163,30 @@ a.act {
     grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 40px;
     gap: 10px;
   }
+}
+
+/* A name or a line of topics, with its one action at the far end. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.topics {
+  margin: 8px 0;
+}
+
+fieldset.topics {
+  padding: 20px;
+  border: 0;
+  background: var(--soft);
 }
