@@ -227,8 +227,8 @@ record TopicPath(ItemRef item, String itemTopic, String viaTopic, LinkBasis basi
 | `PUT /api/v1/interests/hint` `{"topics":[]}` | 204; 400 |
 | `POST /api/v1/interests/activity` `{"kind","type","id"}` | 202; 400; 404 |
 | `DELETE /api/v1/interests` | 204, everything learned erased |
-| `GET /api/v1/suggestions?type=&limit=` | `{"method":"GRAPH"\|"SIMPLE","untaggedCompanies":n,"items":[{"type","id","name","match","reason","path":[{"kind","label"}]}]}`; `match` is a decimal string |
-| `GET`, `PUT /api/v1/companies/{id}/topics` | tags with basis; replace; 404, 400 |
+| `GET /api/v1/suggestions?type=&limit=` | `{"method":"GRAPH"\|"SIMPLE","untaggedCompanies":n,"fundsLoaded":bool,"items":[{"type","id","name","match","reason","path":[{"kind","label"}]}]}`; `match` is a decimal string; `fundsLoaded` is false while fund history is not loaded, so no fund is suggested |
+| `GET`, `PUT /api/v1/companies/{id}/topics` | 200 `[{"topic","source":"SEED_FILE"\|"OWNER","detail"}]`; `{"topics":[]}` replaces them, 204; 404, 400 |
 | `POST /api/v1/interests/graph/rebuild` | 202; 409 if the graph is off |
 
 All need the login; changes need CSRF. IDs travel in bodies except the company ID, as today.

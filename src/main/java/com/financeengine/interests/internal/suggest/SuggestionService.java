@@ -72,14 +72,16 @@ class SuggestionService implements Suggestions {
         History history = new History(store.activities());
         List<Match> matches = matches(items, found.paths(), shares, history.setAside());
 
+        boolean fundsLoaded = FundOrder.loaded(rankings);
+
         Comparator<Match> order = Comparator.comparing(Match::value, Comparator.reverseOrder());
-        if (type == ItemType.FUND && !matches.isEmpty()) {
-            Optional<Map<String, BigDecimal>> scores = FundOrder.scores(rankings);
-            if (scores.isEmpty()) {
-                return new SuggestionList(found.method(), untagged, List.of());
+        if (type == ItemType.FUND) {
+            if (!fundsLoaded) {
+                return new SuggestionList(found.method(), untagged, false, List.of());
             }
+            Map<String, BigDecimal> scores = matches.isEmpty() ? Map.of() : FundOrder.scores(rankings);
             // Funds without a rank come after the ranked ones.
-            order = order.thenComparing(match -> scores.get().get(match.item().item().id()),
+            order = order.thenComparing(match -> scores.get(match.item().item().id()),
                     Comparator.nullsLast(Comparator.reverseOrder()));
         }
         order = order.thenComparing(match -> match.item().name(), String.CASE_INSENSITIVE_ORDER)
@@ -96,7 +98,7 @@ class SuggestionService implements Suggestions {
                                 topic -> history.counts(topic, topics))),
                         reasons.path(match)))
                 .toList();
-        return new SuggestionList(found.method(), untagged, suggestions);
+        return new SuggestionList(found.method(), untagged, fundsLoaded, suggestions);
     }
 
     /** Each topic of interest's strength out of all of them. */

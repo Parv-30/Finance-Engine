@@ -258,7 +258,18 @@ class SuggestionServiceTest {
         rankingState = RankingState.HISTORY_NOT_LOADED;
 
         assertThat(top(ItemType.FUND, 20).items()).isEmpty();
+        assertThat(top(ItemType.FUND, 20).fundsLoaded()).isFalse();
         assertThat(names(ItemType.COMPANY, 20)).containsExactly("A Bank");
+        assertThat(top(ItemType.COMPANY, 20).fundsLoaded()).isFalse();
+    }
+
+    @Test
+    void whetherFundsAreLoadedIsSaidEvenWhenNoFundMatches() {
+        assertThat(top(ItemType.FUND, 20).fundsLoaded()).isTrue();
+
+        rankingState = RankingState.HISTORY_NOT_LOADED;
+
+        assertThat(top(ItemType.FUND, 20).fundsLoaded()).isFalse();
     }
 
     @Test

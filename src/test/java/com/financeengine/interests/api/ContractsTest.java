@@ -21,6 +21,9 @@ class ContractsTest {
         LearnedTopic learned = new LearnedTopic("banking", BigDecimal.ONE, BigDecimal.ONE, counts);
         Suggestion suggestion = new Suggestion(
                 new ItemRef(ItemType.FUND, "100"), "A fund", BigDecimal.ONE, "reason", path);
+        List<Suggestion> items = new ArrayList<>(List.of(suggestion));
+        SuggestionList list = new SuggestionList(SuggestionMethod.SIMPLE, 0, true, items);
+        items.clear();
         topics.clear();
         counts.clear();
         path.clear();
@@ -28,6 +31,7 @@ class ContractsTest {
         assertThat(match.topics()).containsExactly("banking");
         assertThat(learned.counts()).containsExactly(Map.entry(Signal.OPEN, 3));
         assertThat(suggestion.path()).hasSize(1);
+        assertThat(list.items()).containsExactly(suggestion);
     }
 
     @Test
