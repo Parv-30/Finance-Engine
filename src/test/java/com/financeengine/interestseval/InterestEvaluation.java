@@ -72,10 +72,21 @@ class InterestEvaluation {
     private static final int OWNERS = 200;
     private static final long FIRST_OWNER_SEED = 1000;
     private static final long COMPANY_SEED = 42;
+    // Chosen before the ranking was changed, and not run until the change was settled.
+    private static final long HELD_OUT_OWNER_SEED = 20_000;
+    private static final long HELD_OUT_COMPANY_SEED = 99;
     private static final long AGREEMENT_SEED = 7;
     private static final long RECOVERY_SEED = 11;
     private static final long SPEED_SEED = 13;
     private static final int SIMULATED_COMPANIES = 200;
+    // What this evaluation printed while dismissals were still subtracted from a topic's strength, on
+    // 2027-01-01. Not measured again: that ranking is gone. By seeds, then by checkpoint: precision@10,
+    // hint only, list length, share of shown liked in non-empty lists, owners shown nothing.
+    private static final List<List<List<String>>> BEFORE = List.of(
+            List.of(List.of("0.31", "0.31", "4.38", "0.83", "0"), List.of("0.32", "0.31", "6.04", "0.63", "16"),
+                    List.of("0.27", "0.22", "5.95", "0.50", "49"), List.of("0.18", "0.10", "3.84", "0.52", "107")),
+            List.of(List.of("0.31", "0.31", "4.65", "0.80", "0"), List.of("0.32", "0.31", "6.36", "0.62", "9"),
+                    List.of("0.29", "0.24", "6.36", "0.51", "37"), List.of("0.21", "0.11", "4.49", "0.52", "94")));
     private static final List<Integer> CHECKPOINTS = List.of(0, 10, 25, 50);
     private static final int ACTIONS_A_DAY = 5;
     private static final int GRAPHS = 500;
@@ -118,6 +129,9 @@ class InterestEvaluation {
     private final StringBuilder report = new StringBuilder();
     private int graphDifferences;
     private long activityLost;
+    private final List<Seeds> learning = new ArrayList<>();
+    /** Median milliseconds of a company list, by where the paths came from. */
+    private final Map<SuggestionMethod, Double> companyMedians = new HashMap<>();
 
     @Test
     void measures() {
@@ -148,24 +162,36 @@ class InterestEvaluation {
     private record Toggle(int after, ActivityKind kind, ItemRef item) {
     }
 
+    private record Seeds(String name, long firstOwner, long companies, Map<Integer, List<Reading>> readings,
+            int actionsNotTaken) {
+    }
+
     private void learning() {
+        learning.add(simulate("Original seeds", FIRST_OWNER_SEED, COMPANY_SEED));
+        learning.add(simulate("Held-out seeds", HELD_OUT_OWNER_SEED, HELD_OUT_COMPANY_SEED));
+        learningIntroduction();
+        learning.forEach(this::learningReport);
+        comparison();
+    }
+
+    private Seeds simulate(String name, long firstOwner, long companySeed) {
         companies.holds(SIMULATED_COMPANIES);
-        List<List<String>> tags = MadeUpData.tags(new Random(COMPANY_SEED), SIMULATED_COMPANIES);
+        List<List<String>> tags = MadeUpData.tags(new Random(companySeed), SIMULATED_COMPANIES);
         tag(tags);
         Map<String, List<String>> topicsOf = IntStream.range(0, SIMULATED_COMPANIES).boxed()
                 .collect(Collectors.toMap(i -> StandIns.MadeUpCompanies.company(i).id().toString(), tags::get));
 
         Map<Integer, List<Reading>> readings = new HashMap<>();
-        int emptyLists = 0;
+        int notTaken = 0;
         for (int number = 0; number < OWNERS; number++) {
-            SimulatedOwner owner = new SimulatedOwner(FIRST_OWNER_SEED + number);
+            SimulatedOwner owner = new SimulatedOwner(firstOwner + number);
             Set<String> liked = topicsOf.entrySet().stream()
                     .filter(item -> item.getValue().stream().anyMatch(owner.taste()::contains))
                     .map(Map.Entry::getKey)
                     .collect(Collectors.toSet());
-            emptyLists += owner(owner, liked, topicsOf.keySet(), readings);
+            notTaken += owner(owner, liked, topicsOf.keySet(), readings);
         }
-        learningReport(readings, emptyLists);
+        return new Seeds(name, firstOwner, companySeed, readings, notTaken);
     }
 
     /** @return the actions that could not be taken as nothing was shown */
@@ -239,22 +265,32 @@ class InterestEvaluation {
         return suggestions.top(ItemType.COMPANY, 10).items().stream().map(found -> found.item().id()).toList();
     }
 
-    private void learningReport(Map<Integer, List<Reading>> readings, int emptyLists) {
+    private void learningIntroduction() {
         line("## 1. Learning (simulated)");
         line("");
-        line("%d simulated owners (seeds %d to %d) over %d made-up companies (seed %d), each with one topic "
-                .formatted(OWNERS, FIRST_OWNER_SEED, FIRST_OWNER_SEED + OWNERS - 1, SIMULATED_COMPANIES,
-                        COMPANY_SEED)
-                + "or, for two in five, two of the " + MadeUpData.TOPICS.size() + " topics. An owner likes any "
-                + "company with one of three hidden topics, hints at one of the three, then acts on a company "
-                + "picked evenly from the ten shown: a liked one is saved or opened (half each), another is "
-                + "dismissed, and one judgement in five is the wrong way round. " + ACTIONS_A_DAY
-                + " actions make a day.");
+        line("%d simulated owners over %d made-up companies, each with one topic or, for two in five, two of the "
+                .formatted(OWNERS, SIMULATED_COMPANIES)
+                + MadeUpData.TOPICS.size() + " topics. An owner likes any company with one of three hidden topics, "
+                + "hints at one of the three, then acts on a company picked evenly from those shown, at most ten: "
+                + "a liked one is saved or opened (half each), another is dismissed, and one judgement in five is "
+                + "the wrong way round. " + ACTIONS_A_DAY + " actions make a day.");
         line("");
         line("Precision@10 is the liked companies among the ten places, out of ten: an empty place is a miss. "
                 + "Mean over the owners. All three lists leave out the same saved and dismissed companies. "
                 + "\"Hint only\" ranks by the hint and learns nothing; \"random\" is the expected value of ten "
-                + "picked at random.");
+                + "picked at random. Saved and dismissed companies leave the lists, so fewer liked ones remain "
+                + "to be found as actions go on: compare the columns of a row rather than one row with another.");
+        line("");
+        line("A list holds at most 3 companies of a topic, so it is often shorter than ten. The share of shown "
+                + "that is liked is averaged over the lists that are not empty only, so read it beside the "
+                + "owners shown nothing.");
+        line("");
+    }
+
+    private void learningReport(Seeds seeds) {
+        Map<Integer, List<Reading>> readings = seeds.readings();
+        line("### %s (owners %d to %d, companies %d)".formatted(seeds.name(), seeds.firstOwner(),
+                seeds.firstOwner() + OWNERS - 1, seeds.companies()));
         line("");
         line("| Actions | Learned, precision@10 (simulated) | Hint only (simulated) | Random (simulated) |");
         line("|---|---|---|---|");
@@ -262,19 +298,14 @@ class InterestEvaluation {
                 mean(readings.get(checkpoint), Reading::learned), mean(readings.get(checkpoint), Reading::hintOnly),
                 mean(readings.get(checkpoint), Reading::random))));
         line("");
-        line("Saved and dismissed companies leave the lists, so fewer liked ones remain to be found as actions "
-                + "go on: compare the columns of a row rather than one row with another.");
-        line("");
-        line("A list holds at most 3 companies of a topic, so it is often shorter than ten:");
-        line("");
-        line("| Actions | Learned: list length | Learned: share of shown liked | Hint only: list length "
-                + "| Hint only: share of shown liked |");
+        line("| Actions | Learned: list length | Learned: share of shown liked (non-empty lists) "
+                + "| Hint only: list length | Hint only: share of shown liked (non-empty lists) |");
         line("|---|---|---|---|---|");
         CHECKPOINTS.forEach(checkpoint -> line("| %d | %s | %s | %s | %s |".formatted(checkpoint,
                 mean(readings.get(checkpoint), Reading::learnedLength),
-                mean(readings.get(checkpoint), Reading::learnedShown),
+                mean(nonEmpty(readings.get(checkpoint), Reading::learnedLength), Reading::learnedShown),
                 mean(readings.get(checkpoint), Reading::hintOnlyLength),
-                mean(readings.get(checkpoint), Reading::hintOnlyShown))));
+                mean(nonEmpty(readings.get(checkpoint), Reading::hintOnlyLength), Reading::hintOnlyShown))));
         line("");
         line("| Actions | Learned: owners shown nothing | Hint only: owners shown nothing |");
         line("|---|---|---|");
@@ -289,8 +320,46 @@ class InterestEvaluation {
                         .formatted(count(last, r -> r.learned() == r.hintOnly()),
                                 count(last, r -> r.learned() < r.hintOnly()),
                                 count(last, r -> r.learned() <= r.random()))
-                + "nothing was shown: %d of %d.".formatted(emptyLists, OWNERS * CHECKPOINTS.getLast()));
+                + "nothing was shown: %d of %d.".formatted(seeds.actionsNotTaken(),
+                        OWNERS * CHECKPOINTS.getLast()));
         line("");
+    }
+
+    private void comparison() {
+        line("### Before and after the change to dismissals");
+        line("");
+        line("Until 2027-01-01 a dismissal was subtracted from a topic's strength, which could reach zero; now it "
+                + "only scales the strength down (RFC 0008, section 3). Each cell is before / now, with the same "
+                + "simulated owners and companies. \"Hint only\" changes too, as it leaves out what the learning "
+                + "run saved and dismissed.");
+        line("");
+        line("The \"before\" figures were recorded from an earlier run of the old rule on "
+                + "2027-01-01, are copied into the evaluation as constants and cannot be "
+                + "reproduced by the script, which measures only the \"now\" figures. The held-out "
+                + "\"before\" rows come from that same run: the evaluation, already extended with "
+                + "the held-out seeds, run with the ranking code as it was before the change.");
+        line("");
+        line("| Seeds | Actions | Precision@10 | Hint only | List length | Share of shown liked (non-empty lists) "
+                + "| Owners shown nothing |");
+        line("|---|---|---|---|---|---|---|");
+        for (int set = 0; set < learning.size(); set++) {
+            for (int i = 0; i < CHECKPOINTS.size(); i++) {
+                List<Reading> now = learning.get(set).readings().get(CHECKPOINTS.get(i));
+                List<String> before = BEFORE.get(set).get(i);
+                line("| %s | %d | %s / %s | %s / %s | %s / %s | %s / %s | %s / %d |".formatted(
+                        learning.get(set).name(), CHECKPOINTS.get(i),
+                        before.get(0), mean(now, Reading::learned),
+                        before.get(1), mean(now, Reading::hintOnly),
+                        before.get(2), mean(now, Reading::learnedLength),
+                        before.get(3), mean(nonEmpty(now, Reading::learnedLength), Reading::learnedShown),
+                        before.get(4), count(now, r -> r.learnedLength() == 0)));
+            }
+        }
+        line("");
+    }
+
+    private static List<Reading> nonEmpty(List<Reading> readings, Function<Reading, Double> length) {
+        return readings.stream().filter(reading -> length.apply(reading) > 0).toList();
     }
 
     private static long count(List<Reading> readings, java.util.function.Predicate<Reading> holds) {
@@ -534,6 +603,9 @@ class InterestEvaluation {
                 times.add(taken);
             }
         }
+        if (type == ItemType.COMPANY) {
+            companyMedians.put(method, Measures.percentile(times, 50));
+        }
         return "| %s | %s | %s |".formatted(type == ItemType.COMPANY ? "Companies" : "Funds",
                 method == SuggestionMethod.GRAPH ? "Neo4j" : "Java", spread(times));
     }
@@ -573,9 +645,30 @@ class InterestEvaluation {
         line("- Learning was simulated on companies only, with " + SIMULATED_COMPANIES + " of them. The app "
                 + "holds far fewer today, and with few companies the lists are much shorter.");
         line("- The shortlist signal and decay over long gaps are not simulated.");
+        line(earlyLead());
+        line("- The change to dismissals has a cost: after actions, a smaller share of what is shown is liked than "
+                + "before (see the comparison above). A topic liked once by mistake now stays at a low share "
+                + "instead of being wiped out. And where only one topic has a strength, dismissals no longer lower "
+                + "its companies' match; only the dismissed ones are hidden.");
+        line("- The low precision@10 at the start comes mostly from short lists, not wrong ones: the limit of 3 "
+                + "per topic leaves places empty, and an empty place is a miss.");
+        line("- The simulated owner never sets a new hint or undoes a dismissal, so a list that empties stays "
+                + "empty to the end of the run.");
+        double neo4j = companyMedians.get(SuggestionMethod.GRAPH);
+        double java = companyMedians.get(SuggestionMethod.SIMPLE);
+        line("- Neo4j is %s than Java here: a median of %s ms against %s ms for a company list."
+                .formatted(neo4j > java ? "slower" : "not slower", short1(neo4j), short1(java)));
         line("- Agreement covers generated links among the topics of one topic file.");
         line("- Recovery and speed were measured on one machine, with whatever else it was doing. They are not "
                 + "a load test: one user, one call at a time.");
+    }
+
+    private String earlyLead() {
+        return "- At 10 actions learning is barely ahead of the hint alone: " + learning.stream()
+                .map(seeds -> "%s against %s (%s)".formatted(mean(seeds.readings().get(10), Reading::learned),
+                        mean(seeds.readings().get(10), Reading::hintOnly),
+                        seeds.name().toLowerCase(Locale.ROOT)))
+                .collect(Collectors.joining(", ")) + ".";
     }
 
     private void write() {

@@ -25,10 +25,11 @@ class LearningTest {
 
         learn();
 
-        // clean energy 6; banking 5/2 + 1/2 - 3 = 0; technology 5/2 + 1/2 = 3
+        // banking: 5/2 + 1/2 = 3 for it and 3 against, so 3 x 3/6; technology 5/2 + 1/2 = 3
         assertStrength("clean-energy", "6");
+        assertStrength("banking", "1.5");
         assertStrength("technology", "3");
-        assertThat(fixture.store.stored).containsOnlyKeys("clean-energy", "technology");
+        assertThat(fixture.store.stored).containsOnlyKeys("clean-energy", "banking", "technology");
     }
 
     @Test
@@ -56,12 +57,29 @@ class LearningTest {
     }
 
     @Test
-    void aStrengthIsNeverBelowZero() {
+    void aTopicThatWasOnlyDismissedHasNoStrength() {
         record(ActivityKind.DISMISSED, fixture.solarRef);
 
         learn();
 
         assertThat(fixture.store.stored).isEmpty();
+    }
+
+    @Test
+    void dismissalsLowerATopicButNeverRemoveIt() {
+        fixture.service.setHint(List.of("clean-energy"));
+        record(ActivityKind.DISMISSED, fixture.solarRef);
+        learn();
+        // 6 for it and 3 against: 6 x 6/9
+        assertStrength("clean-energy", "4");
+
+        // Bank Co's dismissal counts against its own two topics only.
+        record(ActivityKind.DISMISSED, fixture.bankRef);
+        record(ActivityKind.DISMISSED, fixture.fundRef);
+        fixture.passDays(45);
+        learn();
+        // Both sides fade alike, so the strength halves with them.
+        assertStrength("clean-energy", "2");
     }
 
     @Test

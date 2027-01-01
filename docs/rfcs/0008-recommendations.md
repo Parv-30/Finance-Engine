@@ -88,15 +88,28 @@ not know whether a given fund accepts one and does not claim it.
 | Hint, for each chosen topic | 6 | a head start that fades, so that behaviour takes over |
 | Save | 5 | new button; Unsave removes the contribution; a saved item leaves the suggestions and is listed apart |
 | Shortlist saved | 3, shared equally by the companies that passed | from an event of `research` |
-| Dismiss ("not for me") | -3 | also hides that item until undone |
+| Dismiss ("not for me") | 3, against | lowers its topics but never removes one; also hides that item until undone |
 | Open a company or fund | 1 | at most once per item per day |
 
 An item's weight is split equally between its topics. For each topic, with a half-life of
 **45 days**:
 
-`strength = max(0, sum of weight x 2^(-age / 45 days))`
+`for = sum of weight x 2^(-age / 45 days)` over every signal but dismissals
+
+`against = the same sum over dismissals`
+
+`strength = for x for / (for + against)`, and 0 if nothing is for the topic
 
 `share = strength / sum of all strengths`
+
+So dismissals take from a topic the fraction of what was said about it that was against it:
+6 for and 3 against leaves 4. They cannot bring a hinted, saved or opened topic to zero.
+
+Until 2027-01-01 the dismissals were subtracted (`max(0, for - against)`). In the
+[simulation](../research/interest-evaluation.md) that zeroed most topics, the remaining
+ones ran out of unseen companies, and lists emptied. The price of the change: a topic liked
+once by mistake stays in the list at a low share, and where only one topic has a strength,
+its share is 1 however often its items are dismissed (the dismissed items are still hidden).
 
 All parts fade at the same rate, so a long break does not reorder anything; it only means
 that new actions count for more than old ones. Age uses the injected `Clock`.
@@ -117,7 +130,9 @@ Worked example: strengths Clean energy 6 and Banking 2 give shares 0.75 and 0.25
 tagged Clean energy scores 0.75; one tagged Power and energy scores 0.375; one tagged
 Banking and Technology scores 0.177.
 
-- Companies and funds are two separate lists; at most 3 per topic in each
+- Companies and funds are two separate lists; at most 3 per topic in each. The limit keeps a
+  list from being one topic, and also makes it shorter than asked for when few topics have
+  a strength (in the simulation 4.4 of 10 places are filled straight after a one-topic hint)
 - Equal companies are ordered by name. Equal funds are ordered by the existing fund ranking
   (past returns), then name
 - The company score or fund rank may be shown beside a card as a fact; it never changes

@@ -42,7 +42,7 @@ class Strengths {
     private static final BigDecimal HINT = BigDecimal.valueOf(6);
     private static final BigDecimal SAVE = BigDecimal.valueOf(5);
     private static final BigDecimal SHORTLIST = BigDecimal.valueOf(3);
-    private static final BigDecimal DISMISS = BigDecimal.valueOf(-3);
+    private static final BigDecimal DISMISS = BigDecimal.valueOf(3);
     private static final BigDecimal OPEN = BigDecimal.ONE;
 
     /** @param counts how many of each signal are behind the strength */
@@ -117,7 +117,8 @@ class Strengths {
     private class Tally {
 
         private final LocalDate today;
-        private final Map<String, BigDecimal> sums = new HashMap<>();
+        private final Map<String, BigDecimal> favour = new HashMap<>();
+        private final Map<String, BigDecimal> against = new HashMap<>();
         /** A shortlist counts once for a topic, however many of its companies have it. */
         private final Map<String, Map<Signal, Set<Object>>> behind = new HashMap<>();
 
@@ -128,7 +129,7 @@ class Strengths {
         void add(String topic, BigDecimal weight, Activity activity, Signal signal) {
             BigDecimal aged = weight.multiply(
                     decay.after(ChronoUnit.DAYS.between(activity.day(), today)), PRECISION);
-            sums.merge(topic, aged, BigDecimal::add);
+            (signal == Signal.DISMISS ? against : favour).merge(topic, aged, BigDecimal::add);
             Object counted = signal == Signal.SHORTLIST ? activity.sourceEventId() : new Object();
             behind.computeIfAbsent(topic, any -> new EnumMap<>(Signal.class))
                     .computeIfAbsent(signal, any -> new HashSet<>())
@@ -137,8 +138,9 @@ class Strengths {
 
         Map<String, Learned> positive() {
             Map<String, Learned> learned = new LinkedHashMap<>();
-            new ArrayList<>(sums.keySet()).forEach(topic -> {
-                BigDecimal strength = sums.get(topic).setScale(SCALE, RoundingMode.HALF_UP);
+            // A topic only dismissed has nothing in its favour, and so no strength.
+            new ArrayList<>(favour.keySet()).forEach(topic -> {
+                BigDecimal strength = strength(favour.get(topic), against.getOrDefault(topic, BigDecimal.ZERO));
                 if (strength.signum() > 0) {
                     Map<Signal, Integer> counts = new EnumMap<>(Signal.class);
                     behind.get(topic).forEach((signal, seen) -> counts.put(signal, seen.size()));
@@ -146,6 +148,16 @@ class Strengths {
                 }
             });
             return learned;
+        }
+
+        /**
+         * What is for the topic, scaled by how much of all that was said of it is for it. Taking
+         * dismissals away instead left topics at zero and lists empty (RFC 0008, section 3).
+         */
+        private BigDecimal strength(BigDecimal inFavour, BigDecimal dismissed) {
+            return inFavour.multiply(inFavour, PRECISION)
+                    .divide(inFavour.add(dismissed), PRECISION)
+                    .setScale(SCALE, RoundingMode.HALF_UP);
         }
     }
 }
