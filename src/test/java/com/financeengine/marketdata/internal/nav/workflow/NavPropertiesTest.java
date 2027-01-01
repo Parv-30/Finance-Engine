@@ -53,6 +53,8 @@ class NavPropertiesTest {
         assertThat(nav.maxHeldPercent()).isEqualByComparingTo(new BigDecimal("5"));
         assertThat(nav.overlapDays()).isEqualTo(7);
         assertThat(nav.maxRangeDays()).isEqualTo(31);
+        assertThat(nav.maxJumpPercent()).isEqualByComparingTo(new BigDecimal("25"));
+        assertThat(nav.jumpMaxGapDays()).isEqualTo(30);
     }
 
     // Reads the file only, so nothing is contacted.
@@ -84,6 +86,8 @@ class NavPropertiesTest {
             "overlap-days=-1|overlap-days",
             "max-range-days=32|max-range-days",
             "max-range-days=8|max-range-days",
+            "max-jump-percent=0|max-jump-percent",
+            "jump-max-gap-days=-1|jump-max-gap-days",
             "zone=|zone"})
     void aBadValueStopsStartupNamingTheProperty(String setting, String property) {
         application.withPropertyValues("finance.marketdata.nav." + setting).run(context -> {

@@ -25,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 class JdbcHeldReview implements HeldReview {
 
     private static final String EVENT = "marketdata.nav-corrected";
-    private static final Set<String> CORRECTABLE =
-            Set.of(HoldReason.DIFFERS_FROM_STORED.text(), HoldReason.CONFLICTING_PRICES.text());
+    private static final Set<String> CORRECTABLE = Set.of(HoldReason.DIFFERS_FROM_STORED.text(),
+            HoldReason.CONFLICTING_PRICES.text(), HoldReason.PRICE_JUMP.text());
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final NavTables tables;
@@ -80,7 +80,8 @@ class JdbcHeldReview implements HeldReview {
             throw new HeldRowNotAllowedException("The row is already accepted");
         }
         NavRow row = price(entry).orElseThrow(() -> new HeldRowNotAllowedException(
-                "Only a price above zero that differs from the stored one or is in a conflict can be accepted"));
+                "Only a price above zero that differs from the stored one, is in a conflict or moved too far "
+                        + "can be accepted"));
         NavKey key = NavKey.of(row);
         BigDecimal stored = tables.storedNavs(Set.of(key)).get(key);
         Instant now = clock.instant();

@@ -53,6 +53,8 @@ test('only undecided rows are open, and their number is shown beside the menu', 
 test('each reason is said in plain words, and an unknown one is shown as it came', () => {
   assert.match(whyHeld('differs from the stored NAV'), /different from the one already saved/);
   assert.match(whyHeld('zero NAV after a real price'), /price of zero/);
+  assert.match(whyHeld('price moved too far from the earlier price'), /very different from the fund’s earlier one/);
+  assert.match(whyHeld('price moved too far from the earlier price'), /saved the next time they are loaded/);
   assert.equal(whyHeld('something new'), 'something new');
 });
 
@@ -76,6 +78,7 @@ test('rejecting says that waiting purchases stay waiting, where the date is left
     'wrong field count',
     'NAV is not a decimal of zero or more',
     'zero NAV after a real price',
+    'price moved too far from the earlier price',
     'conflicting prices for this scheme and date',
   ]) {
     assert.match(rejectWarning(reason, readLine(LATEST), null), /purchases waiting .* stay waiting/, reason);

@@ -38,7 +38,7 @@ class NavCollectionWorkflowTest {
         URI unused = URI.create("http://127.0.0.1:1/unused");
         var properties = new NavProperties(unused, unused, historyEnabled, scheduleEnabled, INDIA,
                 Path.of("unused"), 1000, 1, BigDecimal.TEN, 7, 31, true,
-                Duration.ofMinutes(2));
+                Duration.ofMinutes(2), new BigDecimal("25"), 30);
         Clock clock = Clock.fixed(Instant.parse("2026-12-23T10:00:00Z"), ZoneOffset.UTC);
         return new NavCollectionWorkflow(source, loader, coverage, clock, properties).definition();
     }

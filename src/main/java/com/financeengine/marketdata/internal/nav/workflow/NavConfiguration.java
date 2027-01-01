@@ -32,7 +32,8 @@ class NavConfiguration {
 
     @Bean
     NavLoader navLoader(NavProperties nav, JdbcTemplate jdbc, Clock clock) {
-        return new NavLoader(jdbc, clock, nav.zone(), new NavChecks(nav.minRows(), nav.maxHeldPercent()));
+        return new NavLoader(jdbc, clock, nav.zone(), new NavChecks(nav.minRows(), nav.maxHeldPercent(),
+                nav.maxJumpPercent(), nav.jumpMaxGapDays()));
     }
 
     @Bean

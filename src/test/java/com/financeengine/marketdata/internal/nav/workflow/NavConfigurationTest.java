@@ -13,6 +13,7 @@ import com.financeengine.marketdata.internal.nav.profile.ReadingProfiles;
 import com.financeengine.marketdata.internal.nav.profile.Separator;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,7 +41,7 @@ class NavConfigurationTest {
         }
         NavProperties nav = new NavProperties(URI.create("http://127.0.0.1:1/latest"),
                 URI.create("http://127.0.0.1:1/history"), true, false, null, cache, 1000, 1, null, 7, 31, false,
-                Duration.ofMinutes(2));
+                Duration.ofMinutes(2), new BigDecimal("25"), 30);
 
         NavSource source = new NavConfiguration().navSource(nav, Clock.systemUTC(), profiles);
 

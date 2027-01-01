@@ -128,14 +128,69 @@ final class NavTables {
         return values;
     }
 
-    /** The open rows held for an unreadable NAV that say they leave one of the keys without a price. */
-    List<HeldEntry> openUnreadableNavs(Collection<NavKey> keys) {
+    /** What is stored on either side of each key that has anything, in one query for them all. */
+    Map<NavKey, StoredAround> storedAround(Collection<NavKey> keys) {
+        Map<NavKey, StoredAround> around = new HashMap<>();
+        String jump = """
+                select %s(gap_date) from marketdata.nav_held
+                where gap_scheme_code = wanted.scheme_code and gap_date %s wanted.nav_date and reason = '%s'
+                """;
+        String price = """
+                select nav_date, nav from marketdata.nav
+                where nav.scheme_code = wanted.scheme_code and nav.nav_date %s wanted.nav_date
+                order by nav.nav_date %s
+                limit 1
+                """;
+        queryByKey("""
+                select wanted.scheme_code, wanted.nav_date, earlier.nav_date, earlier.nav, later.nav_date, later.nav,
+                    (%s), (%s)
+                from unnest(?::integer[], ?::date[]) as wanted (scheme_code, nav_date)
+                left join lateral (%s) as earlier on true
+                left join lateral (%s) as later on true
+                """.formatted(
+                        jump.formatted("max", "<", HoldReason.PRICE_JUMP.text()),
+                        jump.formatted("min", ">", HoldReason.PRICE_JUMP.text()),
+                        price.formatted("<", "desc"),
+                        price.formatted(">", "asc")), keys, row -> {
+            var found = new StoredAround(price(row, 3), price(row, 5), row.getObject(7, LocalDate.class),
+                    row.getObject(8, LocalDate.class));
+            if (found.earlier() != null || found.later() != null || found.lastJump() != null
+                    || found.nextJump() != null) {
+                around.put(key(row), found);
+            }
+        });
+        return around;
+    }
+
+    /** The prices the owner rejected when they were held as jumps, for those of the keys that have one. */
+    Map<NavKey, Set<BigDecimal>> rejectedJumps(Collection<NavKey> keys) {
+        Map<NavKey, Set<BigDecimal>> values = new HashMap<>();
+        queryByKey("""
+                select gap_scheme_code, gap_date, raw_line, line_number, source from marketdata.nav_held
+                join unnest(?::integer[], ?::date[]) as wanted (gap_scheme_code, gap_date)
+                    using (gap_scheme_code, gap_date)
+                join marketdata.nav_file on nav_file.sha256 = nav_held.file_sha256
+                where resolution = 'REJECTED' and reason = '%s'
+                """.formatted(HoldReason.PRICE_JUMP.text()), keys, row -> {
+            NavKey key = key(row);
+            NavParser.row(NavLayout.valueOf(row.getString(5)), row.getInt(4), row.getString(3))
+                    .ifPresent(line -> values.computeIfAbsent(key, any -> new TreeSet<>()).add(line.nav()));
+        });
+        return values;
+    }
+
+    /**
+     * The open rows, held for an unreadable NAV or a jump, that say they leave one of the keys without
+     * a price.
+     */
+    List<HeldEntry> openGapPrices(Collection<NavKey> keys) {
         List<HeldEntry> entries = new ArrayList<>();
         queryByKey(HELD_ENTRIES + """
                 join unnest(?::integer[], ?::date[]) as wanted (gap_scheme_code, gap_date)
                     using (gap_scheme_code, gap_date)
-                where held.resolution is null and held.reason = '%s'
-                """.formatted(HoldReason.BAD_NAV.text()), keys, row -> entries.add(toEntry(row, 0)));
+                where held.resolution is null and held.reason in ('%s', '%s')
+                """.formatted(HoldReason.BAD_NAV.text(), HoldReason.PRICE_JUMP.text()), keys,
+                row -> entries.add(toEntry(row, 0)));
         return entries;
     }
 
@@ -340,6 +395,11 @@ final class NavTables {
             setTexts(statement, 1, codes);
             setTexts(statement, 2, dates);
         }, onRow);
+    }
+
+    private static StoredAround.Price price(ResultSet row, int column) throws SQLException {
+        LocalDate date = row.getObject(column, LocalDate.class);
+        return date == null ? null : new StoredAround.Price(date, row.getBigDecimal(column + 1));
     }
 
     private static NavKey key(ResultSet row) throws SQLException {

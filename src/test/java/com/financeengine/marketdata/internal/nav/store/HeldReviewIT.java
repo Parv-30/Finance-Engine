@@ -71,11 +71,11 @@ class HeldReviewIT {
     @Test
     void acceptingADifferingRowReplacesThePriceAndRecordsAndPublishesIt() {
         load("aa", history("900001;10.5;21-Dec-2026"));
-        load("bb", history("900001;5;20-Dec-2026", "900001;10.60;21-Dec-2026"));
+        load("bb", history("900001;10;20-Dec-2026", "900001;10.60;21-Dec-2026"));
 
         review.accept(idOf("10.60"));
 
-        assertThat(navs()).containsExactly("900001 2026-12-20 5 bb 2", "900001 2026-12-21 10.60 bb 3");
+        assertThat(navs()).containsExactly("900001 2026-12-20 10 bb 2", "900001 2026-12-21 10.60 bb 3");
         assertThat(changes()).containsExactly("900001 2026-12-21 10.5 10.60 " + idOf("10.60"));
         assertThat(decisions()).containsExactly("10.60 ACCEPTED");
         assertThat(published()).containsExactly("marketdata.nav-corrected 1 "
@@ -387,6 +387,131 @@ class HeldReviewIT {
         });
     }
 
+    @Test
+    void aJumpIsHeldUntilTheOwnerAcceptsIt() {
+        load("aa", history("900001;100;18-Dec-2026"));
+
+        NavLoad load = load("bb", history("900001;10000;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(0, 1, 0));
+        assertThat(navs()).containsExactly("900001 2026-12-18 100 aa 2");
+        assertThat(review.rows(50)).singleElement()
+                .satisfies(row -> assertThat(row.reason()).isEqualTo(HoldReason.PRICE_JUMP.text()))
+                .satisfies(row -> assertThat(row.acceptable()).isTrue());
+
+        review.accept(idOf("10000"));
+
+        assertThat(navs()).containsExactly("900001 2026-12-18 100 aa 2", "900001 2026-12-21 10000 bb 2");
+        assertThat(decisions()).containsExactly("10000 ACCEPTED");
+        assertThat(published()).singleElement().asString().contains("\"oldNav\":null", "\"newNav\":\"10000\"");
+    }
+
+    @Test
+    void aRejectedJumpIsNeverStoredOrAskedAboutAgain() {
+        String first = history("900001;100;18-Dec-2026");
+        String jump = history("900001;10000;21-Dec-2026");
+        load("aa", first);
+        load("bb", jump);
+        review.reject(idOf("10000"));
+        List<String> held = held();
+
+        assertThat(load("bb", jump).counts()).isEqualTo(new LoadCounts(0, 0, 0));
+        assertThat(load("cc", history("900001;10000.00;21-Dec-2026")).counts()).isEqualTo(new LoadCounts(0, 0, 0));
+        assertThat(navs()).containsExactly("900001 2026-12-18 100 aa 2");
+
+        assertThat(load("dd", history("900001;101;21-Dec-2026")).counts()).isEqualTo(new LoadCounts(1, 0, 0));
+        assertThat(load("bb", jump).counts()).isEqualTo(new LoadCounts(0, 0, 0));
+        assertThat(held()).isEqualTo(held);
+    }
+
+    @Test
+    void aNewLevelNeedsOneAcceptanceAndAReload() {
+        String file = history("900001;100;16-Dec-2026", "900001;10000;17-Dec-2026",
+                "900001;10001;18-Dec-2026", "900001;10002;21-Dec-2026");
+        assertThat(load("aa", file).counts()).isEqualTo(new LoadCounts(1, 3, 0));
+
+        review.accept(idOf("10000"));
+        assertThat(load("aa", file).counts()).isEqualTo(new LoadCounts(2, 0, 0));
+
+        assertThat(navs()).hasSize(4);
+        assertThat(decisions()).containsExactly("10000 ACCEPTED", "10001 ACCEPTED", "10002 ACCEPTED");
+        assertThat(load("bb", history("900001;10003;22-Dec-2026")).counts()).isEqualTo(new LoadCounts(1, 0, 0));
+    }
+
+    @Test
+    void aLevelHeldForWeeksDoesNotPassWhenTheAcceptedPriceGrowsOld() {
+        load("aa", history("900001;100;02-Nov-2026"));
+        load("bb", history("900001;10000;16-Nov-2026"));
+        load("cc", history("900001;10001;01-Dec-2026"));
+
+        assertThat(load("dd", history("900001;10002;21-Dec-2026")).counts()).isEqualTo(new LoadCounts(0, 1, 0));
+
+        assertThat(navs()).containsExactly("900001 2026-11-02 100 aa 2");
+    }
+
+    @Test
+    void aNewSchemeAndAPriceAfterALongGapAreStored() {
+        load("aa", history("900001;100;02-Nov-2026"));
+
+        NavLoad load = load("bb", history("900001;10000;21-Dec-2026", "900002;10000;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(2, 0, 0));
+    }
+
+    @Test
+    void anOlderRangeLoadedLaterIsCheckedAgainstTheNewerPrices() {
+        load("aa", history("900001;100;01-Dec-2026"));
+
+        NavLoad load = load("bb", history("900001;10000;28-Oct-2026", "900001;100;30-Oct-2026",
+                "900001;101;31-Oct-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(2, 1, 0));
+    }
+
+    @Test
+    void aWholeWrongOlderRangeIsHeldAndSoIsTheOneBeforeIt() {
+        load("aa", history("900001;100;01-Dec-2026"));
+
+        assertThat(load("bb", history("900001;10000;02-Nov-2026", "900001;10001;30-Nov-2026")).counts())
+                .isEqualTo(new LoadCounts(0, 2, 0));
+        assertThat(load("cc", NavLayout.LATEST, LATEST_HEADER + "\n900001;-;-;Fund;;;10002;30-Oct-2026\n").counts())
+                .isEqualTo(new LoadCounts(0, 1, 0));
+        assertThat(navs()).containsExactly("900001 2026-12-01 100 aa 2");
+    }
+
+    @Test
+    void aLoadPreparedBeforeAPriceNearItWasStoredMustBePreparedAgain() {
+        NavLoad stale = prepare("aa", NavLayout.HISTORY, history("900001;10000;21-Dec-2026"));
+        load("bb", history("900001;100;18-Dec-2026"));
+
+        assertThatThrownBy(() -> apply(stale)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(load("aa", history("900001;10000;21-Dec-2026")).counts()).isEqualTo(new LoadCounts(0, 1, 0));
+    }
+
+    @Test
+    void aHeldJumpKeepsPurchasesOfItsDateWaiting() {
+        jdbc.update("insert into marketdata.nav_coverage (id, covered_through, full_from) "
+                + "values (1, '2026-12-23', '2026-12-01')");
+        load("aa", history("900001;100;18-Dec-2026", "900001;10000;21-Dec-2026", "900001;101;22-Dec-2026"));
+
+        assertThat(history.allotmentNav(900001, DAY, 10)).isEmpty();
+
+        review.accept(idOf("10000"));
+
+        assertThat(history.allotmentNav(900001, DAY, 10))
+                .hasValueSatisfying(point -> assertThat(point.date()).isEqualTo(DAY));
+    }
+
+    @Test
+    void aJumpOfAFundThatAFollowedOnlyLoadWouldNotStoreIsNotHeld() {
+        jdbc.update("insert into marketdata.followed_scheme (scheme_code) values (900001)");
+        NavLoad load = prepareFollowedOnly("aa", history("900001;100;18-Dec-2026", "900001;101;21-Dec-2026",
+                "900002;100;18-Dec-2026", "900002;10000;21-Dec-2026"));
+
+        assertThat(load.counts()).isEqualTo(new LoadCounts(2, 0, 0));
+    }
+
     /** Starts both while the held table is locked, so that neither has read anything when released. */
     private void atOnce(Runnable one, Runnable other) {
         List<CompletableFuture<Void>> started = new java.util.ArrayList<>();
@@ -473,6 +598,16 @@ class HeldReviewIT {
                 CLOCK.instant());
         try {
             return loader.prepare(file, NavParser.parse(layout, new StringReader(text)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private NavLoad prepareFollowedOnly(String sha256, String text) {
+        NavFile file = new NavFile(sha256, "http://localhost/" + sha256, "data/nav/" + sha256 + ".gz", 123,
+                CLOCK.instant());
+        try {
+            return loader.prepareFollowedOnly(file, NavParser.parse(NavLayout.HISTORY, new StringReader(text)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

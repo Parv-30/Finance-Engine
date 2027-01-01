@@ -50,7 +50,8 @@ class NavCatchUpIT {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         URI unused = URI.create("http://127.0.0.1:1/unused");
         var properties = new NavProperties(unused, unused, true, false, INDIA, Path.of("unused"), 1000, 1,
-                new BigDecimal("5"), 7, 31, true, Duration.ofMinutes(2));
+                new BigDecimal("5"), 7, 31, true, Duration.ofMinutes(2),
+                new BigDecimal("25"), 30);
         var loader = new NavLoader(jdbc, clock, INDIA, new NavChecks(1, new BigDecimal("5")));
         coverage = new NavCoverage(JdbcClient.create(jdbc));
         steps = new NavCollectionWorkflow(source, loader, coverage, clock, properties).definition().steps();

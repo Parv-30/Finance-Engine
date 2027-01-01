@@ -3,6 +3,7 @@ package com.financeengine.marketdata.internal.nav.store;
 import com.financeengine.engine.api.PermanentStepException;
 import com.financeengine.marketdata.api.Resolution;
 import com.financeengine.marketdata.internal.nav.parse.HeldLine;
+import com.financeengine.marketdata.internal.nav.parse.HoldReason;
 import com.financeengine.marketdata.internal.nav.parse.NavLayout;
 import com.financeengine.marketdata.internal.nav.parse.NavParser;
 import com.financeengine.marketdata.internal.nav.parse.NavRow;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -76,20 +78,25 @@ public class NavLoader {
         Set<NavKey> keys = parsed.rows().stream().map(NavKey::of).collect(Collectors.toSet());
         // Read before the prices, so that a correction made while sorting is noticed.
         long changes = tables.changeCount(keys);
-        NavSorting sorting = sort(parsed, keys, LocalDate.ofInstant(now, zone));
+        Predicate<NavRow> wanted = wanted(followedOnly || tables.isFollowedOnly(file.sha256()),
+                directGrowthToo || tables.isDirectGrowthToo(file.sha256()));
+        Set<NavKey> wantedKeys = parsed.rows().stream().filter(wanted).map(NavKey::of).collect(Collectors.toSet());
+        Sorted sorted = sort(parsed, keys, wantedKeys, LocalDate.ofInstant(now, zone));
+        NavSorting sorting = sorted.sorting();
+        keepWanted(wanted, sorting);
         requireFewHeld(sorting.heldCount(), parsed.dataRows());
-        keepWanted(followedOnly || tables.isFollowedOnly(file.sha256()),
-                directGrowthToo || tables.isDirectGrowthToo(file.sha256()), sorting);
 
         LoadCounts counts = new LoadCounts(sorting.inserts.size(), sorting.heldCount(),
                 sorting.skippedZeros.size());
         List<LocalDate> dates = sorting.inserts.keySet().stream().map(NavKey::date).sorted().toList();
         Collection<NavRow> schemes = newestPerScheme(sorting.accepted);
-        List<HeldLine> held = sorting.held.stream().sorted(HELD_ORDER).toList();
+        List<HeldLine> held = Stream.concat(sorting.held.stream(), sorting.jumps.stream().map(NavLoader::jump))
+                .sorted(HELD_ORDER)
+                .toList();
         List<NavRow> conflicting = sorting.conflicting.stream().sorted(Comparator.comparing(NavRow::rawLine)).toList();
         Runnable writes = () -> {
             tables.lockHeld();
-            requireStillAsSorted(sorting);
+            requireStillAsSorted(sorted);
             if (tables.changeCount(keys) != changes) {
                 throw new IllegalStateException("The owner corrected a price; load again");
             }
@@ -104,9 +111,13 @@ public class NavLoader {
                 dates.reversed().stream().findFirst(), writes);
     }
 
-    // ACCEPTED with its time is the record: the owner cannot accept a row held for an unreadable NAV.
+    private static HeldLine jump(NavRow row) {
+        return new HeldLine(row.lineNumber(), row.rawLine(), HoldReason.PRICE_JUMP, row.schemeCode(), row.date());
+    }
+
+    // ACCEPTED with its time is the record that the price is stored, whoever stored it.
     private void resolveStoredSinceHeld(Set<NavKey> keys, Instant now) {
-        List<HeldEntry> open = tables.openUnreadableNavs(keys);
+        List<HeldEntry> open = tables.openGapPrices(keys);
         Set<NavKey> heldKeys = open.stream()
                 .flatMap(entry -> NavParser.row(entry.layout(), entry.lineNumber(), entry.rawLine()).stream())
                 .map(NavKey::of)
@@ -115,28 +126,41 @@ public class NavLoader {
                 .forEach(id -> tables.resolve(id, Resolution.ACCEPTED, now));
     }
 
-    // Only what is stored is narrowed: the checks are of the whole file.
-    private void keepWanted(boolean followedOnly, boolean directGrowthToo, NavSorting sorting) {
-        if (followedOnly) {
-            Set<Integer> followed = tables.followedSchemes();
-            Predicate<NavRow> unwanted = row -> !followed.contains(row.schemeCode())
-                    && !(directGrowthToo && DirectGrowth.matches(row.category(), row.plan(), row.option()));
-            sorting.inserts.values().removeIf(unwanted);
-            sorting.accepted.removeIf(unwanted);
+    private Predicate<NavRow> wanted(boolean followedOnly, boolean directGrowthToo) {
+        if (!followedOnly) {
+            return row -> true;
         }
+        Set<Integer> followed = tables.followedSchemes();
+        return row -> followed.contains(row.schemeCode())
+                || directGrowthToo && DirectGrowth.matches(row.category(), row.plan(), row.option());
     }
 
-    private NavSorting sort(ParsedNavFile parsed, Set<NavKey> keys, LocalDate today) {
+    // The checks for unreadable, future and differing rows are of the whole file. A jump is not held for
+    // a price that would not be stored.
+    private static void keepWanted(Predicate<NavRow> wanted, NavSorting sorting) {
+        sorting.inserts.values().removeIf(wanted.negate());
+        sorting.accepted.removeIf(wanted.negate());
+        sorting.jumps.removeIf(wanted.negate());
+    }
+
+    // What is around a price is looked up only for the keys that may be stored.
+    private Sorted sort(ParsedNavFile parsed, Set<NavKey> keys, Set<NavKey> wantedKeys, LocalDate today) {
         Map<NavKey, BigDecimal> stored = tables.storedNavs(keys);
         Set<NavKey> recordedConflicts = tables.recordedConflicts(keys);
         Map<Integer, LocalDate> firstPrices = tables.firstPriceDates(parsed.rows().stream()
                 .filter(row -> row.nav().signum() == 0)
                 .map(NavRow::schemeCode)
                 .collect(Collectors.toSet()));
-        return NavSorting.of(parsed, today, stored, recordedConflicts, tables.turnedDown(keys), firstPrices);
+        Set<NavKey> unstored = wantedKeys.stream().filter(key -> !stored.containsKey(key)).collect(Collectors.toSet());
+        Map<NavKey, StoredAround> around = tables.storedAround(unstored);
+        NavSorting sorting = NavSorting.of(parsed, today, stored, recordedConflicts, tables.turnedDown(keys),
+                firstPrices, tables.rejectedJumps(wantedKeys), around,
+                new JumpLimit(checks.maxJumpPercent(), checks.jumpMaxGapDays()));
+        return new Sorted(sorting, unstored, around);
     }
 
-    private void requireStillAsSorted(NavSorting sorting) {
+    private void requireStillAsSorted(Sorted sorted) {
+        NavSorting sorting = sorted.sorting();
         Set<NavKey> unblocked = new HashSet<>(sorting.inserts.keySet());
         unblocked.addAll(sorting.skippedZeros);
         if (!tables.recordedConflicts(unblocked).isEmpty()) {
@@ -146,6 +170,17 @@ public class NavLoader {
         if (!tables.storedNavs(unstored).isEmpty()) {
             throw new IllegalStateException("Another load stored a price for a conflicting key; load again");
         }
+        // Another load or the owner may have stored or held a price near one of these dates.
+        if (!tables.storedAround(sorted.lookedUp()).equals(sorted.around())) {
+            throw new IllegalStateException("A price near one of these dates has changed; load again");
+        }
+    }
+
+    /**
+     * @param lookedUp the keys whose surroundings were read
+     * @param around what was read for them, which the sorting rests on
+     */
+    private record Sorted(NavSorting sorting, Set<NavKey> lookedUp, Map<NavKey, StoredAround> around) {
     }
 
     private void requireEnoughRows(ParsedNavFile parsed) {

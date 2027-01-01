@@ -78,9 +78,10 @@ class NavDirectGrowthBackfillIT {
         jdbc.sql("insert into marketdata.nav_file (sha256, source, url, path, size_bytes, fetched_at, followed_only) "
                 + "values ('earlier', 'HISTORY', 'url', 'earlier.gz', 1, '2025-02-01T00:00:00Z', true)").update();
         String date = DateTimeFormatter.ofPattern("dd-MMM-uuuu", Locale.ENGLISH).format(covered);
+        // Near the publisher's 10.1, or the reload would hold fund 2's price as a jump.
         new JobTestFiles(cache, loader, transaction).load("earlier", EQUITY,
                 "1;Made-up Fund 1;Regular Plan;Growth;;;11;" + date,
-                "2;Made-up Fund 2;Direct Plan;Growth;;;22;" + date,
+                "2;Made-up Fund 2;Direct Plan;Growth;;;12;" + date,
                 "3;Made-up Fund 3;Regular Plan;Growth;;;33;" + date);
         assertThat(column("select scheme_code from marketdata.nav")).containsExactly("1");
         PUBLISHER.schemes(5);
@@ -98,7 +99,7 @@ class NavDirectGrowthBackfillIT {
                 target + ".." + target.plusDays(30));
         assertThat(column("select distinct scheme_code from marketdata.nav order by 1")).containsExactly("1", "2");
         assertThat(column("select nav::numeric(10, 0) from marketdata.nav where scheme_code = 2 "
-                + "and nav_date = '" + covered + "'")).containsExactly("22");
+                + "and nav_date = '" + covered + "'")).containsExactly("12");
         assertThat(column("select count(*) from marketdata.nav_file where followed_only and direct_growth_too"))
                 .containsExactly("3");
         assertThat(column("select files_from from marketdata.nav_coverage")).containsExactly(target.toString());

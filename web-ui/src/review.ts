@@ -10,8 +10,9 @@ export interface HeldFacts {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CONFLICT = 'conflicting prices for this scheme and date';
+const JUMP = 'price moved too far from the earlier price';
 // Rejecting these leaves the server still counting the date as missing a price.
-const LEAVES_A_GAP = ['wrong field count', 'NAV is not a decimal of zero or more', 'zero NAV after a real price', CONFLICT];
+const LEAVES_A_GAP = ['wrong field count', 'NAV is not a decimal of zero or more', 'zero NAV after a real price', CONFLICT, JUMP];
 
 const WHY: Record<string, string> = {
   'wrong field count': 'The line in the file is damaged: it does not have the expected parts.',
@@ -22,6 +23,10 @@ const WHY: Record<string, string> = {
   'differs from the stored NAV': 'The file gave a price different from the one already saved.',
   [CONFLICT]: 'The file gave two different prices for the same day.',
   'zero NAV after a real price': 'The file gave a price of zero for a fund that had a real price before.',
+  [JUMP]:
+    'This price is very different from the fund’s earlier one, so it was not saved. ' +
+    'Check it with the fund company before you accept it. If you accept it, other days held at the ' +
+    'new price are saved the next time they are loaded.',
 };
 
 export function whyHeld(reason: string): string {

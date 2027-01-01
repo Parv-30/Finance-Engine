@@ -124,6 +124,11 @@ finance:
       # The shortest time between two of its requests. Below 2m the application does not start,
       # unless history-url is on this computer.
       backfill-gap: 2m
+      # A new price that moved further than this from the fund's earlier one is held for review;
+      # twice as far is allowed over more than a week. Prices further apart than the gap in days
+      # are not compared.
+      max-jump-percent: 25
+      jump-max-gap-days: 30
   portfolio:
     # Check these three against a statement. A wrong value changes units worked out from then on.
     stamp-duty-percent: 0.005

@@ -22,6 +22,8 @@ import org.springframework.validation.annotation.Validated;
  * @param backfillEnabled false stops a backfill being started, and a running one asking for more
  * @param backfillGap the shortest time between two requests of a backfill; at least 2 minutes unless
  *        the history is served by this computer
+ * @param maxJumpPercent a new price further than this from the fund's earlier one is held for review
+ * @param jumpMaxGapDays prices further apart than this are not compared
  */
 @Validated
 @ConfigurationProperties("finance.marketdata.nav")
@@ -58,7 +60,14 @@ public record NavProperties(
         @DefaultValue("true") boolean backfillEnabled,
         @DefaultValue("2m")
         @NotNull(message = "finance.marketdata.nav.backfill-gap is required")
-        Duration backfillGap) {
+        Duration backfillGap,
+        @DefaultValue("25")
+        @NotNull(message = "finance.marketdata.nav.max-jump-percent is required")
+        @DecimalMin(value = "1", message = "finance.marketdata.nav.max-jump-percent must be at least 1")
+        BigDecimal maxJumpPercent,
+        @DefaultValue("30")
+        @Min(value = 0, message = "finance.marketdata.nav.jump-max-gap-days must not be negative")
+        int jumpMaxGapDays) {
 
     private static final Duration SHORTEST_PUBLISHER_GAP = Duration.ofMinutes(2);
 

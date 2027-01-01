@@ -408,7 +408,7 @@ class NavBackfillStepsIT {
     private NavProperties withBackfill(boolean enabled, URI historyUrl) {
         return new NavProperties(properties.latestUrl(), historyUrl, true, false, ZoneId.of("Asia/Kolkata"),
                 properties.cacheDir(), properties.maxBytes(), 1, properties.maxHeldPercent(), 7, 31, enabled,
-                properties.backfillGap());
+                properties.backfillGap(), properties.maxJumpPercent(), properties.jumpMaxGapDays());
     }
 
     private WorkflowDefinition backfill(NavProperties settings) {
