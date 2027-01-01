@@ -164,6 +164,9 @@ with `BigDecimal` arithmetic only.
 - less than 5 years of history
 - no price in the 7 days up to the as-of date (closed or merged)
 - completeness under 95%
+- fewer than 220 prices in any of the five years, or a break of more than 14 days
+  between two prices (counted as `INCOMPLETE`; dates that most peers also miss are
+  not expected dates, so completeness alone cannot see them)
 - a change of more than 25% between two consecutive prices (a unit split or a data
   fault is likelier than a market move; there is no other check for it)
 - a category with fewer than 5 funds left
@@ -200,6 +203,7 @@ public interface FundCatalogue {
     List<ListedFund> directGrowthFunds();
     List<LeftOut> leftOut(LocalDate pricedSince);   // open-ended funds left out of the above
     Optional<LoadedRange> loadedRange();   // empty until history exists
+    long priceRevision();   // moves when a stored price or fund detail changes
     Map<Integer, List<NavPoint>> series(List<Integer> schemeCodes, LocalDate from, LocalDate to);
 }
 public record ListedFund(int schemeCode, String name, String category) {}  // category may be null
@@ -233,8 +237,10 @@ range starts early enough for a 5-year start price: a partial download never giv
 ranking.
 
 No ranking tables. The result is calculated on request, category by category, and one
-result per group is kept in memory for the same loaded range. A corrected price shows
-after a new day's history or a restart. No events.
+result per group is kept in memory for the same loaded range and price revision, so a
+corrected price shows on the next request. The revision is one row in
+`marketdata.price_revision`, moved by triggers on `nav` and `nav_scheme` (migration
+`V10`), and read before the prices. No events.
 
 A new page, **Top funds**, with one tab per group. Its look is agreed with the owner
 first, as `docs/site-design.md` requires.

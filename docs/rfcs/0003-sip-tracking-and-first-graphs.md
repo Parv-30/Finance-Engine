@@ -435,3 +435,21 @@ is set only as far back as that fund's own stored prices run with no break longe
 7 days, and an earlier mark is never moved forward. A file that was cut short or left
 the fund out is therefore not taken as its history. Breaks of 7 days or less are not
 detected, and funds that are not followed are not checked.
+
+Amendment 2027-01-02 (combined XIRR): when more than one fund holds units, the total
+XIRR values every held fund on one date, the latest on which each has a price at most
+`allotment-max-days` old. It is withheld as `NO_COMMON_DATE` if that date is more than
+`allotment-max-days` behind the newest price, and as `TRADE_AFTER_COMMON_DATE` if money
+moved after it. Value, gain and each fund's own figures still use each fund's latest
+price. This replaces "funds may have different NAV dates" for the total.
+
+Amendment 2027-01-02 (repeated requests and change history): migration
+`V3__create_keys_and_change_log.sql`.
+
+- The two create requests take an optional `Idempotency-Key` header (a UUID). The key,
+  the entry's ID and the details asked for are stored in `create_request`. The same key
+  and details return the first entry; other details, or a deleted entry, get 409.
+- Every write of a SIP or transaction adds to `change_log` in the same transaction:
+  action, whether the application did it itself, the entry before and after, and the
+  time. A trigger refuses updates and deletes of its rows. Nothing earlier is filled in.
+- `GET /api/v1/portfolio/entries/{id}/changes` reads it.

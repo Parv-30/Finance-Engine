@@ -2,6 +2,32 @@
 
 ## 0.1.0-SNAPSHOT (unreleased)
 
+### Checks on prices, returns and entries
+
+#### Added
+
+- A fund price that moves more than 25 percent (50 percent when 8 to 30 days apart)
+  is held for review; settings `finance.marketdata.nav.max-jump-percent` and
+  `jump-max-gap-days`
+- Overview shows the money in unconfirmed SIP payments, with "Confirm all";
+  `POST /api/v1/portfolio/transactions/confirm` and `unconfirmed` in the summary
+- An optional `Idempotency-Key` header on the SIP and transaction create requests, so
+  a repeated request adds nothing (migration `portfolio/V3`)
+- A change history of SIPs and transactions, with a History link and
+  `GET /api/v1/portfolio/entries/{id}/changes`. Nothing earlier is filled in
+
+#### Changed
+
+- The combined XIRR values every fund on one shared date, and is withheld when there
+  is none or money moved after it
+- A fund is ranked only with at least 220 prices in each of five years and no break
+  over 14 days
+
+#### Fixed
+
+- Fund rankings are worked out again when stored prices or fund details change
+  (migration `marketdata/V10`)
+
 ### Suggestions that match your interests (RFC 0008)
 
 Measured only on made-up data with simulated users

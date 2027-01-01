@@ -279,13 +279,13 @@ light and dark modes.
 
 | Page | What it does |
 |---|---|
-| Overview | [Alerts](#alerts), current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price. It warns when the prices behind a total are old or from different days |
+| Overview | [Alerts](#alerts), current value, amount invested, gain, XIRR, the value against invested graph, a row per fund, and purchases still waiting for a price. It warns when the prices behind a total are old or from different days, and shows how much money is in SIP payments you have not confirmed |
 | For you | Topics you choose, and companies and funds that match them; see [For you](#for-you) |
 | Ask | A question box; answers from stored data with numbered sources; see [Ask](#ask) |
 | Engine | Repairs waiting for you, failed jobs with a retry button, "Run now" for the daily download, recent jobs and past repairs |
 | Funds | Search by name, code or ISIN; the stored NAV history of one fund as a graph. A price more than 5 days old is marked out of date. A fund can be saved |
 | Top funds | Up to 20 funds in each of four groups, ranked on past prices; see [Top funds](#top-funds) |
-| Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries |
+| Investments | Add a SIP or a one-time entry; change a SIP's amount or end date; enter units from a statement, correct, skip or restore entries; delete one-time entries; see the [history](#history-of-an-entry) of each |
 | Companies | Add a company, bring in files, and see each company's score; see [Companies and stock research](#companies-and-stock-research) |
 | Company page | Score and warnings, each measure, figures with their sources, share price, documents and collection, share changes, company details, topics you can edit, and Save |
 | Shortlist | Set rules, see which companies pass, and save the rules or the result |
@@ -315,12 +315,45 @@ as before and the page shows it as not confirmed. When XIRR cannot be shown, the
 says why. If a corrected price leaves a sale larger than the units held on its date,
 the figures are flagged for you to check.
 
+Overview says how much of the money invested is not yet confirmed. **Confirm all**
+confirms those payments in one go, after asking. Use it only if your bank shows
+every one of them. An unconfirmed payment still counts until you mark it failed.
+
+**XIRR** is what your money earned per year. With more than one fund, the total XIRR
+values all funds on one shared day, so it can differ a little from what the latest
+prices would give. It is left out, with the reason, if your funds have no recent day
+on which all of them have a price, or if money went in or out after that day. Each
+fund still shows its own.
+
+If Save gets no answer on an add form, press Save again: the same entry is not added
+twice.
+
+### History of an entry
+
+Each SIP and entry on the Investments page has a **History** link. It lists when the
+entry was added, changed or deleted, what changed, and whether you or the app did
+it. A deleted entry no longer has a row or a link. Entries made before history was
+kept have no earlier records.
+
 ### Held prices
 
-A price that differs from a stored one, or a file that gives two prices for one
-day, is held instead of saved. Accepting replaces or adds that one price and records
-the old value; units that were worked out from it are worked out again. Unreadable
-lines and zero prices can only be rejected.
+A price is held instead of saved when:
+
+- it differs from a stored one,
+- a file gives two prices for one day, or
+- it **moves too far** from the fund's neighbouring price: more than 25%, or more
+  than 50% when the two are 8 to 30 days apart. This is usually a mistake in the
+  file. Prices more than 30 days apart are not compared.
+
+Accepting replaces or adds that one price and records the old value; units that were
+worked out from it are worked out again. Unreadable lines and zero prices can only
+be rejected.
+
+Check a price held for moving too far with the fund company. If the move is real,
+accept the held day closest in date to your saved prices. The other days are saved
+the next time they are loaded; for old days, run a
+[reload](#past-prices-backfill-and-reload). The two limits are the settings
+`finance.marketdata.nav.max-jump-percent` and `jump-max-gap-days`.
 
 A row held because its price could not be read is cleared without your decision once
 the same line can be read and the price it states is the stored one. This happens
@@ -384,6 +417,8 @@ out; the API's answer counts them by reason):
 - is an ETF, has no plan or option in the price file, or holds unclaimed money
 - has less than five years of history, or no price in the last 7 days
 - has fewer than 95% of the expected price dates
+- has fewer than 220 prices in any of the five years, or a break of more than 14 days
+  between two prices
 - changed by more than 25% between two consecutive prices
 - is in a category with fewer than 5 funds left, or in a category not recognised
 
@@ -401,8 +436,8 @@ Regular plans, dividend (IDCW) options and closed-ended funds are not covered at
   considered. Categories are today's, not those of five years ago.
 - The weights and limits above are a judgement, not a proven method.
 
-A result is kept in memory until the loaded date range changes, so a corrected price
-shows after a new day of history or a restart. The same figures are available from
+The ranking is worked out again when stored prices or fund details change, so a
+corrected price shows the next time you open the page. The same figures are available from
 `GET /api/v1/research/fund-rankings?group=EQUITY&category=&limit=20`. `group` is
 `EQUITY`, `HYBRID`, `DEBT` or `INDEX_AND_OTHER`, `limit` is 1 to 100, and a login is
 needed.

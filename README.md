@@ -264,7 +264,8 @@ Measured with made-up data ([evaluation](docs/research/interest-evaluation.md)):
 | **Retries** | Exponential backoff with a cap, per-step timeouts, permanent errors fail at once, deferrals use no attempt |
 | **Reliable events** | Outbox written in the causing transaction; one delivery per consumer, committed with the consumer's writes; dead after 5 attempts |
 | **Module boundaries** | ArchUnit rules plus a scan of SQL for another module's schema (a guard against mistakes, not a security control) |
-| **Protecting good data** | A differing price is held, never overwritten; replaced values are recorded; database triggers refuse changes to recorded statements |
+| **Protecting good data** | A differing price or a large jump in a fund price is held for review; replaced values are recorded; database triggers refuse changes to recorded statements and to the change history of SIPs and transactions |
+| **Repeated requests** | An optional `Idempotency-Key` stops a resent SIP or transaction being added twice |
 | **Money** | `BigDecimal` and `numeric` throughout; XIRR solved by bisection |
 | **Traceability** | Figures keep their source document and page, or XBRL tag; trace IDs follow requests, runs and events |
 | **Security** | Listens on `127.0.0.1` only, single-user login, CSRF protection, `default-src 'self'`, secrets in `.env` |

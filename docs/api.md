@@ -43,6 +43,8 @@ server listens on `127.0.0.1` only and has no TLS.
 | `PUT /api/v1/portfolio/sips/{id}` | Change a SIP |
 | `GET`, `POST /api/v1/portfolio/transactions` | List and add transactions |
 | `PUT`, `DELETE /api/v1/portfolio/transactions/{id}` | Change or delete one |
+| `POST /api/v1/portfolio/transactions/confirm` | Confirm several SIP payments |
+| `GET /api/v1/portfolio/entries/{id}/changes` | Change history of a SIP or transaction |
 | `GET /api/v1/portfolio/summary` | Figures per fund and in total |
 | `GET /api/v1/portfolio/history` | Invested and value by date |
 | `GET`, `POST /api/v1/companies` | List and add companies |
@@ -305,17 +307,32 @@ the same reason is kept once. `resolution` is null, `ACCEPTED` or `REJECTED`.
 | `differs from the stored NAV` | A load never overwrites a stored NAV |
 | `conflicting prices for this scheme and date` | A file gave two prices and none was stored |
 | `zero NAV after a real price` | The scheme had a price on an earlier date |
+| `price moved too far from the earlier price` | A new price is too far from the fund's neighbouring one |
+
+A new price is held for a jump when it differs from the last accepted price of the
+fund, stored or in the same file, by more than 25 percent (50 percent when the two
+are more than 7 days apart). Prices more than 30 days apart are not compared, and
+neither is a move of 0.01 or less. Older history is checked backwards, from the
+newer stored price. A fund's first price has nothing to be compared with. The limits
+are `finance.marketdata.nav.max-jump-percent` (25, at least 1) and
+`finance.marketdata.nav.jump-max-gap-days` (30). Jump rows count towards the share
+of held rows that rejects a whole file.
 
 ### `POST .../navs/held/{id}/accept` and `.../reject`
 
 No body. Answer: 204.
 
-- **Accept** works for the reasons `differs from the stored NAV` and
-  `conflicting prices for this scheme and date`, with a price above zero. It stores
+- **Accept** works for the reasons `differs from the stored NAV`,
+  `conflicting prices for this scheme and date` and
+  `price moved too far from the earlier price`, with a price above zero. It stores
   or replaces that price, records the old value, rejects other open conflict rows
   for the same fund and date, and publishes `marketdata.nav-corrected`. A later load
   of the replaced value is ignored. A rejected row may still be accepted.
-- **Reject** changes no price.
+- After a real change of price level, accept the held row nearest in date to the
+  stored prices. The next load of the other days then compares them with it. Days
+  too old for the daily download need a [reload](#nav-jobs).
+- **Reject** changes no price. A value rejected as a jump is not stored or held
+  again for that fund and date.
 
 | Status | When |
 |---|---|
@@ -391,6 +408,7 @@ Error details never repeat the value sent.
 `endDate` is optional and not before `startDate`; `dayOfMonth` is 1 to 31 (a shorter
 month uses its last day). `POST` answers 201 with the SIP, which also has `id`. One
 purchase is created for each month that has fallen due. `GET` lists SIPs.
+`POST` takes an optional [`Idempotency-Key`](#idempotency-key) header.
 
 ### `PUT /api/v1/portfolio/sips/{id}`
 
@@ -424,6 +442,20 @@ for a sell, `amount` is the money received. `POST` answers 201 with the row:
 `unitsSource` is `ENTERED`, `NAV` or null; `nav` and `navDate` are set when it is
 `NAV`.
 
+`POST` takes an optional [`Idempotency-Key`](#idempotency-key) header.
+
+### Idempotency-Key
+
+Both `POST` requests that create a SIP or a transaction accept a header
+`Idempotency-Key` holding a UUID, so that a request sent again adds nothing.
+
+- Without the header every request adds a new entry.
+- The same key with the same details answers 201 with the entry first added, as it
+  is now. `1000` and `1000.00` count as the same.
+- The same key with different details gets 409.
+- The same key after the transaction it added was deleted gets 409.
+- A key that is not a UUID gets 400.
+
 ### `PUT /api/v1/portfolio/transactions/{id}`
 
 Any of `tradeDate`, `amount`, `units` (strings) and `skipped` (true or false); a
@@ -441,11 +473,48 @@ is null and the row counts as before.
 
 Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
 
+### `POST /api/v1/portfolio/transactions/confirm`
+
+```json
+{"ids": ["0b8f3f0e-6f55-4a53-9d1b-2f6f3c1a7e10"]}
+```
+
+Marks the SIP payments `CONFIRMED`. `ids` holds 1 to 10,000 transaction IDs. Answer:
+204. Rows already confirmed are left as they are. Every row is checked first, so
+either all are confirmed or none: 400 for a row without a SIP, 404 for an unknown
+ID, 409 if a row is `SKIPPED` (failed or skipped).
+
 | Status (portfolio changes) | When |
 |---|---|
-| 400 | Invalid field or value, unknown fund, unreadable body, or an ID that is not a UUID |
+| 400 | Invalid field or value, unknown fund, unreadable body, an ID that is not a UUID, or an `Idempotency-Key` that is not a UUID |
 | 404 | No such SIP or transaction |
-| 409 | A sell would exceed the units held on its date (skipping or failing a payment a sell needs says to correct the sell first); or deleting a SIP's row |
+| 409 | A sell would exceed the units held on its date (skipping or failing a payment a sell needs says to correct the sell first); deleting a SIP's row; confirming a skipped or failed payment; or an `Idempotency-Key` used with other details, or whose transaction was deleted |
+
+### `GET /api/v1/portfolio/entries/{id}/changes`
+
+What was done to one SIP or transaction, oldest first. `id` is its ID.
+
+```json
+[{"at": "2026-12-24T05:00:00Z", "action": "CHANGED", "automatic": false,
+  "before": {"amount": "1000.00", "endDate": null},
+  "after": {"amount": "1500.00", "endDate": null}}]
+```
+
+The values are made up and the objects are cut short.
+
+- `action` is `CREATED`, `CHANGED` or `DELETED`. `before` is null for `CREATED` and
+  `after` is null for `DELETED`.
+- `before` and `after` hold the whole entry. Their values are strings or null. A SIP
+  has `schemeCode`, `amount`, `dayOfMonth`, `startDate` and `endDate`; a transaction
+  has `sipId`, `dueDate`, `schemeCode`, `kind`, `tradeDate`, `amount`, `status`,
+  `units`, `unitsSource`, `nav`, `navDate` and `payment`.
+- `automatic` is true for what the application did itself, such as creating a SIP's
+  monthly purchase or working out units from a price.
+- A write that changes nothing is not recorded. The database refuses to change or
+  delete a history row.
+- The history of a deleted transaction stays readable. An entry made before the
+  history was kept gives `[]` until it is next changed.
+- 400 if `id` is not a UUID, 404 if there is no such entry and no history.
 
 ### `GET /api/v1/portfolio/summary`
 
@@ -458,7 +527,8 @@ Answer: 204. Only rows without a SIP can be deleted; mark a SIP's row skipped.
             "shortSells": []}],
  "total": {"invested": "20000.00", "withdrawn": "0.00", "value": "22464.00",
            "gain": "2464.00", "xirrPercent": "8.00", "shortPeriod": false,
-           "pending": "0", "xirrReason": null}}
+           "pending": "0", "xirrReason": null},
+ "unconfirmed": {"count": 0, "amount": "0.00", "ids": []}}
 ```
 
 The figures are the made-up hand-worked example; the number of decimals shown may
@@ -472,7 +542,18 @@ differ.
 - `xirrPercent` is also null when there is no single rate to give. `xirrReason`
   says why, and is null otherwise: `NO_PRICE`, `NOTHING_COUNTED`, `ONE_WAY` (money
   only paid in or only received), `SAME_DAY`, `TOO_HIGH` or `TOO_LOW` (above or below
-  the searched range), `NO_ANSWER` (no rate fits) or `SEVERAL_ANSWERS` (more than one rate fits; none is picked)
+  the searched range), `NO_ANSWER` (no rate fits) or `SEVERAL_ANSWERS` (more than one rate fits; none is picked).
+  The total can also say `NO_COMMON_DATE` or `TRADE_AFTER_COMMON_DATE` (below)
+- When more than one fund holds units, the total `xirrPercent` values all of them on
+  one shared date: the latest date, not after any fund's latest price, on which each
+  has a price at most `allotment-max-days` (10) old. `NO_COMMON_DATE`: there is no
+  such date within 10 days of the newest price. `TRADE_AFTER_COMMON_DATE`: money
+  went in or out after it. The total `value` and `gain`, and each fund's own figures,
+  still use each fund's latest price
+- `unconfirmed` is the SIP purchases that are counted (`ALLOTTED`) with no `payment`
+  said: their number, their amount and their IDs, which
+  [confirm](#post-apiv1portfoliotransactionsconfirm) takes. The amount is part of
+  `invested`
 - `shortSells` holds the IDs of sells of more units than the fund held on their
   date, as a corrected price can leave them. It is worked out at each request. The
   figures still count those rows, so they need checking against the statement

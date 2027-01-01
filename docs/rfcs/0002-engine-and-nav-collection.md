@@ -421,7 +421,7 @@ back in the header.
 - Gap-free history rests on one publisher report, checked with a single short
   request.
 - A genuine correction by the publisher waits in `nav_held`.
-- No check for implausible day-to-day jumps yet.
+- Implausible day-to-day jumps were not checked at first; see the amendment below.
 - Outbox rows accumulate until phase 2.
 - The time of the daily download varies. NAVs published after it arrive with a later
   day's history download.
@@ -500,3 +500,26 @@ Decided by the owner on 2026-12-23:
   and works (see "History source").
 
 None open.
+
+## Amendment: price jumps are held
+Recorded 2027-01-02. A new price that moves too far is held with the reason `price
+moved too far from the earlier price` and not stored.
+
+- The limit is `finance.marketdata.nav.max-jump-percent` (25, at least 1), up or
+  down, and twice that when the two prices are more than 7 days apart. A move of 0.01
+  or less is never held.
+- Prices more than `finance.marketdata.nav.jump-max-gap-days` (30) apart are not
+  compared. The distance is measured from the fund's nearest price on that side,
+  held jumps included, so a new level repeated day after day does not pass by itself.
+- Each price is compared with the last accepted one, stored or in the same file.
+  Older history is loaded after newer, so where there is no earlier price in reach,
+  rows are checked newest first from the later stored price.
+- A fund's first price has nothing to be compared with.
+- These rows record the fund and date, so a SIP purchase that would need that price
+  waits. They count towards the held limit that rejects a file.
+- The owner may accept one (this adds to the accept rule of RFC 0003). Later loads
+  compare with the accepted price; days outside the daily download need a reload. A
+  rejected value is not stored or held again for that fund and date.
+
+The limits are a judgement, not measured against real data. A real move larger than
+the limit, such as a unit split, waits for the owner.
