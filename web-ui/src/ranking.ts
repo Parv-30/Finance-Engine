@@ -41,7 +41,7 @@ export const MEASURES = [
   },
   {
     name: 'Completeness',
-    help: 'The share of expected price dates for which this fund has a price. Below 95% a fund is not ranked.',
+    help: 'The share of expected price dates for which this fund has a price. A fund is not ranked below 95%, with fewer than 220 prices in any year, or with a break of more than two weeks.',
   },
   {
     name: 'Volatility',

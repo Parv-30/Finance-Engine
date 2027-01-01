@@ -17,7 +17,9 @@ import com.financeengine.research.api.Ranking;
 import com.financeengine.research.api.RankingState;
 import com.financeengine.research.api.UnknownCategoryException;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -236,24 +238,25 @@ class RankingServiceTest {
         private int listings;
         private long revision;
 
-        /** Five years of monthly prices, rising faster the higher the code. */
+        /** Five years of business-day prices, rising faster the higher the code. */
         void funds(String heading, int first, int last) {
-            IntStream.rangeClosed(first, last).forEach(code -> add(heading, code, 0));
+            IntStream.rangeClosed(first, last).forEach(code -> add(heading, code, FIVE_AGO));
         }
 
         void young(String heading, int code) {
-            add(heading, code, 12);
+            add(heading, code, FIVE_AGO.plusMonths(12));
         }
 
         void closed(String heading, int code) {
             funds.put(code, new ListedFund(code, "Fund " + code, heading));
         }
 
-        private void add(String heading, int code, int firstMonth) {
+        private void add(String heading, int code, LocalDate first) {
             closed(heading, code);
-            prices.put(code, IntStream.rangeClosed(firstMonth, 60)
-                    .mapToObj(month -> new NavPoint(FIVE_AGO.plusMonths(month),
-                            BigDecimal.valueOf(1000L + (long) month * code)))
+            prices.put(code, first.datesUntil(AS_OF.plusDays(1))
+                    .filter(day -> day.getDayOfWeek().getValue() <= DayOfWeek.FRIDAY.getValue())
+                    .map(day -> new NavPoint(day, BigDecimal.valueOf(
+                            100_000L + ChronoUnit.DAYS.between(FIVE_AGO, day) * code * 3, 2)))
                     .toList());
         }
 

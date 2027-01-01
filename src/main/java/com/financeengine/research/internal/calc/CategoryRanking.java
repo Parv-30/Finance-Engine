@@ -80,9 +80,10 @@ public record CategoryRanking(List<ScoredFund> funds, Map<Exclusion, Integer> ex
         if (end.isEmpty()) {
             return Exclusion.NOT_CURRENT;
         }
+        // peers that all miss the same dates hide them, so each fund is also held to its own floor;
         // a gap where the three years begin leaves no 3-year return, however complete the rest
         // and with no expected date there is nothing to be complete against
-        if (history.priceYearsAgo(3).isEmpty() || expected.isEmpty()
+        if (!history.pricedRegularly(5) || history.priceYearsAgo(3).isEmpty() || expected.isEmpty()
                 || present(history, expected) * 100L < (long) expected.size() * LEAST_COMPLETENESS) {
             return Exclusion.INCOMPLETE;
         }

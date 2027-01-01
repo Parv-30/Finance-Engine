@@ -72,13 +72,17 @@ class FundRankingApiIT {
                 """)
                 .param("asOf", AS_OF)
                 .update();
+        // every weekday, rising faster the higher the code
         jdbc.sql("""
                 insert into marketdata.nav (scheme_code, nav_date, nav, file_sha256, line_number)
-                select code, (cast(:asOf as date) - make_interval(months => month))::date,
-                    1000 + (60 - month) * code, 'api', 1
-                from generate_series(1, 5) as code, generate_series(0, 60) as month
+                select code, day::date,
+                    round(1000 + (day::date - cast(:from as date)) * code / 30.0, 4), 'api', 1
+                from generate_series(1, 5) as code
+                cross join generate_series(cast(:from as date), cast(:to as date), interval '1 day') as day
+                where extract(isodow from day) < 6
                 """)
-                .param("asOf", AS_OF)
+                .param("from", AS_OF.minusYears(5).minusDays(14))
+                .param("to", AS_OF)
                 .update();
     }
 

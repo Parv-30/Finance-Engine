@@ -17,6 +17,9 @@ final class PriceHistory {
     private static final MathContext PRECISION = MathContext.DECIMAL128;
     private static final BigDecimal LARGEST_CHANGE = new BigDecimal("0.25");
     private static final int DAYS_A_PRICE_STANDS = 7;
+    // a NAV comes about every business day, some 245 a year; no holiday run comes near 14 days
+    private static final int LEAST_PRICES_A_YEAR = 220;
+    private static final int LONGEST_GAP_DAYS = 14;
 
     private final int schemeCode;
     private final NavigableMap<LocalDate, BigDecimal> prices = new TreeMap<>();
@@ -48,6 +51,28 @@ final class PriceHistory {
 
     NavigableSet<LocalDate> datesWithin(int years) {
         return prices.navigableKeySet().subSet(asOf.minusYears(years), true, asOf, true);
+    }
+
+    /**
+     * Whether each of the last {@code years} years has enough prices and no long hole, whatever
+     * other funds have. Only for a fund that has a price that many years before the date.
+     */
+    boolean pricedRegularly(int years) {
+        for (int year = 0; year < years; year++) {
+            if (prices.subMap(asOf.minusYears(year + 1L), false, asOf.minusYears(year), true)
+                    .size() < LEAST_PRICES_A_YEAR) {
+                return false;
+            }
+        }
+        LocalDate previous = null;
+        for (LocalDate date : prices.tailMap(priceYearsAgo(years).orElseThrow().getKey(), true)
+                .keySet()) {
+            if (previous != null && ChronoUnit.DAYS.between(previous, date) > LONGEST_GAP_DAYS) {
+                return false;
+            }
+            previous = date;
+        }
+        return true;
     }
 
     /** A price that is not positive counts too: no return can be worked out from it. */
