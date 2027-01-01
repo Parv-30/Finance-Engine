@@ -574,8 +574,9 @@ Suggestions that match your interests, on Neo4j. Tasks, owned files and acceptan
 ### 6.2 Contracts and shared files. Status: Done
 ### 6.3 Page design with owner. Status: Done
 ### 6.6 Shortlist event. Status: Done
-### 6.4 Topics, tags and hint matching. Status: Built; review fix in progress
-### 6.5 and 6.7 to 6.13. Status: Not started (6.10 page parts built, not connected)
+### 6.4, 6.5, 6.7 to 6.11. Status: Done; not yet tried in the running app
+### 6.12 Evaluation. Status: In progress
+### 6.13 Owner acceptance. Status: Waiting for the owner
 
 ## Backlog: financial correctness
 
