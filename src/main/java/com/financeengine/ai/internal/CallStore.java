@@ -18,9 +18,15 @@ interface CallStore {
     /**
      * @param reply only for {@link Outcome#OK}
      * @param retryAt until when the service asked for no more calls; null when it did not
+     * @param discardedAt set for a reply that is not kept, and so is never given again
      */
     record CallResult(Outcome outcome, Integer httpStatus, Integer inputTokens, Integer outputTokens,
-            String reply, Instant finishedAt, Instant retryAt) {
+            String reply, Instant finishedAt, Instant retryAt, Instant discardedAt) {
+
+        CallResult(Outcome outcome, Integer httpStatus, Integer inputTokens, Integer outputTokens,
+                String reply, Instant finishedAt, Instant retryAt) {
+            this(outcome, httpStatus, inputTokens, outputTokens, reply, finishedAt, retryAt, null);
+        }
     }
 
     record Finished(Outcome outcome, Instant at) {

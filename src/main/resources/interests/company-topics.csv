@@ -1,0 +1,8 @@
+# Which company belongs to which topic (RFC 0008, section 2). Only rows the owner has confirmed.
+#
+# One row for each company and topic: isin,topic,basis
+#   isin   any ISIN the company has had
+#   topic  a slug of topics-1.properties
+#   basis  what says so, a report page or the company's own description. It is shown to the owner.
+#          It may hold commas; if put in double quotes, a quote inside is doubled.
+isin,topic,basis

@@ -68,12 +68,12 @@ class JdbcCallStore implements CallStore {
         transaction.executeWithoutResult(status -> jdbc.sql("""
                 update ai.model_call
                 set outcome = ?, http_status = ?, input_tokens = ?, output_tokens = ?, reply = ?,
-                    finished_at = ?, retry_at = ?
+                    finished_at = ?, retry_at = ?, discarded_at = ?
                 where id = ?
                 """)
                 .params(result.outcome().name(), result.httpStatus(), result.inputTokens(),
                         result.outputTokens(), result.reply(), column(result.finishedAt()),
-                        column(result.retryAt()), id)
+                        column(result.retryAt()), column(result.discardedAt()), id)
                 .update());
     }
 

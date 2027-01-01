@@ -115,6 +115,32 @@ class LanguageModelTest {
     }
 
     @Test
+    void aReplyThatIsNotToBeKeptIsReturnedButNeitherStoredNorReused() {
+        server.reply("you typed Report text");
+        ModelRequest request = request("Report text").withoutKeepingReply();
+
+        assertThat(model().ask(request).text()).isEqualTo("you typed Report text");
+        assertThat(model().ask(request).fromCache()).isFalse();
+
+        assertThat(server.requests()).hasSize(2);
+        assertThat(store.rows).extracting(row -> row.result().reply()).containsExactly("", "");
+        assertThat(store.rows).extracting(row -> row.result().discardedAt()).containsExactly(clock.now, clock.now);
+        assertThat(store.rows.toString()).doesNotContain("Report text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 400, 500})
+    void theTextIsInNoLogOrExceptionEvenWhenTheServiceEchoesIt(int status, CapturedOutput output) {
+        server.answer(status, "not what was asked: solar roof secret");
+
+        Throwable thrown = failure(model(), request("solar roof secret").withoutKeepingReply(),
+                RuntimeException.class);
+
+        assertThat(trace(thrown)).doesNotContain("solar roof secret");
+        assertThat(output.getAll()).doesNotContain("solar roof secret");
+    }
+
+    @Test
     void reusesASuccessfulReplyForTheSameModelPromptAndText() {
         model().ask(request("Report text"));
 

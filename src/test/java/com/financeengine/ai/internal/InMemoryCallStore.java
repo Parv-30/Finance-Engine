@@ -53,6 +53,9 @@ final class InMemoryCallStore implements CallStore {
     @Override
     public synchronized void finish(UUID id, CallResult result) {
         rows.replaceAll(row -> row.call().id().equals(id) ? new Row(row.call(), result) : row);
+        if (result.discardedAt() != null) {
+            discarded.add(id);
+        }
     }
 
     @Override

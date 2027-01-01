@@ -7,8 +7,10 @@ import com.financeengine.ai.api.LanguageModel;
 import com.financeengine.ai.api.ModelNotConfiguredException;
 import com.financeengine.ai.api.ModelRequest;
 import com.financeengine.support.DatabaseTest;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -159,6 +161,26 @@ class JdbcCallStoreIT {
         });
 
         assertThat(store.usage(NOW).callsToday()).isEqualTo(1);
+    }
+
+    @Test
+    void noRowHoldsAHintThatTheModelEchoed() throws Exception {
+        try (LocalModel server = new LocalModel()) {
+            server.reply("banking, because you typed solar roof secret");
+            AiProperties properties = new AiProperties(true, "made-up/model", "made-up-key", server.baseUrl(),
+                    3, 5, 1000, 4000, Duration.ofSeconds(5));
+            var local = new GuardedLanguageModel(properties, store(), new ChatClient(properties),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            ModelRequest request = new ModelRequest("interest-hint", "v1", "Name the topics.",
+                    "solar roof secret", 100).withoutKeepingReply();
+
+            assertThat(local.ask(request).text()).endsWith("solar roof secret");
+        }
+
+        assertThat(jdbc.sql("select reply = '' and discarded_at is not null from ai.model_call")
+                .query(Boolean.class).list()).containsExactly(true);
+        assertThat(jdbc.sql("select count(*) from ai.model_call m where m::text like '%solar roof%'")
+                .query(Integer.class).single()).isZero();
     }
 
     @Test

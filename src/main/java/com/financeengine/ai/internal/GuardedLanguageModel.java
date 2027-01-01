@@ -74,18 +74,20 @@ class GuardedLanguageModel implements LanguageModel {
     private ModelReply askService(ModelRequest request, String hash) {
         UUID id = admit(request, hash);
         ChatClient.Answer answer = send(request);
-        calls.finish(id, result(answer));
+        calls.finish(id, result(request, answer));
         if (answer.outcome() == CallStore.Outcome.OK) {
             return new ModelReply(answer.reply(), properties.model(), false);
         }
         throw failure(request, answer);
     }
 
-    private CallStore.CallResult result(ChatClient.Answer answer) {
+    private CallStore.CallResult result(ModelRequest request, ChatClient.Answer answer) {
         Instant now = clock.instant();
         Instant retryAt = answer.outcome() == CallStore.Outcome.RATE_LIMITED ? now.plus(answer.retryAfter()) : null;
+        // Only a successful call has a reply, and the table requires it to have one, if empty.
+        boolean dropped = !request.keepReply() && answer.outcome() == CallStore.Outcome.OK;
         return new CallStore.CallResult(answer.outcome(), answer.httpStatus(), answer.inputTokens(),
-                answer.outputTokens(), answer.reply(), now, retryAt);
+                answer.outputTokens(), dropped ? "" : answer.reply(), now, retryAt, dropped ? now : null);
     }
 
     @Override
