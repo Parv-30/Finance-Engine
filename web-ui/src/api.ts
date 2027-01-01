@@ -90,6 +90,15 @@ export interface Transaction {
   payment: 'CONFIRMED' | 'FAILED' | null;
 }
 
+export interface EntryChange {
+  at: string;
+  action: 'CREATED' | 'CHANGED' | 'DELETED';
+  /** True for what the application did itself. */
+  automatic: boolean;
+  before: Record<string, string | null> | null;
+  after: Record<string, string | null> | null;
+}
+
 export type FundGroup = 'EQUITY' | 'HYBRID' | 'DEBT' | 'INDEX_AND_OTHER';
 
 export type Exclusion =
@@ -508,16 +517,21 @@ export function transactions(signal?: AbortSignal): Promise<Transaction[]> {
   return send(`${PORTFOLIO}/transactions`, { signal });
 }
 
-export function addSip(body: object): Promise<Sip> {
-  return post(`${PORTFOLIO}/sips`, body);
+/** The key is one for each filled-in form: the server adds nothing twice under one key. */
+export function addSip(body: object, key: string): Promise<Sip> {
+  return change('POST', `${PORTFOLIO}/sips`, body, { 'Idempotency-Key': key });
 }
 
 export function updateSip(id: string, body: object): Promise<Sip> {
   return change('PUT', `${PORTFOLIO}/sips/${encodeURIComponent(id)}`, body);
 }
 
-export function addTransaction(body: object): Promise<Transaction> {
-  return post(`${PORTFOLIO}/transactions`, body);
+export function addTransaction(body: object, key: string): Promise<Transaction> {
+  return change('POST', `${PORTFOLIO}/transactions`, body, { 'Idempotency-Key': key });
+}
+
+export function entryChanges(id: string, signal?: AbortSignal): Promise<EntryChange[]> {
+  return send(`${PORTFOLIO}/entries/${encodeURIComponent(id)}/changes`, { signal });
 }
 
 export function updateTransaction(id: string, body: object): Promise<Transaction> {
@@ -813,8 +827,13 @@ export function post<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** Every change goes through here: the server refuses one without the token from its cookie. */
-function change<T>(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'X-XSRF-TOKEN': csrfToken() };
+function change<T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  body?: unknown,
+  extra?: Record<string, string>,
+): Promise<T> {
+  const headers: Record<string, string> = { 'X-XSRF-TOKEN': csrfToken(), ...extra };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }

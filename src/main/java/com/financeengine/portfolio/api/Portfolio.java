@@ -17,7 +17,11 @@ public interface Portfolio {
     /** Oldest first. */
     List<Sip> sips();
 
-    /** Also creates and allots the installments that have already fallen due. */
+    /**
+     * Also creates and allots the installments that have already fallen due. A request whose key has
+     * already added an entry returns that entry, or is a conflict if it asks for something else; so
+     * too for a transaction.
+     */
     Sip addSip(NewSip sip);
 
     /**
@@ -42,6 +46,9 @@ public interface Portfolio {
 
     /** Only for a transaction that does not come from a SIP; a SIP's is skipped instead. */
     void deleteTransaction(UUID id);
+
+    /** What was done to one SIP or transaction, oldest first; a deleted one keeps its history. */
+    List<EntryChange> changes(UUID entryId);
 
     PortfolioSummary summary();
 

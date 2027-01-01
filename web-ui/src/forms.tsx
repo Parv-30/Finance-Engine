@@ -16,10 +16,12 @@ interface ShellProps extends FormProps {
   save: (body: object) => Promise<unknown>;
   children: ReactNode;
   saveLabel?: string;
+  /** True if sending again cannot add anything twice. */
+  resendable?: boolean;
 }
 
-export function Shell({ title, check, save, children, saveLabel = 'Save', onSaved, onCancel }: ShellProps) {
-  const { sending, blocked, problem, setProblem, send } = useSend(onSaved);
+export function Shell({ title, check, save, children, saveLabel = 'Save', resendable, onSaved, onCancel }: ShellProps) {
+  const { sending, blocked, problem, setProblem, send } = useSend(onSaved, resendable);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const half = halfTypedDate(Array.from((event.currentTarget as HTMLFormElement).elements) as HTMLInputElement[]);
@@ -76,6 +78,8 @@ function Field({ label, value, onChange, type = 'text', hint, max }: FieldProps)
 }
 
 export function NewSipForm(props: FormProps) {
+  // One for as long as the form is open, however often it is sent.
+  const [key] = useState(() => crypto.randomUUID());
   const [fund, setFund] = useState<Scheme | null>(null);
   const [amount, setAmount] = useState('');
   const [day, setDay] = useState('');
@@ -84,7 +88,7 @@ export function NewSipForm(props: FormProps) {
   const check = () => sipBody({ schemeCode: fund?.schemeCode ?? null, amount, day, startDate, endDate });
 
   return (
-    <Shell title="Add SIP" check={check} save={addSip} {...props}>
+    <Shell title="Add SIP" check={check} save={(body) => addSip(body, key)} resendable {...props}>
       <FundPicker fund={fund} onPick={setFund} />
       <Field label="Amount each month (rupees)" value={amount} onChange={setAmount} />
       <Field
@@ -119,6 +123,7 @@ export function EditSipForm({ sip, ...props }: FormProps & { sip: Sip }) {
 }
 
 export function NewEntryForm(props: FormProps) {
+  const [key] = useState(() => crypto.randomUUID());
   const [fund, setFund] = useState<Scheme | null>(null);
   const [kind, setKind] = useState<'BUY' | 'SELL'>('BUY');
   const [tradeDate, setTradeDate] = useState('');
@@ -128,7 +133,7 @@ export function NewEntryForm(props: FormProps) {
   const check = () => entryBody({ schemeCode: fund?.schemeCode ?? null, kind, tradeDate, amount, units });
 
   return (
-    <Shell title="Add one-time entry" check={check} save={addTransaction} {...props}>
+    <Shell title="Add one-time entry" check={check} save={(body) => addTransaction(body, key)} resendable {...props}>
       <FundPicker fund={fund} onPick={setFund} />
       <fieldset className="field">
         <legend className="lab">What happened?</legend>

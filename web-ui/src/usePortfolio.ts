@@ -79,12 +79,41 @@ const UNCONFIRMED =
   'This could not be confirmed, so it may or may not have been saved. ' +
   'Check the list before trying again. If the list has not loaded, reload the page.';
 
+const RESEND =
+  'This could not be confirmed, so it may or may not have been saved. ' +
+  'Press Save again: it will not be added twice. If you close this form instead, check the list first.';
+
+const EARLIER =
+  'An earlier try got no answer, so this may have been saved. ' +
+  'Check the list before adding it again, even after reloading the page.';
+
+/**
+ * What to say and allow after each failure of one form's sends. A resendable request is one the
+ * server will not repeat. A later refusal says nothing about an earlier try that got no answer.
+ */
+export function failures(resendable: boolean) {
+  let unanswered = false;
+  return (error: unknown): { blocked: boolean; message: string } => {
+    const outcome = outcomeOf(error);
+    if (outcome === 'unconfirmed') {
+      unanswered = true;
+      return resendable ? { blocked: false, message: RESEND } : { blocked: true, message: UNCONFIRMED };
+    }
+    const reason = outcome === 'refused' ? (error as Error).message : null;
+    if (unanswered && resendable) {
+      return { blocked: false, message: reason ? `${reason} ${EARLIER}` : EARLIER };
+    }
+    return { blocked: false, message: reason ?? 'This was not saved. Reload the page and try again.' };
+  };
+}
+
 /** Sends a change, and says what came of it if it did not go through. */
-export function useSend(onDone: () => void) {
+export function useSend(onDone: () => void, resendable = false) {
   const busy = useSaving();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const [failed] = useState(() => failures(resendable));
 
   const send = (request: () => Promise<unknown>) => {
     if (unconfirmed || !gate.start()) {
@@ -103,15 +132,9 @@ export function useSend(onDone: () => void) {
         (error: unknown) => {
           gate.end();
           setSending(false);
-          const outcome = outcomeOf(error);
-          setUnconfirmed(outcome === 'unconfirmed');
-          if (outcome === 'unconfirmed') {
-            setProblem(UNCONFIRMED);
-          } else {
-            setProblem(
-              outcome === 'refused' ? (error as Error).message : 'This was not saved. Reload the page and try again.',
-            );
-          }
+          const failure = failed(error);
+          setUnconfirmed(failure.blocked);
+          setProblem(failure.message);
         },
       );
   };

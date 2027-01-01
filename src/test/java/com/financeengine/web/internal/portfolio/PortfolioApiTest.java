@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.financeengine.portfolio.api.ChangeAction;
+import com.financeengine.portfolio.api.EntryChange;
 import com.financeengine.portfolio.api.Figures;
 import com.financeengine.portfolio.api.FundSummary;
 import com.financeengine.portfolio.api.HistoryPoint;
@@ -25,9 +27,11 @@ import com.financeengine.portfolio.api.TransactionKind;
 import com.financeengine.portfolio.api.TransactionStatus;
 import com.financeengine.portfolio.api.UnitsSource;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,6 +99,13 @@ class PortfolioApiTest {
         @Override
         public void confirmPayments(List<UUID> ids) {
             take(ids);
+        }
+
+        @Override
+        public List<EntryChange> changes(UUID id) {
+            take(id);
+            return List.of(new EntryChange(Instant.parse("2023-01-02T06:00:00Z"), ChangeAction.CREATED, false, null,
+                    Map.of("amount", "1000.00")));
         }
 
         @Override
@@ -176,6 +187,39 @@ class PortfolioApiTest {
                 new NewSip(101, new BigDecimal("1000.50"), 5, LocalDate.parse("2023-01-01"),
                         LocalDate.parse("2024-01-01")),
                 new NewSip(101, new BigDecimal("7"), 31, LocalDate.parse("2023-01-01"), null));
+    }
+
+    @Test
+    void theKeyOfACreateRequestIsReadFromItsHeader() throws Exception {
+        call(json(post(SIPS), """
+                {"schemeCode":101,"amount":"7","dayOfMonth":31,"startDate":"2023-01-01"}""")
+                .header("Idempotency-Key", ID.toString()));
+        call(json(post(TRANSACTIONS), """
+                {"schemeCode":101,"kind":"BUY","tradeDate":"2023-01-02","amount":"500"}""")
+                .header("Idempotency-Key", ID.toString()));
+
+        assertThat(received).containsExactly(
+                new NewSip(101, new BigDecimal("7"), 31, LocalDate.parse("2023-01-01"), null, ID),
+                new NewTransaction(101, TransactionKind.BUY, LocalDate.parse("2023-01-02"), new BigDecimal("500"),
+                        null, ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "made-up-7391", "1-1-1-1-7391"})
+    void aKeyThatIsNotOneIsRefused(String key, CapturedOutput output) throws Exception {
+        assertRefused(call(json(post(SIPS), """
+                {"schemeCode":101,"amount":"7","dayOfMonth":31,"startDate":"2023-01-01"}""")
+                .header("Idempotency-Key", key)), output);
+    }
+
+    @Test
+    void theHistoryOfOneEntryIsRead() throws Exception {
+        var response = call(get("/api/v1/portfolio/entries/" + ID + "/changes"));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo("[{\"at\":\"2023-01-02T06:00:00Z\","
+                + "\"action\":\"CREATED\",\"automatic\":false,\"before\":null,\"after\":{\"amount\":\"1000.00\"}}]");
+        assertThat(received).containsExactly(ID);
     }
 
     @Test

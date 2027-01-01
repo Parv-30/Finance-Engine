@@ -99,6 +99,17 @@ final class RequestFields {
         throw invalid(name + " must be a list of entry IDs");
     }
 
+    /** A key sent in a header; null if none was sent. */
+    static UUID key(String name, String value) {
+        if (value == null) {
+            return null;
+        }
+        if (ID.matcher(value).matches()) {
+            return UUID.fromString(value);
+        }
+        throw invalid(name + " must be a UUID");
+    }
+
     <E extends Enum<E>> E choice(String name, Class<E> type) {
         Object value = body.get(name);
         if (value == null) {

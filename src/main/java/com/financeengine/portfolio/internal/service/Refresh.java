@@ -57,7 +57,7 @@ class Refresh {
     private void allot(Transaction txn) {
         priceFor(txn)
                 .filter(price -> differsFromRecorded(txn, price))
-                .ifPresent(price -> store.save(allotted(txn, price)));
+                .ifPresent(price -> store.recalculate(allotted(txn, price)));
     }
 
     // Once allotted, a history that has since become uncertain does not hide a correction of the

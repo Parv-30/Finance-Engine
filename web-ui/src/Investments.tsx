@@ -11,6 +11,7 @@ import {
   type Transaction,
 } from './api.ts';
 import { EditEntryForm, EditSipForm, NewEntryForm, NewSipForm } from './forms.tsx';
+import { History } from './EntryHistory.tsx';
 import { formatDate, formatNav } from './format.ts';
 import { formatMoney, formatUnits, latestFirst, localDate, paymentStatus, shortSellNote, sipStatus } from './portfolio.ts';
 import { closeOnly } from './saving.ts';
@@ -152,6 +153,7 @@ function Plans({ plans, nameOf }: { plans: Sip[]; nameOf: NameOf }) {
   const saving = useSaving();
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const today = localDate(new Date());
 
   return (
@@ -176,6 +178,7 @@ function Plans({ plans, nameOf }: { plans: Sip[]; nameOf: NameOf }) {
             onClick={() => {
               setOpen(open === plan.id ? null : plan.id);
               setEditing(null);
+              setPast(false);
             }}
           >
             <span>{fundName(nameOf(plan.schemeCode), plan.schemeCode)}</span>
@@ -199,6 +202,7 @@ function Plans({ plans, nameOf }: { plans: Sip[]; nameOf: NameOf }) {
                 <button type="button" className="act" disabled={saving} onClick={() => setEditing(plan.id)}>
                   Change amount or end date
                 </button>
+                <History id={plan.id} open={past} onToggle={() => setPast(!past)} />
               </div>
             ))}
         </div>
@@ -279,6 +283,7 @@ function explain(row: Transaction): string {
 function EntryMore({ row }: { row: Transaction }) {
   const saving = useSaving();
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
+  const [past, setPast] = useState(false);
   const { sending, blocked, problem, send, reset } = useSend(() => setMode('view'));
   const change = (next: typeof mode) => {
     reset();
@@ -371,6 +376,7 @@ function EntryMore({ row }: { row: Transaction }) {
         </div>
       )}
       {problem && <p role="alert">{problem}</p>}
+      <History id={row.id} open={past} onToggle={() => setPast(!past)} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ package com.financeengine.portfolio.internal.service;
 import static com.financeengine.portfolio.internal.service.Entries.require;
 
 import com.financeengine.marketdata.api.NavHistory;
+import com.financeengine.portfolio.api.EntryChange;
 import com.financeengine.portfolio.api.InvalidPortfolioEntryException;
 import com.financeengine.portfolio.api.PaymentStatus;
 import com.financeengine.portfolio.api.HistoryPoint;
@@ -21,9 +22,12 @@ import com.financeengine.portfolio.api.UnitsSource;
 import com.financeengine.portfolio.internal.store.PortfolioStore;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,6 +39,13 @@ class JdbcPortfolio implements Portfolio {
     private static final String SELL_NOT_COVERED = "A sell would exceed the units held on its date";
     private static final String PAYMENT_NEEDED_BY_SELL =
             "A later sell uses the units from this payment. Correct or delete that sell first, then try again.";
+
+    private static final String KEY_USED =
+            "This form was already saved, with different details. Check your list, then close the form and "
+                    + "start a new one.";
+    private static final String ADDED_AND_DELETED =
+            "This entry was already added and has since been deleted. To add it again, close the form and "
+                    + "start a new one.";
 
     private final PortfolioStore store;
     private final NavHistory navs;
@@ -68,10 +79,17 @@ class JdbcPortfolio implements Portfolio {
         entries.fundExists(entry.schemeCode());
         Sip sip = new Sip(UUID.randomUUID(), entry.schemeCode(), entry.amount(), entry.dayOfMonth(),
                 entry.startDate(), entry.endDate());
+        String request = request("SIP", entry.schemeCode(), entry.amount(), entry.dayOfMonth(), entry.startDate(),
+                entry.endDate());
         return inTransaction(() -> {
             navs.follow(sip.schemeCode());
             store.lockForWriting();
+            Optional<UUID> first = addedBefore(entry.requestKey(), request);
+            if (first.isPresent()) {
+                return store.sip(first.get()).orElseThrow();
+            }
             store.insert(sip);
+            remember(entry.requestKey(), sip.id(), request);
             refresh.run();
             return sip;
         });
@@ -118,11 +136,50 @@ class JdbcPortfolio implements Portfolio {
                 entry.tradeDate(), entry.amount(),
                 entered ? TransactionStatus.ALLOTTED : TransactionStatus.PENDING, entry.units(),
                 entered ? UnitsSource.ENTERED : null, null, null, null);
+        String request = request("TRANSACTION", entry.schemeCode(), entry.kind(), entry.tradeDate(), entry.amount(),
+                entry.units());
         return inTransaction(() -> {
             navs.follow(added.schemeCode());
+            store.lockForWriting();
+            Optional<UUID> first = addedBefore(entry.requestKey(), request);
+            if (first.isPresent()) {
+                return store.transaction(first.get())
+                        .orElseThrow(() -> new PortfolioConflictException(ADDED_AND_DELETED));
+            }
             changeKeepingSellsCovered(added.schemeCode(), () -> store.insert(added));
+            remember(entry.requestKey(), added.id(), request);
             return stored(added.id());
         });
+    }
+
+    /**
+     * What the request under this key added. The writer lock must be held: it is what makes two
+     * requests with one key take turns.
+     */
+    private Optional<UUID> addedBefore(UUID key, String request) {
+        if (key == null) {
+            return Optional.empty();
+        }
+        return store.createRequest(key).map(first -> {
+            if (!first.request().equals(request)) {
+                throw new PortfolioConflictException(KEY_USED);
+            }
+            return first.entryId();
+        });
+    }
+
+    private void remember(UUID key, UUID entryId, String request) {
+        if (key != null) {
+            store.rememberRequest(key, entryId, request);
+        }
+    }
+
+    // 1000 and 1000.00 ask for the same thing.
+    private static String request(Object... parts) {
+        return Arrays.stream(parts)
+                .map(part -> part instanceof BigDecimal number ? number.stripTrailingZeros().toPlainString()
+                        : String.valueOf(part))
+                .collect(Collectors.joining("|"));
     }
 
     private void validate(NewTransaction entry) {
@@ -195,6 +252,16 @@ class JdbcPortfolio implements Portfolio {
             }
             changeKeepingSellsCovered(old.schemeCode(), () -> store.delete(id));
         });
+    }
+
+    @Override
+    public List<EntryChange> changes(UUID entryId) {
+        List<EntryChange> changes = store.changesOf(entryId);
+        // An entry from before the history was kept has none, and is still there.
+        if (changes.isEmpty() && store.sip(entryId).isEmpty() && store.transaction(entryId).isEmpty()) {
+            throw new PortfolioEntryNotFoundException("There is no such entry");
+        }
+        return changes;
     }
 
     @Override
